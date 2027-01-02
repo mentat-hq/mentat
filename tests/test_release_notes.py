@@ -1,4 +1,5 @@
 """The release notes: the files in notes/, and what scripts/release_notes.py makes of them."""
+import dataclasses
 import json
 import re
 import subprocess
@@ -30,7 +31,7 @@ def test_every_note_can_be_released(path):
     ("kind: other\n\nA title", "kind is one of"), ("A title", "isn't one of the lines"), ("kind: new\nkind: new\n\nA title", "at most once"),
     ("kind: new\n\nA title.", "no full stop"), ("kind: new\n\n" + "a" * 91, "90 characters"), ("kind: new", "a title"),
     ("kind: new\n\nA\nb\nc", "a title"), ("kind: new\n\nA\n- b\nc", "a title"), ("kind: new\n\nA\n- b\n- b\n- b\n- b", "3 bullets"),
-    ("kind: new\n\nA\n" + "b" * 221, "over 220"), ("kind: new\n\nA <img>", "no HTML"), ("kind: new\nwhere: nowhere\n\nA", "no id"),
+    ("kind: new\n\nA\n" + "b" * 221, "over 220"), ("kind: new\n\nA <img>", "no HTML"), ("kind: new\nwhere: nowhere\n\nA", "no id"), ("kind: new\nspot: nowhere\n\nA", "SPOTS"),
     ("kind: new\ntop: maybe\n\nA", "yes or no"), ("kind: new\ncovers: 1,2\n\nA", "numbers"), ("kind: security\n\nThe hole was here", "no text"),
 ])
 def test_a_broken_note_says_why(raw, why):
@@ -61,19 +62,32 @@ def test_the_text_of_a_release():
 def test_a_new_feature_has_a_place_that_the_page_knows():
     """What's new inside mentat opens it: ui/src/app/places.ts."""
     raw = (ROOT / "ui/src/app/places.ts").read_text(encoding="utf-8")
-    known, exact = (set(re.findall(r'^ *"([a-z-]+)":|(?<=[{,] )"([a-z-]+)":', part, re.M)) for part in raw.split("export const EXACT"))
-    known, exact = ({a or b for a, b in found} for found in (known, exact))
-    assert {"terminal", "chart"} <= known <= rn.places().keys() and "terminal-find" in exact
+    places, spots = rn.controls()
+    known = places | set(re.findall(r'"([a-z0-9-]+)":', raw.split("export const NOWHERE")[1].split("\n")[0]))
+    assert {"projects", "terminal", "chart"} <= known <= rn.places().keys() and {"terminal-find", "drop-area"} <= spots
     notes = {p.stem: rn.parse(p.read_text(encoding="utf-8")) for p in FILES}
     assert [t for t, n in notes.items() if n.kind == "new" and not n.where] == [], "a new feature needs `where:` (notes/README.md)"
     assert {n.where for n in notes.values() if n.where} <= known, "places.ts says how to open it, or that it has no place"
-    assert exact <= notes.keys()
+
+
+def test_the_screen_check_shows_every_spot():
+    recipe = (ROOT / "scripts/uicheck/recipes/whats-new-spots.json").read_text(encoding="utf-8")
+    assert set(re.findall(r'\\"spot\\": \\"([a-z0-9-]+)\\"', recipe)) == rn.controls()[1]
+
+
+def test_two_notes_of_a_release_never_show_the_same_control():
+    def note(topic, head):
+        return dataclasses.replace(rn.parse(f"kind: new\n{head}\n\nA"), topic=topic)
+    find, push = note("find", "where: terminal\nspot: terminal-find"), note("push", "where: terminal\nspot: terminal-push")
+    assert rn.doubles([find, push, note("a", "where: terminal"), note("b", "where: terminal"), note("c", "where: projects")]) == {}  # an area has no button
+    assert rn.doubles([find, push, note("again", "where: terminal\nspot: terminal-find")]) == {"spot: terminal-find": ["again", "find"]}
+    assert rn.doubles([note("a", "where: projects"), note("b", "where: projects"), note("c", "where: projects\nready: no")]) == {"where: projects": ["a", "b"]}
 
 
 def test_all_words_for_the_page():
     notes = [rn.parse(x) for x in ("kind: new\ntop: yes\nwhere: terminal\n\nBig\nWords.\n- point", "kind: new\nready: no\n\nSecret", "kind: security")]
     assert rn.row("1.2", "2026-12-29", notes) == {"version": "1.2", "date": "2026-12-29", "security": True, "notes": [
-        {"topic": "", "kind": "new", "top": True, "title": "Big", "text": "Words.", "points": ["point"], "where": "terminal", "pull": 0}]}
+        {"topic": "", "kind": "new", "top": True, "title": "Big", "text": "Words.", "points": ["point"], "where": "terminal", "spot": "", "pull": 0}]}
 
 
 def test_the_short_text_for_the_terminal():
@@ -109,7 +123,7 @@ def test_what_is_new_since_a_release(tmp_path):
     (tmp_path / "notes" / "gone.md").unlink()
     commit("Not after all (#4)", old="Old\n")  # the same words are no news
     notes, pulls = rn.since("v1", tmp_path)
-    assert [n.title for n in notes] == ["Newest", "Whole"]
+    assert [n.title for n in notes] == ["Newest", "Whole"] and sorted(n.topic for n in rn.fresh("v1", tmp_path)) == ["grows", "newest"]
     assert {n: sorted(f) for n, f in pulls.items()} == {2: ["notes/gone.md", "notes/grows.md"], 3: ["notes/newest.md"], 4: ["notes/gone.md", "notes/old.md"]}
 
 
@@ -152,10 +166,12 @@ def test_a_release_carries_what_the_ones_before_said(tmp_path, monkeypatch, caps
         if n < 4:
             git("tag", f"v0.2.{n + 1}")
     raw = [{"tag_name": f"v0.2.{n}", "draft": n == 9, "prerelease": False, "published_at": f"2026-12-0{n}T10:00:00Z"} for n in (1, 2, 3, 4, 9)]
+    (tmp_path / "notes" / "a.md").write_text("kind: new\nwhere: terminal\nspot: terminal-find\n\nAnything\n")
     got = rn.whole("v0.2.4", rn.published("\n".join(map(json.dumps, raw))), tmp_path)
     assert [n["topic"] for n in got["notes"]] == ["b"] and got["about"] == "Fixes only"
     assert [(r["version"], r["date"], [n["topic"] for n in r["notes"]], r["about"]) for r in got["older"]] == [
         ("0.2.4", "2026-12-04", [], ""), ("0.2.3", "2026-12-03", [], "Fixes only"), ("0.2.2", "2026-12-02", ["a"], "Find text"), ("0.2.1", "2026-12-01", [], "")]
+    assert [(n["title"], n["where"], n["spot"]) for n in got["older"][2]["notes"]] == [("You can now find `text`", "terminal", "terminal-find")]  # its own words, and where that is today
     monkeypatch.setattr(rn, "whole", lambda tag, releases: {"older": releases})
     for bad in ('{"message": "Server Error"}', "<html>", "[]", "7"):
         (tmp_path / "raw").write_text(bad)

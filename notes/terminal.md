@@ -1,5 +1,6 @@
 kind: new
 where: terminal
+spot: terminal
 top: yes
 
 A terminal beside the chat

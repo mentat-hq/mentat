@@ -12,9 +12,11 @@ Start it with `python3 scripts/release_notes.py new <topic> "What a user sees"`.
 
 - **kind:** `new`, `better`, `fixed`, `know` (something to look out for) or `security`.
 - **Title:** what the user can do now, in plain words, at most 90 characters, no sign at its end. Then at most one line of text.
-- **where:** an id from `src/mentat/capabilities.json`, needed for `new`. What's new inside mentat then has a button that opens that
-  place, or copies the `mentat ...` command that the text names. `ui/src/app/places.ts` says how; an id that it doesn't know goes there too.
-  A place that is a whole area (the terminal, the files) gives a button only to a note whose own control is in `EXACT` there.
+- **where:** an id from `src/mentat/capabilities.json`, needed for `new`. What's new inside mentat then has a button that shows that
+  place if it is one control (`PLACES`), or copies the `mentat ...` command that the text names. `ui/src/app/places.ts` says how; an id that it doesn't know goes there too.
+- **spot:** the exact control that the button shows, an id from `SPOTS` in `ui/src/app/places.ts`, where `where` is a whole area
+  (the terminal, the files). A new control gets a row there, and a note for it in `scripts/uicheck/recipes/whats-new-spots.json`. Nothing exact to show? Leave it
+  out: the note has no button then. Two notes of one release can't show the same control. A changed `where` or `spot` isn't news.
 - **Only in the terminal?** Say so in the title: "the terminal chat" is `mentat` in the user's own terminal, "mentat's terminal" is
   the one beside the chat on the page. The first `mentat ...` command in a new note runs as it is written: people copy it.
 - **Optional lines:** `top: yes` for a highlight, at most 3 per release.

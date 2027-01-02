@@ -1,5 +1,10 @@
 /* Files dropped on the page: the places they can be let go over (ui/src/app/Drop.tsx), and the wait while a large one is copied (Copying.tsx). */
 .drop-all { position: fixed; inset: 0; z-index: 900; display: grid; gap: 10px; box-sizing: border-box; padding: 8px; background: color-mix(in srgb, var(--vscode-editor-background) 95%, transparent); font-size: 13px; }
+/* A look from What's new (places.ts): it comes and goes as softly as that box. */
+.drop-all.look, .drop-all.leave { transition: opacity .15s ease-in-out; }
+.drop-all.leave { opacity: 0; pointer-events: none; }
+@starting-style { .drop-all.look { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .drop-all.drop-all { transition: none; } }
 .drop-all.two { grid-template-columns: 1fr 1fr; }
 .drop-all > div { display: grid; place-items: center; min-width: 0; border: 2px dashed color-mix(in srgb, var(--vscode-foreground) 30%, transparent); border-radius: 12px; color: var(--vscode-foreground); }
 .drop-all > div.on { border-color: color-mix(in srgb, var(--mode-accent) 70%, transparent); background: color-mix(in srgb, var(--mode-accent) 7%, transparent); }

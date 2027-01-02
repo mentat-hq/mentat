@@ -1,5 +1,5 @@
 kind: new
-where: terminal
+where: terminal-suggestions
 
 The terminal suggests what comes next while you type a command
 It knows the commands and options of about 730 tools, such as git, gh, az, claude, codex and uv, with the most used ones of git and gh first.

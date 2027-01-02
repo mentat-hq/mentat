@@ -3448,7 +3448,7 @@
     notice: () => notice,
     pick: () => pick2,
     pickFolder: () => pickFolder,
-    show: () => show3
+    show: () => show
   });
 
   // src/app/dialogBoxes.tsx
@@ -5620,1372 +5620,27 @@
     });
   };
 
-  // src/app/Left.tsx
-  var Left_exports = {};
-  __export(Left_exports, {
-    act: () => act,
-    focusLeft: () => focusLeft,
-    leftBusy: () => leftBusy,
-    mountLeft: () => mountLeft,
-    showFiles: () => showFiles
+  // src/app/Drop.tsx
+  var Drop_exports = {};
+  __export(Drop_exports, {
+    mountDrop: () => mountDrop,
+    showPlaces: () => showPlaces
   });
 
-  // src/app/look.ts
-  var LONG = 3e4;
-  var looking = true;
-  var running = false;
-  var began = 0;
-  var title = document.title;
-  var fresh2 = false;
-  var away = () => document.hidden || !document.hasFocus();
-  var draw = () => {
-    document.title = (fresh2 ? "(1) " : "") + title;
-  };
-  function setTitle(t) {
-    title = t;
-    draw();
-  }
-  function news() {
-    if (away()) {
-      fresh2 = true;
-      draw();
-    }
-  }
-  function look() {
-    if (looking === !away()) return;
-    looking = !looking;
-    tell({ type: "looking", on: looking });
-    if (looking) {
-      fresh2 = false;
-      draw();
-    }
-  }
-  function runs() {
-    if (!running) began = Date.now();
-    running = true;
-  }
-  function mountLook() {
-    for (const type3 of ["steered", "run_start"]) hear(type3, runs);
-    for (const type3 of ["approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "ssh_job_end"]) hear(type3, news);
-    for (const type3 of ["done", "error", "cancelled"]) hear(type3, () => {
-      if (running && Date.now() - began >= LONG) news();
-      running = false;
-    });
-    for (const type3 of ["focus", "blur", "load"]) window.addEventListener(type3, look);
-  }
-
-  // src/app/leftProjects.tsx
-  var leftProjects_exports = {};
-  __export(leftProjects_exports, {
-    BUSY: () => BUSY,
-    ProjectRow: () => ProjectRow,
-    TrustBox: () => TrustBox,
-    closePopup: () => closePopup,
-    mountProjects: () => mountProjects,
-    openProject: () => openProject,
-    openProjects: () => openProjects,
-    popupOpen: () => popupOpen,
-    projectKey: () => projectKey,
-    projectName: () => projectName,
-    step: () => step
+  // src/app/Copying.tsx
+  var Copying_exports = {};
+  __export(Copying_exports, {
+    COPY: () => COPY,
+    CopyPage: () => CopyPage,
+    Turning: () => Turning,
+    copying: () => copying,
+    setCopying: () => setCopying
   });
 
-  // src/app/Editor.tsx
-  var Editor_exports = {};
-  __export(Editor_exports, {
-    Text: () => Text,
-    asked: () => asked2,
-    calm: () => calm2,
-    drop: () => drop2,
-    editing: () => editing,
-    give: () => give,
-    gone: () => gone,
-    left: () => left,
-    mark: () => mark,
-    mayLeave: () => mayLeave,
-    mountEditor: () => mountEditor,
-    saveAll: () => saveAll,
-    savesOf: () => savesOf,
-    typedIn: () => typedIn
-  });
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=ed>`);
-  var _tmpl$210 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span></span><button type=button></button><button type=button>Take theirs`);
-  var _tmpl$36 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
-  var _tmpl$46 = /* @__PURE__ */ template(`<p class=fv-foot>`);
-  var PAUSE = 1e3;
-  var PATIENCE = 2e3;
-  var SILENCE = 5e3;
-  var docs = /* @__PURE__ */ new Map();
-  var [seen, setSeen] = createSignal2({
-    path: "",
-    typed: "",
-    clash: "",
-    foot: "",
-    bad: false,
-    away: false
-  });
-  var now = null;
-  function show() {
-    const d = now;
-    setSeen({
-      path: d?.path ?? "",
-      typed: unsaved().map((x) => x.path).join("\n"),
-      clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "",
-      foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
-      bad: Boolean(d && !d.clash && wrong(d) && (waits(d) || !d.ed)),
-      away: Boolean(d?.locked && !d.clash && !wrong(d))
-    });
-    flush();
-  }
-  var locks = (d) => d.ed?.lock(Boolean(d.locked) || d.asks);
-  var waits = (d) => Boolean(d.ed?.unsaved());
-  var wrong = (d) => d.slow && waits(d) ? "mentat hasn't answered, so this waits to be saved." : d.why;
-  var other = (d, got2) => Boolean(d.rev && got2.rev) && d.rev.split("-")[0] !== got2.rev?.split("-")[0];
-  var unsaved = () => [...docs.values()].filter(waits);
-  async function save(d) {
-    clearTimeout(d.timer);
-    while (d.busy) await d.busy;
-    const ed = d.ed;
-    if (!ed || !waits(d) || d.clash || d.locked) return;
-    const text3 = ed.text(), silent = window.setTimeout(() => {
-      d.slow = true;
-      closed(d);
-      show();
-    }, SILENCE);
-    d.sent = text3;
-    d.busy = ask({
-      type: "file_save",
-      path: d.path,
-      text: text3,
-      rev: d.rev
-    }).then(async (got2) => {
-      clearTimeout(silent);
-      d.slow = false;
-      d.saves++;
-      d.why = got2.rev ? "" : got2.why ?? "";
-      if (got2.rev) {
-        d.rev = got2.rev;
-        d.ed?.saved(text3);
-        tell({
-          type: "file_saved",
-          path: d.path
-        });
-      } else if (got2.changed) {
-        const is = await ask({
-          type: "file",
-          path: d.path
-        });
-        if (is.text !== void 0) give(d.path, {
-          ...is,
-          text: is.text
-        });
-        else d.why = is.why ?? d.why;
-      }
-      d.busy = null;
-      closed(d);
-      show();
-    });
-    await d.busy;
-  }
-  var hush = (d) => notice({
-    notice: "unsaved " + d.path,
-    text: "",
-    gone: true
-  });
-  function closed(d) {
-    if (docs.get(d.path) !== d) return;
-    if (!waits(d)) {
-      hush(d);
-      if (!d.open) docs.delete(d.path);
-      return;
-    }
-    if (d.open) return;
-    const name = d.path.split(/[\\/]/).pop() ?? d.path;
-    notice({
-      notice: "unsaved " + d.path,
-      level: "warn",
-      text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : wrong(d) || d.locked}`,
-      act: {
-        label: "Open it",
-        press: () => tell({
-          type: "open_path",
-          path: d.path
-        })
-      }
-    });
-  }
-  async function mayLeave(asks = () => {
-  }) {
-    await Promise.race([saveAll(), late()]);
-    const left4 = names3();
-    if (!left4) return true;
-    asks();
-    return confirm(`${left4} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
-  }
-  function names3() {
-    const left4 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-    return left4.slice(0, 3).join(", ") + (left4.length > 3 ? " and more" : "");
-  }
-  var late = () => new Promise((done) => {
-    window.setTimeout(done, PATIENCE);
-  });
-  async function saveAll() {
-    await Promise.all(unsaved().map(save));
-  }
-  async function calm2(path) {
-    const d = docs.get(path), rest = async () => {
-      while (d?.busy) await d.busy;
-    };
-    if (d?.busy && !d.slow) await Promise.race([rest(), late()]);
-  }
-  var savesOf = (path) => docs.get(path)?.saves ?? 0;
-  function give(path, got2) {
-    const d = docs.get(path);
-    if (!d) return;
-    clearTimeout(d.later);
-    if (d.ed?.composing()) {
-      const { rev: rev2 } = d;
-      d.later = window.setTimeout(() => {
-        if (docs.get(path) === d && d.rev === rev2) give(path, got2);
-      }, 100);
-      return;
-    }
-    d.locked = got2.locked ?? "";
-    const { ed } = d, rev = got2.rev ?? "";
-    if (d.locked && waits(d)) {
-    } else if (ed && waits(d) && d.busy && got2.text === d.sent && !other(d, got2)) {
-      ed.saved(got2.text);
-      d.rev = rev;
-    } else if (ed && waits(d) && (ed.text() !== got2.text || other(d, got2))) {
-      if (rev !== d.rev) d.clash = got2;
-      else if (d.clash) {
-        d.clash = null;
-        d.timer = window.setTimeout(() => void save(d), PAUSE);
-      }
-    } else {
-      if (ed && ed.text() === got2.text) ed.saved(got2.text);
-      else ed?.setText(got2.text);
-      d.rev = rev;
-      d.clash = null;
-      d.why = "";
-    }
-    locks(d);
-    show();
-  }
-  function gone(path, why3) {
-    const d = docs.get(path);
-    if (!d?.ed) return null;
-    clearTimeout(d.later);
-    if (!d.open) return {
-      text: d.ed.text(),
-      rev: d.rev,
-      locked: why3
-    };
-    d.why = why3;
-    if (!waits(d)) {
-      d.locked = why3;
-      locks(d);
-    }
-    show();
-    return "open";
-  }
-  function left(path) {
-    const d = docs.get(path);
-    if (!d) return;
-    if (d.open) d.left = true;
-    else if (waits(d) && (d.clash || d.locked || d.slow)) closed(d);
-  }
-  async function pick(mine2) {
-    const d = now;
-    if (!d?.clash) return;
-    const is = await ask({
-      type: "file",
-      path: d.path
-    }), theirs = d.clash && is.text !== void 0 ? {
-      ...is,
-      text: is.text
-    } : d.clash;
-    if (!d.ed || !theirs || docs.get(d.path) !== d) return;
-    if (mine2 && other(d, theirs) && seen().clash !== "copy") {
-      give(d.path, theirs);
-      return;
-    }
-    clearTimeout(d.later);
-    d.locked = theirs.locked ?? "";
-    locks(d);
-    d.clash = null;
-    d.rev = theirs.rev ?? d.rev;
-    if (mine2) {
-      d.ed.saved(theirs.text);
-      void save(d);
-    } else {
-      d.ed.setText(theirs.text, true);
-      hush(d);
-      tell({
-        type: "file_saved",
-        path: d.path
-      });
-    }
-    if (!d.open && !mine2) closed(d);
-    show();
-    if (now === d) d.ed.focus();
-  }
-  var editing = () => now?.ed ?? null;
-  var typedIn = (path) => seen().typed.split("\n").includes(path);
-  var Text = (p) => {
-    let box6;
-    const { path } = p;
-    const d = docs.get(path) ?? {
-      path,
-      rev: "",
-      locked: "",
-      asks: false,
-      ed: null,
-      open: true,
-      left: false,
-      busy: null,
-      sent: "",
-      slow: false,
-      timer: 0,
-      saves: 0,
-      later: 0,
-      clash: null,
-      why: ""
-    };
-    docs.set(path, d);
-    d.open = true;
-    d.left = false;
-    now = d;
-    let off3 = false;
-    onSettled(() => {
-      const { saves } = d;
-      void Promise.all([packed("editor"), calm2(path)]).then(async () => {
-        let { got: got2 } = p;
-        if (saves !== d.saves) {
-          const is = await ask({
-            type: "file",
-            path
-          });
-          if (is.text !== void 0) got2 = {
-            ...is,
-            text: is.text
-          };
-        }
-        if (off3 || !box6) return;
-        if (!window.mentatEditor) {
-          d.why = "The editor didn't load. Open the file again.";
-          show();
-          return;
-        }
-        if (!waits(d)) d.rev = got2.rev ?? "";
-        d.ed = new window.mentatEditor.Editor(box6, {
-          text: got2.text,
-          name: path,
-          onSave: () => void save(d),
-          onMark: (line) => p.onMark(line),
-          onType: () => {
-            clearTimeout(d.timer);
-            d.timer = window.setTimeout(() => void save(d), PAUSE);
-            d.why = "";
-            show();
-            p.onType();
-          }
-        });
-        give(path, got2);
-        if (p.line || p.near) d.ed.show(p.line || p.near, Boolean(p.line));
-        p.ready();
-        void save(d);
-      });
-    });
-    onCleanup(() => {
-      off3 = true;
-      d.open = false;
-      if (now === d) now = null;
-      d.ed?.close();
-      if (docs.get(path) !== d) return;
-      if (waits(d)) void save(d);
-      else docs.delete(path);
-      queueMicrotask(() => {
-        if (d.left) left(path);
-        show();
-      });
-    });
-    return [(() => {
-      var _el$ = _tmpl$17();
-      ref(() => {
-        return (el) => {
-          box6 = el;
-        };
-      }, _el$);
-      return _el$;
-    })(), memo(() => {
-      return memo(() => {
-        return !!seen().clash;
-      })() ? (() => {
-        var _el$2 = _tmpl$210();
-        var _el$3 = _el$2.firstChild;
-        var _el$4 = _el$3.nextSibling;
-        var _el$5 = _el$4.nextSibling;
-        insert(_el$3, () => {
-          return seen().clash === "copy" ? "You typed this in another copy of this file." : "This file changed while you typed.";
-        });
-        _el$4.addEventListener("click", () => void pick(true));
-        insert(_el$4, () => {
-          return seen().clash === "copy" ? "Save mine here" : "Keep mine";
-        });
-        _el$5.addEventListener("click", () => void pick(false));
-        return _el$2;
-      })() : createComponent(Show, {
-        get when() {
-          return seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "");
-        },
-        children: (foot) => memo(() => {
-          return memo(() => {
-            return !!seen().away;
-          })() ? (() => {
-            var _el$6 = _tmpl$36();
-            var _el$7 = _el$6.firstChild;
-            var _el$8 = _el$7.nextSibling;
-            insert(_el$7, foot);
-            _el$8.addEventListener("click", () => post({
-              type: "editor_open",
-              path: seen().path
-            }));
-            return _el$6;
-          })() : (() => {
-            var _el$9 = _tmpl$46();
-            insert(_el$9, foot);
-            effect2(() => seen().bad ? "alert" : void 0, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$9, "role", _v$);
-            });
-            return _el$9;
-          })();
-        })
-      });
-    })];
-  };
-  function mark(path, lines3) {
-    docs.get(path)?.ed?.mark(lines3);
-  }
-  function asked2(about2) {
-    for (const d of docs.values()) if (d.asks !== about2(d.path)) {
-      d.asks = !d.asks;
-      locks(d);
-    }
-    show();
-  }
-  function drop2() {
-    for (const d of docs.values()) {
-      clearTimeout(d.timer);
-      hush(d);
-    }
-    docs.clear();
-    now = null;
-    window.mentatEditor?.forget();
-  }
-  function mountEditor() {
-    const held4 = /* @__PURE__ */ new WeakSet();
-    if (window.mentatPage) window.mentatPage.unsaved = () => unsaved().map((d) => ({
-      path: d.path,
-      text: d.ed?.text() ?? ""
-    }));
-    let before4 = null;
-    for (const type3 of [
-      "task",
-      "steer",
-      "answer",
-      "approval",
-      "retry",
-      "edit_message",
-      "project_open",
-      "project_trust",
-      "load_session",
-      "clear",
-      "set_incognito",
-      "delete_sessions",
-      "clear_history"
-    ]) local(type3, (m) => {
-      if (held4.has(m) || !before4 && !unsaved().some((d) => !d.clash && !d.locked && !wrong(d))) return false;
-      held4.add(m);
-      const mine2 = Promise.race([Promise.all([before4, saveAll()]), late()]).then(() => {
-        if (before4 === mine2) before4 = null;
-        post(m);
-      });
-      before4 = mine2;
-      return true;
-    });
-    for (const type3 of ["update", "update_back"]) local(type3, (m) => {
-      if (held4.has(m) || !unsaved().length) return false;
-      held4.add(m);
-      void Promise.race([saveAll(), late()]).then(() => {
-        const left4 = names3();
-        if (left4) notice({
-          notice: "update",
-          level: "warn",
-          text: `${left4} can't be saved, so mentat stays as it is.`
-        });
-        else post(m);
-      });
-      return true;
-    });
-    local("settings", ({ msg }) => {
-      const action2 = typeof msg === "object" && msg !== null && "action" in msg ? msg.action : "";
-      if (action2 !== "update" && action2 !== "update_back") return false;
-      post(action2 === "update" ? { type: "update" } : { type: "update_back" });
-      return true;
-    });
-    let asking2 = false;
-    const says4 = (say3) => post({
-      type: "project_leave",
-      say: say3
-    });
-    hear("project_leave", (m) => {
-      if (m.again) return;
-      if (asking2) {
-        says4("asks");
-        return;
-      }
-      void mayLeave(() => {
-        asking2 = true;
-        says4("asks");
-      }).then((yes) => {
-        asking2 = false;
-        says4(yes ? "yes" : "no");
-      });
-    });
-    for (const type3 of ["blur", "pagehide"]) window.addEventListener(type3, () => void saveAll());
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) void saveAll();
-    });
-    window.addEventListener("beforeunload", (e) => {
-      if (unsaved().length) {
-        void saveAll();
-        e.preventDefault();
-      }
-    });
-  }
-
-  // src/app/leftProjects.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
-  var _tmpl$211 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<i class=l-none>`);
-  var _tmpl$47 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<button aria-haspopup=menu><span>`);
-  var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-project>`);
-  var _tmpl$84 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
-  var BUSY = "Stop the run first";
-  var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
-  var CROSS2 = "M4 4l8 8M12 4l-8 8";
-  var ROW2 = 30;
-  var PAD = 13;
-  var MOST3 = 8;
-  var LEAST2 = 4 * ROW2 + 2 * PAD;
-  var last = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
-  var [now2, setNow] = createSignal2({
-    path: "",
-    name: ""
-  });
-  var [items, setItems] = createSignal2([]);
-  var [known, setKnown] = createSignal2(false);
-  var [at, setAt] = createSignal2("");
-  var [room2, setRoom] = createSignal2(0);
-  var [up, setUp] = createSignal2(false);
-  var [trust, setTrust] = createSignal2(null);
-  var openers = {};
-  var popup;
-  var box;
-  var opening = false;
-  var asked3 = 0;
-  var projectName = () => now2().name;
-  function take(got2) {
-    if (got2.items) {
-      setItems(got2.items);
-      setKnown(true);
-    }
-    if (got2.now) setNow({
-      path: got2.now,
-      name: got2.items?.find((p) => p.path === got2.now)?.name || last(got2.now)
-    });
-  }
-  var load2 = () => {
-    void ask({ type: "projects" }).then(take);
-  };
-  async function openProject(path) {
-    if (path === now2().path) return "same";
-    if (opening) return "";
-    opening = true;
-    try {
-      if (!await mayLeave()) return "";
-      let got2 = await ask({
-        type: "project_open",
-        path
-      });
-      if (got2.type === "project_ask") {
-        const at6 = got2.path ?? path, yes = await question2(at6, got2.name || last(at6));
-        if (!yes) {
-          post({
-            type: "project_trust",
-            path: at6,
-            yes
-          });
-          return "";
-        }
-        got2 = await ask({
-          type: "project_trust",
-          path: at6,
-          yes
-        });
-      }
-      if (got2.why) {
-        notice({
-          text: got2.why,
-          level: "warn"
-        });
-        return "";
-      }
-      if (got2.path === now2().path) return "same";
-      tell({
-        type: "project",
-        path: got2.path ?? path,
-        name: got2.name || last(got2.path ?? path)
-      });
-      return "opened";
-    } finally {
-      opening = false;
-    }
-  }
-  async function openFolder() {
-    const path = await pickFolder({
-      title: "Open a folder",
-      yes: "Open"
-    });
-    if (path) await openProject(path);
-  }
-  async function openOther() {
-    const got2 = await pick2({
-      title: "Open a project",
-      items: [...items().map((p) => ({
-        value: p.path,
-        icon: "project",
-        label: p.name,
-        about: p.at,
-        on: p.path === now2().path
-      })), {
-        value: "",
-        icon: "folder",
-        label: "Open a folder"
-      }]
-    });
-    if (got2?.[0]) await openProject(got2[0]);
-    else if (got2) await openFolder();
-  }
-  function question2(path, name) {
-    return new Promise((done) => {
-      asked3 = performance.now();
-      setTrust({
-        path,
-        name,
-        answer: (yes) => {
-          setTrust(null);
-          flush();
-          tell({ type: "keyboard" });
-          done(yes);
-        }
-      });
-      flush();
-      box?.focus();
-    });
-  }
-  var popupOpen = () => at() !== "";
-  function closePopup(back3 = false) {
-    const was = at();
-    if (!was) return;
-    setAt("");
-    flush();
-    if (back3) openers[was]?.focus();
-  }
-  function openPopup(where2) {
-    const from4 = openers[where2]?.getBoundingClientRect(), under2 = innerHeight - (from4?.bottom ?? 0), over6 = from4?.top ?? 0;
-    const rises = where2 === "line" && under2 < LEAST2 && over6 > under2;
-    setUp(rises);
-    setRoom(Math.max(2, Math.min(MOST3, Math.floor(((rises ? over6 : under2) - 2 * PAD) / ROW2) - 2)));
-    setAt(where2);
-    flush();
-    (popup?.querySelector("[aria-current]") ?? popup?.querySelector("[role=menuitem]"))?.focus();
-  }
-  var openProjects = () => {
-    closePopup();
-    openPopup("line");
-  };
-  var shown2 = () => {
-    const all3 = items(), some2 = all3.slice(0, room2()), on2 = all3.find((p) => p.path === now2().path);
-    return !on2 || some2.includes(on2) ? some2 : [...some2.slice(0, -1), on2];
-  };
-  var more = () => items().length - shown2().length;
-  async function forget(path) {
-    take(await ask({
-      type: "project_forget",
-      path
-    }));
-    flush();
-    if (popupOpen() && !popup?.contains(document.activeElement)) popup?.querySelector("[role=menuitem]")?.focus();
-  }
-  function press(e, p, busy2, go2) {
-    if (closest(e, ".l-x")) {
-      void forget(p.path);
-      return;
-    }
-    if (busy2 && p.path !== now2().path) return;
-    go2();
-    void openProject(p.path);
-  }
-  var Popup = (p) => {
-    const off3 = () => p.busy ? "true" : void 0, why3 = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$18();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.nextSibling;
-    var _el$4 = _el$3.firstChild;
-    ref(() => {
-      return (e) => {
-        popup = e;
-      };
-    }, _el$);
-    insert(_el$, createComponent(For, {
-      get each() {
-        return shown2();
-      },
-      keyed: (x) => x.path,
-      children: (x) => {
-        const on2 = () => x().path === now2().path;
-        var _el$5 = _tmpl$211();
-        var _el$6 = _el$5.firstChild;
-        var _el$7 = _el$6.nextSibling;
-        var _el$8 = _el$7.nextSibling;
-        _el$5.addEventListener("keydown", (e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            if (!e.repeat) press(e, x(), p.busy, p.go);
-          } else if (e.key === "Delete" && !on2()) {
-            e.preventDefault();
-            void forget(x().path);
-          }
-        });
-        _el$5.addEventListener("click", (e) => press(e, x(), p.busy, p.go));
-        insert(_el$5, (() => {
-          var _c$2 = memo(() => {
-            return !!on2();
-          });
-          return () => {
-            return _c$2() ? createComponent(LineIcon, {
-              d: TICK,
-              w: 1.4
-            }) : _tmpl$37();
-          };
-        })(), _el$6);
-        insert(_el$6, () => {
-          return x().name;
-        });
-        insert(_el$7, () => {
-          return x().at;
-        });
-        insert(_el$5, (() => {
-          var _c$3 = memo(() => {
-            return !on2();
-          });
-          return () => {
-            return _c$3() ? (() => {
-              var _el$10 = _tmpl$47();
-              insert(_el$10, createComponent(LineIcon, {
-                d: CROSS2,
-                w: 1.8
-              }));
-              effect2(() => "Forget " + x().name, (_v$, _$p) => {
-                _v$ !== _$p && setAttribute(_el$10, "aria-label", _v$);
-              });
-              return _el$10;
-            })() : void 0;
-          };
-        })(), _el$8);
-        effect2(() => {
-          return {
-            e: on2() ? "true" : void 0,
-            t: on2() ? void 0 : off3(),
-            a: on2() ? x().path : why3() ?? x().path
-          };
-        }, ({ e, t, a }, _p$) => {
-          e !== _p$?.e && setAttribute(_el$5, "aria-current", e);
-          t !== _p$?.t && setAttribute(_el$5, "aria-disabled", t);
-          a !== _p$?.a && setAttribute(_el$5, "data-tip", a);
-        });
-        return _el$5;
-      }
-    }), _el$2);
-    insert(_el$, (() => {
-      var _c$ = memo(() => {
-        return !!more();
-      });
-      return () => {
-        return _c$() ? (() => {
-          var _el$11 = _tmpl$55();
-          var _el$12 = _el$11.firstChild;
-          _el$11.addEventListener("click", () => {
-            if (!p.busy) {
-              p.go();
-              void openOther();
-            }
-          });
-          insert(_el$11, createComponent(LineIcon, {
-            d: "M4 8h.01M8 8h.01M12 8h.01",
-            w: 1.8
-          }), _el$12);
-          insert(_el$12, () => {
-            return more() + " more";
-          });
-          effect2(() => {
-            return {
-              e: off3(),
-              t: why3()
-            };
-          }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setAttribute(_el$11, "aria-disabled", e);
-            t !== _p$?.t && setAttribute(_el$11, "data-tip", t);
-          });
-          return _el$11;
-        })() : void 0;
-      };
-    })(), _el$3);
-    _el$3.addEventListener("click", () => {
-      if (!p.busy) {
-        p.go();
-        void openFolder();
-      }
-    });
-    insert(_el$3, createComponent(FolderIcon, { add: true }), _el$4);
-    effect2(() => {
-      return {
-        e: !!up(),
-        t: off3(),
-        a: why3()
-      };
-    }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && _el$.classList.toggle("up", e);
-      t !== _p$?.t && setAttribute(_el$3, "aria-disabled", t);
-      a !== _p$?.a && setAttribute(_el$3, "data-tip", a);
-    });
-    return _el$;
-  };
-  var Named = (p) => [(() => {
-    var _el$13 = _tmpl$65();
-    var _el$14 = _el$13.firstChild;
-    _el$13.addEventListener("click", () => {
-      const was = at();
-      closePopup();
-      if (was !== p.where) openPopup(p.where);
-    });
-    ref(() => {
-      return (e) => {
-        openers[p.where] = e;
-      };
-    }, _el$13);
-    insert(_el$13, () => {
-      return p.children;
-    }, _el$14);
-    insert(_el$14, () => {
-      return now2().name || (known() ? "Open a project" : "");
-    });
-    effect2(() => {
-      return {
-        e: readShallow([p.cls, { open: at() === p.where }]),
-        t: at() === p.where ? "true" : "false",
-        a: "Project: " + now2().name,
-        o: popupOpen() ? void 0 : now2().path || void 0
-      };
-    }, ({ e, t, a, o }, _p$) => {
-      className(_el$13, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$13, "aria-expanded", t);
-      a !== _p$?.a && setAttribute(_el$13, "aria-label", a);
-      o !== _p$?.o && setAttribute(_el$13, "data-tip", o);
-    });
-    return _el$13;
-  })(), memo(() => {
-    return memo(() => {
-      return at() === p.where;
-    })() ? createComponent(Popup, {
-      get busy() {
-        return p.busy;
-      },
-      get go() {
-        return p.go;
-      }
-    }) : void 0;
-  })];
-  var ProjectRow = (p) => (() => {
-    var _el$15 = _tmpl$75();
-    insert(_el$15, createComponent(Named, {
-      where: "left",
-      cls: "row",
-      get busy() {
-        return p.busy;
-      },
-      get go() {
-        return p.go;
-      },
-      get children() {
-        return createComponent(FolderIcon, { get open() {
-          return p.open;
-        } });
-      }
-    }));
-    return _el$15;
-  })();
-  var TrustBox = () => memo(() => {
-    return memo(() => {
-      return !!trust();
-    })() ? (() => {
-      var _el$16 = _tmpl$84();
-      var _el$17 = _el$16.firstChild;
-      var _el$18 = _el$17.firstChild;
-      var _el$19 = _el$18.nextSibling;
-      var _el$20 = _el$19.nextSibling;
-      var _el$21 = _el$20.nextSibling;
-      _el$16.addEventListener("click", (e) => {
-        if (e.target === e.currentTarget) trust().answer(false);
-      });
-      ref(() => {
-        return (e) => {
-          box = e;
-        };
-      }, _el$17);
-      insert(_el$19, () => {
-        return trust().path;
-      });
-      insert(_el$21, createComponent(YesNo, {
-        yes: "Yes, open it",
-        no: "No",
-        answer: (yes) => trust().answer(yes)
-      }));
-      return _el$16;
-    })() : void 0;
-  });
-  function projectKey(e) {
-    const open3 = trust();
-    if (open3) {
-      const buttons = [...box?.querySelectorAll("button") ?? []], at6 = buttons.findIndex((b) => b === document.activeElement);
-      if (e.key === "Escape") open3.answer(false);
-      else if (e.key === "Enter" || e.key === " " && at6 === 1) {
-        if (at6 === 0 && !e.repeat) open3.answer(false);
-        else if (keySays(e, box, asked3)) open3.answer(true);
-      } else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at6 < 0 ? 1 : 1 - at6]?.focus();
-      else return false;
-      return true;
-    }
-    if (!popupOpen()) return false;
-    if (e.key === "Escape" || e.key === "Tab") closePopup(true);
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") step(popup, e.key === "ArrowDown" ? 1 : -1);
-    else return false;
-    return true;
-  }
-  function step(where2, by) {
-    const rows2 = [...where2?.querySelectorAll(".row:not(.roof)") ?? []].filter((r) => r.checkVisibility());
-    const at6 = rows2.findIndex((r) => r === document.activeElement);
-    rows2[(at6 < 0 ? by > 0 ? 0 : -1 : at6 + by + rows2.length) % rows2.length]?.focus();
-  }
-  function mountProjects(onNew, busy2) {
-    const toBox2 = () => {
-      closePopup();
-      tell({ type: "keyboard" });
-    };
-    window.addEventListener("DOMContentLoaded", () => {
-      render(() => createComponent(Named, {
-        where: "line",
-        cls: "p-name",
-        get busy() {
-          return busy2();
-        },
-        go: toBox2,
-        get children() {
-          return createComponent(FolderIcon, {});
-        }
-      }), byId("projectLine"));
-    });
-    load2();
-    hear("project_needed", () => {
-      void (items().length ? openOther() : openFolder());
-    });
-    hear("project", (m) => {
-      if (typeof m.path === "string") setNow({
-        path: m.path,
-        name: typeof m.name === "string" ? m.name : last(m.path)
-      });
-      onNew();
-      load2();
-    });
-    window.addEventListener("pointerdown", (e) => {
-      if (popupOpen() && !closest(e, ".l-project, #projectLine")) closePopup();
-    }, true);
-    window.addEventListener("resize", () => closePopup());
-  }
-
-  // src/app/leftRows.ts
-  var [waiting2, setWaiting] = createSignal2(false);
-  function asRows(m) {
-    const rows2 = [];
-    for (const r of Array.isArray(m.rows) ? m.rows : [])
-      rows2.push({ id: String(r.id), title: String(r.title), on: r.on === true, head: String(r.head) });
-    return { rows: rows2, waiting: m.waiting === true, busy: m.busy === true, ghost: m.ghost === true, faded: m.faded === true };
-  }
-
-  // src/app/Terminal.tsx
-  var Terminal_exports = {};
-  __export(Terminal_exports, {
-    TerminalPane: () => TerminalPane,
-    coversFile: () => coversFile,
-    focusTerminal: () => focusTerminal,
-    hideTerminal: () => hideTerminal,
-    inTerminal: () => inTerminal,
-    mountTerminal: () => mountTerminal,
-    openTerminal: () => openTerminal,
-    terminalOn: () => terminalOn,
-    terminalRuns: () => terminalRuns,
-    turnTerminal: () => turnTerminal
-  });
-
-  // src/app/GhBox.tsx
-  var GhBox_exports = {};
-  __export(GhBox_exports, {
-    GhBox: () => GhBox,
-    isGhCard: () => isGhCard
-  });
-  var _tmpl$19 = /* @__PURE__ */ template(`<div class="dl-box dl-ask dl-gh"role=alertdialog aria-modal=true aria-label=GitHub aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><!><!><div class=dl-foot><div class=gh-page>`);
-  var _tmpl$212 = /* @__PURE__ */ template(`<code>`);
-  var _tmpl$38 = /* @__PURE__ */ template(`<div class=gh-of>“<!>”`);
-  var _tmpl$48 = /* @__PURE__ */ template(`<div class=gh-facts><span><!><!>`);
-  var _tmpl$56 = /* @__PURE__ */ template(`<span><!><!>`);
-  var _tmpl$66 = /* @__PURE__ */ template(`<div class=gh-out><!><!><!>`);
-  var _tmpl$76 = /* @__PURE__ */ template(`<div><!><!>`);
-  var _tmpl$85 = /* @__PURE__ */ template(`<del>`);
-  var _tmpl$94 = /* @__PURE__ */ template(`<div class=gh-text><div><div><!><!>`);
-  var _tmpl$103 = /* @__PURE__ */ template(`<div class=gh-chips>`);
-  var _tmpl$113 = /* @__PURE__ */ template(`<span><!><!><!>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page up"aria-label="Page up">`);
-  var _tmpl$133 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page down"aria-label="Page down">`);
-  var _tmpl$142 = /* @__PURE__ */ template(`<span role=status> of <!>`);
-  var MOST4 = 18;
-  var isGhCard = (m) => "id" in m && typeof m.id === "string" && "say" in m && Array.isArray(m.say);
-  function GhBox(p) {
-    const o = p.o, LINE4 = o.chips?.length ? 22 : 18, sign2 = {
-      good: "tick",
-      bad: "close",
-      open: "history"
-    };
-    const [page5, setPage] = createSignal2(0), [pages, setPages] = createSignal2(1), [read2, setRead] = createSignal2(false);
-    let box6, text3, all3, since2 = performance.now(), last3 = 0, high5 = 0;
-    const go2 = (to) => {
-      const at6 = Math.max(0, Math.min(to, last3));
-      setPage(at6);
-      flush();
-      if (text3) text3.scrollTop = at6 * text3.clientHeight;
-      if (at6 === last3 && !read2()) {
-        since2 = performance.now();
-        setRead(true);
-        flush();
-      }
-      if (document.activeElement === document.body) box6?.focus();
-    };
-    const fit2 = () => {
-      if (box6 && text3 && all3) {
-        text3.style.height = all3.style.height = "";
-        const labels = [...all3.querySelectorAll(".gh-chips > span")];
-        for (const l of labels) l.style.marginTop = "";
-        const room3 = Math.floor((window.innerHeight - box6.offsetTop - 8 - (box6.offsetHeight - text3.offsetHeight)) / LINE4), each = Math.max(3, Math.min(MOST4, room3)), tall = each * LINE4;
-        for (const l of labels) {
-          const top3 = l.getBoundingClientRect().top - all3.getBoundingClientRect().top, edge2 = Math.ceil((top3 + 1) / tall) * tall;
-          if (top3 + l.offsetHeight > edge2 + 1 && l.offsetHeight <= tall) l.style.marginTop = `${edge2 - top3}px`;
-        }
-        const rows2 = Math.ceil(text3.scrollHeight / LINE4);
-        text3.style.height = `${Math.min(rows2, each) * LINE4}px`;
-        all3.style.height = `${Math.ceil(rows2 / each) * Math.min(rows2, each) * LINE4}px`;
-        last3 = Math.ceil(rows2 / each) - 1;
-        setPages(last3 + 1);
-        flush();
-      }
-      const was = high5;
-      high5 = text3?.clientHeight ?? 0;
-      go2(high5 === was ? page5() : 0);
-    };
-    onSettled(() => {
-      queueMicrotask(fit2);
-      window.addEventListener("resize", fit2);
-      return () => window.removeEventListener("resize", fit2);
-    });
-    const key4 = (e) => {
-      const by = e.key === "ArrowDown" || e.key === "PageDown" ? 1 : e.key === "ArrowUp" || e.key === "PageUp" ? -1 : 0;
-      if (by) {
-        e.preventDefault();
-        if (!e.repeat) go2(page5() + by);
-      } else if (keySays(e, box6, since2)) p.done(true);
-    };
-    var _el$ = _tmpl$19();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.nextSibling;
-    var _el$4 = _el$3.nextSibling;
-    var _el$5 = _el$4.nextSibling;
-    var _el$6 = _el$5.firstChild;
-    _el$.addEventListener("keydown", key4);
-    ref(() => {
-      return (el) => {
-        box6 = el;
-      };
-    }, _el$);
-    insert(_el$2, createComponent(For, {
-      get each() {
-        return o.say;
-      },
-      children: (s) => typeof s === "string" ? s : (() => {
-        var _el$7 = _tmpl$212();
-        insert(_el$7, () => {
-          return s[0];
-        });
-        return _el$7;
-      })()
-    }));
-    insert(_el$, (() => {
-      var _c$ = memo(() => {
-        return !!o.of;
-      });
-      return () => {
-        return _c$() ? (() => {
-          var _el$8 = _tmpl$38();
-          var _el$9 = _el$8.firstChild;
-          var _el$10 = _el$9.nextSibling;
-          insert(_el$8, () => {
-            return o.of;
-          }, _el$10);
-          return _el$8;
-        })() : void 0;
-      };
-    })(), _el$3);
-    insert(_el$, (() => {
-      var _c$2 = memo(() => {
-        return !!o.commits;
-      });
-      return () => {
-        return _c$2() ? (() => {
-          var _el$12 = _tmpl$48();
-          var _el$13 = _el$12.firstChild;
-          var _el$14 = _el$13.firstChild;
-          var _el$15 = _el$14.nextSibling;
-          insert(_el$13, createComponent(Icon2, { name: "commit" }), _el$14);
-          insert(_el$13, () => {
-            return o.commits;
-          }, _el$15);
-          insert(_el$12, (() => {
-            var _c$5 = memo(() => {
-              return !!o.checks;
-            });
-            return () => {
-              return _c$5() ? (() => {
-                var _el$16 = _tmpl$56();
-                var _el$17 = _el$16.firstChild;
-                var _el$18 = _el$17.nextSibling;
-                insert(_el$16, createComponent(Icon2, { get name() {
-                  return sign2[o.state ?? ""] ?? "close";
-                } }), _el$17);
-                insert(_el$16, () => {
-                  return o.checks;
-                }, _el$18);
-                effect2(() => readShallow(o.state), (_v$, _$p) => {
-                  className(_el$16, _v$, _$p);
-                });
-                return _el$16;
-              })() : void 0;
-            };
-          })(), null);
-          return _el$12;
-        })() : void 0;
-      };
-    })(), _el$4);
-    insert(_el$, (() => {
-      var _c$3 = memo(() => {
-        return !!(o.title || o.body || o.chips?.length);
-      });
-      return () => {
-        return _c$3() ? (() => {
-          var _el$19 = _tmpl$66();
-          var _el$20 = _el$19.firstChild;
-          var _el$21 = _el$20.nextSibling;
-          var _el$22 = _el$21.nextSibling;
-          insert(_el$19, createComponent(Icon2, { name: "send" }), _el$20);
-          insert(_el$19, (() => {
-            var _c$6 = memo(() => {
-              return !!o.title;
-            });
-            return () => {
-              return _c$6() ? (() => {
-                var _el$23 = _tmpl$76();
-                var _el$24 = _el$23.firstChild;
-                var _el$25 = _el$24.nextSibling;
-                insert(_el$23, (() => {
-                  var _c$8 = memo(() => {
-                    return !!o.old;
-                  });
-                  return () => {
-                    return _c$8() ? [(() => {
-                      var _el$26 = _tmpl$85();
-                      insert(_el$26, () => {
-                        return o.old;
-                      });
-                      return _el$26;
-                    })(), "\n"] : void 0;
-                  };
-                })(), _el$24);
-                insert(_el$23, () => {
-                  return o.title;
-                }, _el$25);
-                return _el$23;
-              })() : void 0;
-            };
-          })(), _el$21);
-          insert(_el$19, (() => {
-            var _c$7 = memo(() => {
-              return !!(o.body || o.chips?.length);
-            });
-            return () => {
-              return _c$7() ? (() => {
-                var _el$27 = _tmpl$94();
-                var _el$28 = _el$27.firstChild;
-                var _el$29 = _el$28.firstChild;
-                var _el$30 = _el$29.firstChild;
-                var _el$31 = _el$30.nextSibling;
-                ref(() => {
-                  return (el) => {
-                    text3 = el;
-                  };
-                }, _el$28);
-                ref(() => {
-                  return (el) => {
-                    all3 = el;
-                  };
-                }, _el$29);
-                insert(_el$29, () => {
-                  return o.body;
-                }, _el$30);
-                insert(_el$29, (() => {
-                  var _c$9 = memo(() => {
-                    return !!o.chips?.length;
-                  });
-                  return () => {
-                    return _c$9() ? (() => {
-                      var _el$32 = _tmpl$103();
-                      insert(_el$32, createComponent(For, {
-                        get each() {
-                          return o.chips;
-                        },
-                        children: (c) => (() => {
-                          var _el$33 = _tmpl$113();
-                          var _el$34 = _el$33.firstChild;
-                          var _el$35 = _el$34.nextSibling;
-                          var _el$36 = _el$35.nextSibling;
-                          insert(_el$33, (() => {
-                            var _c$10 = memo(() => {
-                              return !!c.sign;
-                            });
-                            return () => {
-                              return _c$10() ? createComponent(Icon2, { get name() {
-                                return c.sign;
-                              } }) : void 0;
-                            };
-                          })(), _el$34);
-                          insert(_el$33, (() => {
-                            var _c$11 = memo(() => {
-                              return !!(!c.sign || c.kind !== "label");
-                            });
-                            return () => {
-                              return _c$11() ? createComponent(Icon2, { get name() {
-                                return memo(() => {
-                                  return c.kind === "label";
-                                })() ? "label" : c.kind === "reviewer" ? "eye" : "person";
-                              } }) : void 0;
-                            };
-                          })(), _el$35);
-                          insert(_el$33, () => {
-                            return c.text;
-                          }, _el$36);
-                          effect2(() => `${c.sign} ${c.kind} ${c.text}`, (_v$, _$p) => {
-                            _v$ !== _$p && setAttribute(_el$33, "aria-label", _v$);
-                          });
-                          return _el$33;
-                        })()
-                      }));
-                      effect2(() => !!o.body, (_v$, _$p) => {
-                        _v$ !== _$p && _el$32.classList.toggle("under", _v$);
-                      });
-                      return _el$32;
-                    })() : void 0;
-                  };
-                })(), _el$31);
-                effect2(() => !!o.chips?.length, (_v$, _$p) => {
-                  _v$ !== _$p && _el$27.classList.toggle("chips", _v$);
-                });
-                return _el$27;
-              })() : void 0;
-            };
-          })(), _el$22);
-          return _el$19;
-        })() : void 0;
-      };
-    })(), _el$5);
-    insert(_el$6, (() => {
-      var _c$4 = memo(() => {
-        return pages() > 1;
-      });
-      return () => {
-        return _c$4() ? [
-          (() => {
-            var _el$37 = _tmpl$123();
-            _el$37.addEventListener("click", () => go2(page5() - 1));
-            insert(_el$37, createComponent(Icon2, { name: "up" }));
-            effect2(() => !page5(), (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$37, "disabled", _v$);
-            });
-            return _el$37;
-          })(),
-          (() => {
-            var _el$38 = _tmpl$133();
-            _el$38.addEventListener("click", () => go2(page5() + 1));
-            insert(_el$38, createComponent(Icon2, { name: "down" }));
-            effect2(() => page5() === pages() - 1, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$38, "disabled", _v$);
-            });
-            return _el$38;
-          })(),
-          (() => {
-            var _el$39 = _tmpl$142();
-            var _el$40 = _el$39.firstChild;
-            var _el$41 = _el$40.nextSibling;
-            insert(_el$39, () => {
-              return page5() + 1;
-            }, _el$40);
-            insert(_el$39, pages, _el$41);
-            return _el$39;
-          })()
-        ] : void 0;
-      };
-    })());
-    insert(_el$5, createComponent(YesNo, {
-      yes: "Send to GitHub",
-      get danger() {
-        return o.red;
-      },
-      get disabled() {
-        return !read2();
-      },
-      answer: (yes) => p.done(yes || null)
-    }), null);
-    return _el$;
-  }
+  // src/shared/chat/Logo.tsx
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
+  var _tmpl$210 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
+  var LogoShapes = () => [_tmpl$17(), _tmpl$210()];
 
   // src/app/fileicons.tsx
   var fileicons_exports = {};
@@ -7020,7 +5675,7 @@
   }
 
   // src/app/fileicons.tsx
-  var _tmpl$20 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON2 = {
     table: "M2.5 3h11v10h-11zM2.5 6.3h11M2.5 9.6h11M6.3 3v10",
@@ -7080,13 +5735,75 @@
     no: "M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11M4.2 4.2l7.6 7.6"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$20();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON2[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
     });
     return _el$;
   })();
+
+  // src/app/Copying.tsx
+  var _tmpl$19 = /* @__PURE__ */ template(`<svg class=cp-logo aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
+  var _tmpl$211 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b><!><!></b></span><button type=button class=fv-btn aria-label=Stop data-tip=Stop>`);
+  var _tmpl$36 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><div class=cp-wait><b role=progressbar aria-label=Copied aria-valuemin=0 aria-valuemax=100>%</b><span>`);
+  var [now, setNow] = createSignal2(null);
+  var copying = now;
+  function setCopying(c) {
+    setNow(c);
+    flush();
+  }
+  var COPY = "\0copy/";
+  var amount = (done, size3) => {
+    const [by, unit] = size3 >= 1e9 ? [1e9, "GB"] : [1e6, "MB"];
+    return `${(done / by).toFixed(1)} of ${(size3 / by).toFixed(1)} ${unit} copied`;
+  };
+  var Turning = () => (() => {
+    var _el$ = _tmpl$19();
+    insert(_el$, createComponent(LogoShapes, {}));
+    return _el$;
+  })();
+  var CopyPage = () => [(() => {
+    var _el$2 = _tmpl$211();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$3.nextSibling;
+    insert(_el$4, () => {
+      return now()?.name;
+    }, _el$5);
+    insert(_el$4, (() => {
+      var _c$ = memo(() => {
+        return (now()?.files ?? 0) > 1;
+      });
+      return () => {
+        return _c$() ? ` and ${(now()?.files ?? 0) - 1} more` : "";
+      };
+    })(), _el$6);
+    _el$7.addEventListener("click", () => now()?.stop());
+    insert(_el$7, createComponent(FileIcon, { name: "stop" }));
+    return _el$2;
+  })(), (() => {
+    var _el$8 = _tmpl$36();
+    var _el$9 = _el$8.firstChild;
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.firstChild;
+    var _el$12 = _el$10.nextSibling;
+    insert(_el$9, createComponent(Turning, {}), _el$10);
+    insert(_el$10, part, _el$11);
+    insert(_el$12, () => {
+      return amount(now()?.done ?? 0, now()?.size ?? 0);
+    });
+    effect2(() => part(), (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$10, "aria-valuenow", _v$);
+    });
+    return _el$8;
+  })()];
+  var part = () => {
+    const c = now();
+    return c?.size ? Math.floor(100 * c.done / c.size) : 0;
+  };
 
   // src/app/Files.tsx
   var Files_exports = {};
@@ -7114,7 +5831,7 @@
   __export(ChartTab_exports, {
     ChartTab: () => ChartTab,
     Face: () => Face,
-    forget: () => forget2,
+    forget: () => forget,
     forgetAll: () => forgetAll
   });
 
@@ -7411,11 +6128,11 @@
 
   // src/chart/heat.ts
   var LETTER2 = 6.4;
-  var LONG2 = 16;
+  var LONG = 16;
   var LINE = 12;
   var SIDE2 = 12;
   var CROWD = 600;
-  var wide2 = (names5) => Math.max(0, ...names5.map((n2) => cut(n2, LONG2 * LETTER2).length)) * LETTER2;
+  var wide2 = (names5) => Math.max(0, ...names5.map((n2) => cut(n2, LONG * LETTER2).length)) * LETTER2;
   var named = (p) => 36 + wide2(p.down);
   function heat(on2, p) {
     const count3 = p.cells.every((c) => c[3] === null), says4 = (n2, v) => (v === null ? n2.toLocaleString("en") : v.toLocaleString("en", { minimumFractionDigits: p.digits, maximumFractionDigits: p.digits })).replace("-", "−");
@@ -7455,12 +6172,12 @@
       }
     }
     p.down.forEach((n2, j) => {
-      if (j % skip === 0) on2.put(`tick:${p.group}:${n2}`, "text", { x: plot.x - 10, y: plot.y + (j + 0.5) * high5 + 4, class: "tick", "text-anchor": "end" }, cut(n2, LONG2 * LETTER2));
+      if (j % skip === 0) on2.put(`tick:${p.group}:${n2}`, "text", { x: plot.x - 10, y: plot.y + (j + 0.5) * high5 + 4, class: "tick", "text-anchor": "end" }, cut(n2, LONG * LETTER2));
     });
     const foot = plot.y + h + (low ? low + SIDE2 : 0);
     p.heads.forEach((n2, i) => {
       if (i % every) return;
-      const x = plot.x + (i + 0.5) * slot, name = cut(n2, lying ? LONG2 * LETTER2 : names5 - 8);
+      const x = plot.x + (i + 0.5) * slot, name = cut(n2, lying ? LONG * LETTER2 : names5 - 8);
       on2.put(`under:${p.x}:${p.across[i] ?? ""}`, "text", lying ? { x, y: foot + 16, class: "tick", "text-anchor": "middle" } : { x: 0, y: 0, class: "tick", "text-anchor": "end", transform: `translate(${x + 4} ${foot + 6}) rotate(-90)` }, name);
     });
     on2.put("name:x", "text", { x: plot.x + w / 2, y: on2.y + on2.h - 8, class: "name", "text-anchor": "middle" }, cut(p.x, w));
@@ -7647,7 +6364,7 @@
   }
   var called = (t, i, room3) => `${i % room3}:${t.name}`;
   var layout = ({ tiles }, w, h) => grid(tiles.length, w, h, Math.max(ROOM, HEAD3 + 56 * (tiles[0]?.histogram?.groups.length ?? 0)));
-  function part(all3, name, at6, quiet, named2) {
+  function part2(all3, name, at6, quiet, named2) {
     const scales = /* @__PURE__ */ new Map(), pre = name + "/", set2 = scales.set.bind(scales);
     scales.set = (key4, scale) => {
       all3.scales.set(pre + key4, scale);
@@ -7665,7 +6382,7 @@
   }
   function one(all3, s, t, paint2) {
     const { cols, rows: rows2 } = layout(s, all3.w, all3.h - NOTE);
-    return paint2(part(all3, called(t, s.tiles.indexOf(t), cols * rows2), all3, null));
+    return paint2(part2(all3, called(t, s.tiles.indexOf(t), cols * rows2), all3, null));
   }
   function many(on2, s, page5, paint2) {
     const { tiles } = s, [first5] = tiles, { cols, rows: rows2 } = layout(s, on2.w, on2.h), room3 = cols * rows2, of = Math.max(1, Math.ceil(tiles.length / room3)), now6 = Math.max(0, Math.min(page5, of - 1)), shown6 = tiles.slice(now6 * room3, (now6 + 1) * room3);
@@ -7679,7 +6396,7 @@
     const all3 = shown6.map((t, i) => {
       const col = i % cols, pre = called(t, i, room3), r = { x: on2.x + left4 + col * (wide4 + gap2), y: on2.y + TOP + Math.floor(i / cols) * high5 + HEAD3, w: wide4, h: Math.max(1, high5 - HEAD3 - (rows2 > 1 ? 10 + deep2 : 0)) }, name = cut(t.name, wide4 * 0.5), y = r.y - 7;
       const quiet = [...own3 || !col ? [] : ["tick"], ...i + cols < shown6.length && !apart ? ["along", "under", "place"] : []];
-      const its3 = paint2(part(on2, pre, { x: r.x - leftOf(t), y: r.y - TOP, w: r.w + leftOf(t) + rest, h: r.h + TOP + foot }, quiet.length ? new RegExp(`^(${quiet.join("|")}):`) : null, (axis2, text3) => {
+      const its3 = paint2(part2(on2, pre, { x: r.x - leftOf(t), y: r.y - TOP, w: r.w + leftOf(t) + rest, h: r.h + TOP + foot }, quiet.length ? new RegExp(`^(${quiet.join("|")}):`) : null, (axis2, text3) => {
         if (!s.own || !isIts(axis2)) names5[axis2] = text3;
       }), t);
       on2.put(`${pre}/head`, "text", { x: r.x, y, class: "head" }, name);
@@ -7710,7 +6427,7 @@
   var picked = (its3) => its3.control && paired(its3.control) ? Math.max(0, its3.control.panels.findIndex((q) => q.name === its3.pick)) : -1;
   var paired = (c) => c.panels.some((q) => q.planes[0]?.what);
   var turned = (its3) => its3.control?.group && paired(its3.control) ? its3.control : void 0;
-  var left2 = (c) => `${c.left_out.toLocaleString("en")} not drawn${c.left_outside ? `, ${c.left_outside.toLocaleString("en")} beyond limits` : ""}`;
+  var left = (c) => `${c.left_out.toLocaleString("en")} not drawn${c.left_outside ? `, ${c.left_outside.toLocaleString("en")} beyond limits` : ""}`;
   var beyond = (planes) => {
     const n2 = planes.reduce((sum, q) => sum + q.beyond, 0);
     return n2 ? [`${some(n2, "point")} beyond the axis`] : [];
@@ -7770,10 +6487,10 @@
       ...first5.scatter && { scatter: { ...first5.scatter, beyond: sum((t) => t.scatter?.beyond), dots: { points: tiles.flatMap((t) => t.scatter?.dots.points ?? []), of: sum((t) => t.scatter?.dots.of), aside: 0 } } }
     };
   }
-  function draw2(all3, now6) {
+  function draw(all3, now6) {
     if (now6.split) {
       const shared = together(now6), tone = colors(shared.compare, shared.line, shared.whole), big = large(now6), its4 = (t) => ({ ...t, whole: now6.whole, dots: now6.dots, tone });
-      if (big) return one(all3, now6.split, big, (on4) => draw2(on4, its4(big)));
+      if (big) return one(all3, now6.split, big, (on4) => draw(on4, its4(big)));
       const on3 = { ...all3, y: NOTE, h: Math.max(0, all3.h - NOTE) }, grid2 = many(on3, now6.split, now6.at?.page ?? 0, (part5, t) => chart(part5, its4(t)));
       const page5 = grid2.page && grid2.page.of > 1 ? [`page ${grid2.page.at + 1} of ${grid2.page.of}`] : [];
       if (!now6.inside) return grid2;
@@ -7808,7 +6525,7 @@
   var NS = "http://www.w3.org/2000/svg";
   var NUMBER = /-?\d*\.?\d+(?:e-?\d+)?/g;
   var element = (tag) => document.createElementNS(NS, tag);
-  var calm3 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var calm2 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   var short = (v) => String(Math.round(v * 100) / 100);
   var pathOf = (stops) => stops.map((p, i) => p[3] ? `${stops[i - 1]?.[3] ? "L" : "M"}${p[1].toFixed(1)} ${p[2].toFixed(1)}` : "").join("");
   function paired2(a, b) {
@@ -7910,7 +6627,7 @@
       show: (label2, paint2, glide = true) => {
         const w = host.clientWidth, h = host.clientHeight, marks = /* @__PURE__ */ new Map(), was = scales;
         if (!w || !h) return void 0;
-        const quick = !glide || calm3() || !live.size;
+        const quick = !glide || calm2() || !live.size;
         over6.replaceChildren();
         for (const [k, v] of [["width", w], ["height", h], ["aria-label", label2]]) svg.setAttribute(k, String(v));
         scales = /* @__PURE__ */ new Map();
@@ -8094,7 +6811,7 @@
     let pressed2 = null, c = null, to = [0, 0], wide4 = 0, began2 = 0, was = false;
     const follow = () => {
       if (!c) return;
-      const k = calm3() ? 0 : (1 - Math.min(1, Math.max(0, performance.now() - began2) / LEAVE)) ** 3, [x, y] = to, [hx, hy] = c.home;
+      const k = calm2() ? 0 : (1 - Math.min(1, Math.max(0, performance.now() - began2) / LEAVE)) ** 3, [x, y] = to, [hx, hy] = c.home;
       c.at = [x + (hx - x) * k, y + (hy - y) * k];
       c.tilt = c.turn * k;
       c.e.style.transform = moved2(c.at, c.tilt);
@@ -8215,7 +6932,7 @@
   function endsOf(where2, name, high5 = "") {
     const mine2 = on(where2, name), several = spansOf(where2, name), last3 = lastOf(where2, name);
     if (several) return [several[0]?.[0] ?? "", several.at(-1)?.[1] ?? ""];
-    if (last3) return [Number.isNaN(at2(high5)) ? "" : dayOf(at2(high5) - (last3 - 1) * DAY2), ""];
+    if (last3) return [Number.isNaN(at(high5)) ? "" : dayOf(at(high5) - (last3 - 1) * DAY2), ""];
     const end2 = (ops) => {
       const w = mine2.find(([, op]) => ops.split(" ").includes(op));
       return w ? text2(Array.isArray(w[2]) ? w[2][0] : w[2]) : "";
@@ -8223,10 +6940,10 @@
     return mine2.length ? [end2(">= > = in"), end2("<= < = in")] : null;
   }
   var DAY2 = 864e5;
-  var at2 = (day3) => Date.parse(day3.slice(0, 10));
+  var at = (day3) => Date.parse(day3.slice(0, 10));
   var dayOf = (t) => new Date(t).toISOString().slice(0, 10);
-  var since = (v) => v.length > 10 ? Date.parse(v.slice(0, 23).replace(" ", "T") + "Z") : at2(v);
-  var until2 = (v) => v.length > 10 ? since(v) + 1 : at2(v) + DAY2;
+  var since = (v) => v.length > 10 ? Date.parse(v.slice(0, 23).replace(" ", "T") + "Z") : at(v);
+  var until2 = (v) => v.length > 10 ? since(v) + 1 : at(v) + DAY2;
   var clocked = (k) => (k?.starts[0]?.length ?? 0) > 10;
   var touches = (k, i, [from4, to]) => (!to || since(k.starts[i] ?? "") < until2(to)) && (!from4 || until2(k.ends[i] ?? "") > since(from4));
   var spansOf = (where2, name) => {
@@ -8242,7 +6959,7 @@
     return spansOf(where2, name) ?? (ends2 ? [ends2] : []);
   };
   function toggled(name, had, [from4, to], low, high5) {
-    const first5 = at2(low), newest = at2(high5), a = at2(from4), b = at2(to), bar = [a, b], all3 = had.map(([f, t]) => [f ? at2(f) : first5, t ? at2(t) : newest]);
+    const first5 = at(low), newest = at(high5), a = at(from4), b = at(to), bar = [a, b], all3 = had.map(([f, t]) => [f ? at(f) : first5, t ? at(t) : newest]);
     const cut3 = all3.some(([f, t]) => f <= Math.max(a, first5) && t >= Math.min(b, newest)), now6 = [];
     for (const [f, t] of cut3 ? all3.flatMap(([f2, t2]) => [[f2, Math.min(t2, a - DAY2)], [Math.max(f2, b + DAY2), t2]]) : [...all3, bar].sort((m, n2) => m[0] - n2[0])) {
       const on2 = now6.at(-1);
@@ -8254,7 +6971,7 @@
     return !one3 ? [] : now6.length > 1 ? [[name, "within", now6.map(([f, t]) => [dayOf(f), dayOf(t)])]] : ofEnds(name, [one3[0] <= first5 ? "" : dayOf(one3[0]), one3[1] >= newest ? "" : dayOf(one3[1])], false);
   }
   function days([from4, to], year = "") {
-    const one3 = (d) => Number.isNaN(at2(d)) ? d : when(at2(d), DAY2, d.slice(0, 4) === year ? at2(d) : void 0) + (d.length > 10 ? ` ${d.slice(11, 16)}` : "");
+    const one3 = (d) => Number.isNaN(at(d)) ? d : when(at(d), DAY2, d.slice(0, 4) === year ? at(d) : void 0) + (d.length > 10 ? ` ${d.slice(11, 16)}` : "");
     return from4 === to ? one3(from4) : !from4 ? `up to ${one3(to)}` : !to ? `from ${one3(from4)}` : `${one3(from4)} to ${one3(to)}`;
   }
   var figure = (v) => {
@@ -8305,7 +7022,7 @@
   }
   var inOrder2 = ([from4, to], number) => !from4 || !to || (number ? Number(from4) <= Number(to) : from4 <= to);
   function typed2(k, v, end2) {
-    if ("starts" in k) return !v.trim() ? "" : /^\d{4}-\d\d-\d\d$/.test(v.trim()) && !Number.isNaN(at2(v.trim())) ? v.trim() : void 0;
+    if ("starts" in k) return !v.trim() ? "" : /^\d{4}-\d\d-\d\d$/.test(v.trim()) && !Number.isNaN(at(v.trim())) ? v.trim() : void 0;
     const s = v.trim().replace(/\u2212/g, "-").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
     if (!s) return "";
     const n2 = Number(s);
@@ -8323,27 +7040,27 @@
   }
 
   // src/app/Filters.tsx
-  var _tmpl$21 = /* @__PURE__ */ template(`<div class=cb-vals role=group>`);
-  var _tmpl$213 = /* @__PURE__ */ template(`<label class=cb-term><input type=text spellcheck=false autocomplete=off placeholder="Find, or paste a list">`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<p class=cb-miss role=status>`);
-  var _tmpl$49 = /* @__PURE__ */ template(`<div class=cb-val><button type=button class=cb-box role=checkbox></button><button type=button class=cb-only><span></span><em>`);
-  var _tmpl$57 = /* @__PURE__ */ template(`<i>`);
-  var _tmpl$67 = /* @__PURE__ */ template(`<div class=cb-range><div class=cb-bars>`);
-  var _tmpl$77 = /* @__PURE__ */ template(`<div class=cb-foot>`);
-  var _tmpl$86 = /* @__PURE__ */ template(`<button type=button tabindex=-1><i>`);
-  var _tmpl$95 = /* @__PURE__ */ template(`<button type=button class=cb-knob role=slider aria-valuemin=0 aria-valuemax=100>`);
-  var _tmpl$104 = /* @__PURE__ */ template(`<input type=text autocomplete=off>`);
-  var _tmpl$114 = /* @__PURE__ */ template(`<span>to`);
-  var _tmpl$124 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$134 = /* @__PURE__ */ template(`<label>last <input type=text inputmode=numeric autocomplete=off> days`);
-  var _tmpl$143 = /* @__PURE__ */ template(`<div class=cb-card><header><button type=button class=cb-name><b></b><em></em></button><button type=button class=cb-mini data-tip="Remove filter"></button></header><div class=cb-body>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<div class=cb-vals role=group>`);
+  var _tmpl$212 = /* @__PURE__ */ template(`<label class=cb-term><input type=text spellcheck=false autocomplete=off placeholder="Find, or paste a list">`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<p class=cb-miss role=status>`);
+  var _tmpl$46 = /* @__PURE__ */ template(`<div class=cb-val><button type=button class=cb-box role=checkbox></button><button type=button class=cb-only><span></span><em>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<div class=cb-range><div class=cb-bars>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<div class=cb-foot>`);
+  var _tmpl$84 = /* @__PURE__ */ template(`<button type=button tabindex=-1><i>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<button type=button class=cb-knob role=slider aria-valuemin=0 aria-valuemax=100>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<input type=text autocomplete=off>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<span>to`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$133 = /* @__PURE__ */ template(`<label>last <input type=text inputmode=numeric autocomplete=off> days`);
+  var _tmpl$142 = /* @__PURE__ */ template(`<div class=cb-card><header><button type=button class=cb-name><b></b><em></em></button><button type=button class=cb-mini data-tip="Remove filter"></button></header><div class=cb-body>`);
   var _tmpl$152 = /* @__PURE__ */ template(`<button type=button class=cb-mini>`);
   var _tmpl$162 = /* @__PURE__ */ template(`<span class=cb-units role=group aria-label="Bars by">`);
   var _tmpl$172 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One back"aria-label="One back">`);
   var _tmpl$182 = /* @__PURE__ */ template(`<button type=button class=cb-mini data-tip="One further"aria-label="One further">`);
   var _tmpl$192 = /* @__PURE__ */ template(`<button type=button>`);
   var _tmpl$202 = /* @__PURE__ */ template(`<section class=cb-filters aria-label=Filters><header><b>Filters</b><span role=status></span><button type=button class=cb-mini data-tip="Clear all filters"aria-label="Clear all filters"></button></header><button type=button class=cb-fplace><b>filter</b><span></span></button><div class=cb-cards>`);
-  var _tmpl$214 = /* @__PURE__ */ template(`<span class="cb-chip cb-fchip"><button type=button class=cb-open data-tip="Show filter"><span></span></button><button type=button class=cb-off data-tip="Remove filter">`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<span class="cb-chip cb-fchip"><button type=button class=cb-open data-tip="Show filter"><span></span></button><button type=button class=cb-off data-tip="Remove filter">`);
   var _tmpl$222 = /* @__PURE__ */ template(`<div class=cb-fchips>`);
   var TYPED = 180;
   var UNIT = {
@@ -8406,7 +7123,7 @@
     const change2 = (where2, same2) => {
       mine2 = JSON.stringify(where2);
       o.change(where2, same2);
-    }, look3 = (where2, back3 = []) => {
+    }, look4 = (where2, back3 = []) => {
       mine2 = JSON.stringify(where2 ?? back3);
       o.look(where2);
     };
@@ -8458,7 +7175,7 @@
       queueMicrotask(() => {
         const e = card2(name);
         e?.scrollIntoView({ block: "nearest" });
-        if (!calm3()) e?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
+        if (!calm2()) e?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
           duration: 220,
           easing: "ease-out"
         });
@@ -8533,7 +7250,7 @@
         return memo(() => {
           return !!search();
         })() ? [(() => {
-          var _el$2 = _tmpl$213();
+          var _el$2 = _tmpl$212();
           var _el$3 = _el$2.firstChild;
           insert(_el$2, createComponent(FileIcon, { name: "find" }), _el$3);
           _el$3.addEventListener("paste", (e) => {
@@ -8550,12 +7267,12 @@
           });
           return _el$2;
         })(), (() => {
-          var _el$4 = _tmpl$39();
+          var _el$4 = _tmpl$37();
           insert(_el$4, says4);
           return _el$4;
         })()] : void 0;
       }), (() => {
-        var _el$ = _tmpl$21();
+        var _el$ = _tmpl$20();
         setAttribute(_el$, "aria-label", name);
         insert(_el$, createComponent(For, {
           get each() {
@@ -8564,7 +7281,7 @@
           keyed: ([v]) => v,
           children: (one3) => {
             const v = untrack(() => one3()[0]), ticked2 = () => all3() || (stay()?.includes(v) ?? false);
-            var _el$5 = _tmpl$49();
+            var _el$5 = _tmpl$46();
             var _el$6 = _el$5.firstChild;
             var _el$7 = _el$6.nextSibling;
             var _el$8 = _el$7.firstChild;
@@ -8590,7 +7307,7 @@
               });
               return () => {
                 return _c$() ? (() => {
-                  var _el$10 = _tmpl$57();
+                  var _el$10 = _tmpl$55();
                   effect2(() => readShallow(color().get(v)), (_v$, _$p) => {
                     className(_el$10, _v$, _$p);
                   });
@@ -8634,7 +7351,7 @@
       if (drop5 && h.before.join("\n") !== h.ends.join("\n")) {
         setFull((x) => x.filter((n2) => n2 !== h.name));
         change2(put2(start2, h.name, ofEnds(h.name, h.ends, untrack(() => col(h.name)?.kind === "number"))));
-      } else look3(null, start2);
+      } else look4(null, start2);
       flush();
     }
     const letGo = () => {
@@ -8700,7 +7417,7 @@
           ends: now6
         });
         flush();
-        look3(put2(untrack(o.where), name, ofEnds(name, now6, number)));
+        look4(put2(untrack(o.where), name, ofEnds(name, now6, number)));
       };
       const key4 = (e, end2) => {
         const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0, c = untrack(k), was = stands();
@@ -8749,7 +7466,7 @@
         e.value = String(untrack(last3) || "");
       };
       return [(() => {
-        var _el$11 = _tmpl$67();
+        var _el$11 = _tmpl$65();
         var _el$12 = _el$11.firstChild;
         _el$11.addEventListener("pointercancel", () => release(false));
         _el$11.addEventListener("pointerup", () => release(true));
@@ -8775,7 +7492,7 @@
               const c = times2();
               return c ? days([c.starts[i] ?? "", c.ends[i] ?? ""], year()) : "";
             };
-            var _el$14 = _tmpl$86();
+            var _el$14 = _tmpl$84();
             var _el$15 = _el$14.firstChild;
             _el$14.addEventListener("click", (e) => only(i, e.ctrlKey || e.metaKey));
             setAttribute(_el$14, "aria-hidden", number ? "true" : void 0);
@@ -8800,7 +7517,7 @@
             return k()?.counts.length === 0 ? [] : [0, 1];
           },
           children: (end2) => (() => {
-            var _el$16 = _tmpl$95();
+            var _el$16 = _tmpl$94();
             _el$16.addEventListener("keydown", (e) => key4(e, end2));
             _el$16.addEventListener("pointerdown", (e) => take3(e, end2));
             setAttribute(_el$16, "data-end", end2);
@@ -8824,7 +7541,7 @@
         });
         return _el$11;
       })(), (() => {
-        var _el$13 = _tmpl$77();
+        var _el$13 = _tmpl$75();
         insert(_el$13, (() => {
           var _c$2 = memo(() => {
             return !!(number || times2()?.units.length === 0);
@@ -8832,7 +7549,7 @@
           return () => {
             return _c$2() ? [
               (() => {
-                var _el$17 = _tmpl$104();
+                var _el$17 = _tmpl$103();
                 _el$17.addEventListener("blur", (e) => enter2(e.currentTarget, 0));
                 _el$17.addEventListener("keydown", (e) => {
                   if (e.key === "Enter") enter2(e.currentTarget, 0);
@@ -8844,9 +7561,9 @@
                 });
                 return _el$17;
               })(),
-              _tmpl$114(),
+              _tmpl$113(),
               (() => {
-                var _el$19 = _tmpl$104();
+                var _el$19 = _tmpl$103();
                 _el$19.addEventListener("blur", (e) => enter2(e.currentTarget, 1));
                 _el$19.addEventListener("keydown", (e) => {
                   if (e.key === "Enter") enter2(e.currentTarget, 1);
@@ -8859,7 +7576,7 @@
                 return _el$19;
               })()
             ] : [(() => {
-              var _el$20 = _tmpl$124();
+              var _el$20 = _tmpl$123();
               insert(_el$20, (() => {
                 var _c$3 = memo(() => {
                   return !k();
@@ -8875,7 +7592,7 @@
               return memo(() => {
                 return !clocked(times2());
               })() ? (() => {
-                var _el$21 = _tmpl$134();
+                var _el$21 = _tmpl$133();
                 var _el$22 = _el$21.firstChild;
                 var _el$23 = _el$22.nextSibling;
                 _el$23.addEventListener("blur", (e) => back3(e.currentTarget));
@@ -8899,7 +7616,7 @@
         const c = counts().cards?.[name];
         return c && "starts" in c ? c : void 0;
       };
-      var _el$24 = _tmpl$143();
+      var _el$24 = _tmpl$142();
       var _el$25 = _el$24.firstChild;
       var _el$26 = _el$25.firstChild;
       var _el$27 = _el$26.firstChild;
@@ -9117,7 +7834,7 @@
         return () => watch2.disconnect();
       });
       const Chip = (c) => (() => {
-        var _el$45 = _tmpl$214();
+        var _el$45 = _tmpl$21();
         var _el$46 = _el$45.firstChild;
         var _el$47 = _el$46.firstChild;
         var _el$48 = _el$46.nextSibling;
@@ -9188,15 +7905,15 @@
     many: () => many2
   });
   var _tmpl$30 = /* @__PURE__ */ template(`<button type=button class=ch-nav>`);
-  var _tmpl$215 = /* @__PURE__ */ template(`<output>`);
-  var _tmpl$310 = /* @__PURE__ */ template(`<button type=button class="ch-nav ch-big">`);
+  var _tmpl$213 = /* @__PURE__ */ template(`<output>`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<button type=button class="ch-nav ch-big">`);
   function many2(of) {
-    const [look3, setLook] = createSignal2({
+    const [look4, setLook2] = createSignal2({
       of: "",
       page: 0,
       big: null
     }), [page5, setPage] = createSignal2(null);
-    const split3 = createMemo2(() => of().split), key4 = () => JSON.stringify([split3()?.of, split3()?.by]), at6 = createMemo2(() => look3().of === key4() ? look3() : {
+    const split3 = createMemo2(() => of().split), key4 = () => JSON.stringify([split3()?.of, split3()?.by]), at6 = createMemo2(() => look4().of === key4() ? look4() : {
       page: 0,
       big: null
     });
@@ -9205,7 +7922,7 @@
       at: at6()
     } : of()), big = createMemo2(() => large(its3())), tiles = createMemo2(() => split3()?.tiles ?? []), place2 = createMemo2(() => tiles().findIndex((t) => t === big()));
     const show5 = (to) => {
-      setLook({
+      setLook2({
         ...at6(),
         ...to,
         of: key4()
@@ -9271,7 +7988,7 @@
             icon: "prev"
           }),
           (() => {
-            var _el$2 = _tmpl$215();
+            var _el$2 = _tmpl$213();
             insert(_el$2, says4);
             return _el$2;
           })(),
@@ -9284,7 +8001,7 @@
             return p.children;
           }),
           (() => {
-            var _el$3 = _tmpl$310();
+            var _el$3 = _tmpl$38();
             _el$3.addEventListener("click", () => {
               if (!all3()) show5({ big: tiles()[now6() * (page5()?.room ?? 0)]?.name ?? null });
             });
@@ -9350,10 +8067,10 @@
   __export(Plot_exports, {
     Plot: () => Plot
   });
-  var _tmpl$40 = /* @__PURE__ */ template(`<div class=ch-plot><div class=ch-box>`);
-  var _tmpl$216 = /* @__PURE__ */ template(`<div class=ch-tip><b>`);
-  var _tmpl$311 = /* @__PURE__ */ template(`<span><!><em>`);
-  var _tmpl$410 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<div class=ch-plot><div class=ch-box>`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<div class=ch-tip><b>`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<span><!><em>`);
+  var _tmpl$47 = /* @__PURE__ */ template(`<i>`);
   function Plot(p) {
     const [tip, setTip] = createSignal2(null), [cell, setCell] = createSignal2("");
     let box6, seen4, glide, drawn3 = "";
@@ -9362,7 +8079,7 @@
       setTip(null);
       flush();
       drawn3 = size3();
-      seen4 = glide?.show(large(now6)?.title ?? now6.title ?? untrack(() => p.label), (on2) => draw2(on2, now6), smooth) ?? seen4;
+      seen4 = glide?.show(large(now6)?.title ?? now6.title ?? untrack(() => p.label), (on2) => draw(on2, now6), smooth) ?? seen4;
       if (seen4) p.drawn?.(seen4);
     };
     createEffect2(() => p.its, (now6) => {
@@ -9389,7 +8106,7 @@
       setTip(seen4?.at(e.clientX - r.left, e.clientY - r.top) ?? null);
       flush();
     };
-    var _el$ = _tmpl$40();
+    var _el$ = _tmpl$39();
     var _el$2 = _el$.firstChild;
     _el$.addEventListener("pointerleave", () => {
       seen4?.at(-1, -1);
@@ -9419,7 +8136,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$3 = _tmpl$216();
+          var _el$3 = _tmpl$214();
           var _el$4 = _el$3.firstChild;
           insert(_el$4, () => {
             return tip().head;
@@ -9429,7 +8146,7 @@
               return tip().rows;
             },
             children: (r) => (() => {
-              var _el$5 = _tmpl$311();
+              var _el$5 = _tmpl$310();
               var _el$6 = _el$5.firstChild;
               var _el$7 = _el$6.nextSibling;
               insert(_el$5, (() => {
@@ -9438,7 +8155,7 @@
                 });
                 return () => {
                   return _c$2() ? (() => {
-                    var _el$8 = _tmpl$410();
+                    var _el$8 = _tmpl$47();
                     effect2(() => readShallow(r.tone), (_v$, _$p) => {
                       className(_el$8, _v$, _$p);
                     });
@@ -9478,18 +8195,2518 @@
     return _el$;
   }
 
+  // src/app/leftRows.ts
+  var [waiting2, setWaiting] = createSignal2(false);
+  function asRows(m) {
+    const rows2 = [];
+    for (const r of Array.isArray(m.rows) ? m.rows : [])
+      rows2.push({ id: String(r.id), title: String(r.title), on: r.on === true, head: String(r.head) });
+    return { rows: rows2, waiting: m.waiting === true, busy: m.busy === true, ghost: m.ghost === true, faded: m.faded === true };
+  }
+
+  // src/app/Terminal.tsx
+  var Terminal_exports = {};
+  __export(Terminal_exports, {
+    TerminalPane: () => TerminalPane,
+    coversFile: () => coversFile,
+    focusTerminal: () => focusTerminal,
+    hideTerminal: () => hideTerminal,
+    inTerminal: () => inTerminal,
+    mountTerminal: () => mountTerminal,
+    openTerminal: () => openTerminal,
+    terminalOn: () => terminalOn,
+    terminalRuns: () => terminalRuns,
+    turnTerminal: () => turnTerminal
+  });
+
+  // src/app/GhBox.tsx
+  var GhBox_exports = {};
+  __export(GhBox_exports, {
+    GhBox: () => GhBox,
+    isGhCard: () => isGhCard
+  });
+  var _tmpl$40 = /* @__PURE__ */ template(`<div class="dl-box dl-ask dl-gh"role=alertdialog aria-modal=true aria-label=GitHub aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><!><!><div class=dl-foot><div class=gh-page>`);
+  var _tmpl$215 = /* @__PURE__ */ template(`<code>`);
+  var _tmpl$311 = /* @__PURE__ */ template(`<div class=gh-of>“<!>”`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<div class=gh-facts><span><!><!>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<span><!><!>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<div class=gh-out><!><!><!>`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div><!><!>`);
+  var _tmpl$85 = /* @__PURE__ */ template(`<del>`);
+  var _tmpl$95 = /* @__PURE__ */ template(`<div class=gh-text><div><div><!><!>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<div class=gh-chips>`);
+  var _tmpl$114 = /* @__PURE__ */ template(`<span><!><!><!>`);
+  var _tmpl$124 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page up"aria-label="Page up">`);
+  var _tmpl$134 = /* @__PURE__ */ template(`<button class=dl-ib data-tip="Page down"aria-label="Page down">`);
+  var _tmpl$143 = /* @__PURE__ */ template(`<span role=status> of <!>`);
+  var MOST3 = 18;
+  var isGhCard = (m) => "id" in m && typeof m.id === "string" && "say" in m && Array.isArray(m.say);
+  function GhBox(p) {
+    const o = p.o, LINE4 = o.chips?.length ? 22 : 18, sign2 = {
+      good: "tick",
+      bad: "close",
+      open: "history"
+    };
+    const [page5, setPage] = createSignal2(0), [pages, setPages] = createSignal2(1), [read2, setRead] = createSignal2(false);
+    let box6, text3, all3, since2 = performance.now(), last3 = 0, high5 = 0;
+    const go2 = (to) => {
+      const at6 = Math.max(0, Math.min(to, last3));
+      setPage(at6);
+      flush();
+      if (text3) text3.scrollTop = at6 * text3.clientHeight;
+      if (at6 === last3 && !read2()) {
+        since2 = performance.now();
+        setRead(true);
+        flush();
+      }
+      if (document.activeElement === document.body) box6?.focus();
+    };
+    const fit2 = () => {
+      if (box6 && text3 && all3) {
+        text3.style.height = all3.style.height = "";
+        const labels = [...all3.querySelectorAll(".gh-chips > span")];
+        for (const l of labels) l.style.marginTop = "";
+        const room3 = Math.floor((window.innerHeight - box6.offsetTop - 8 - (box6.offsetHeight - text3.offsetHeight)) / LINE4), each = Math.max(3, Math.min(MOST3, room3)), tall = each * LINE4;
+        for (const l of labels) {
+          const top3 = l.getBoundingClientRect().top - all3.getBoundingClientRect().top, edge2 = Math.ceil((top3 + 1) / tall) * tall;
+          if (top3 + l.offsetHeight > edge2 + 1 && l.offsetHeight <= tall) l.style.marginTop = `${edge2 - top3}px`;
+        }
+        const rows2 = Math.ceil(text3.scrollHeight / LINE4);
+        text3.style.height = `${Math.min(rows2, each) * LINE4}px`;
+        all3.style.height = `${Math.ceil(rows2 / each) * Math.min(rows2, each) * LINE4}px`;
+        last3 = Math.ceil(rows2 / each) - 1;
+        setPages(last3 + 1);
+        flush();
+      }
+      const was = high5;
+      high5 = text3?.clientHeight ?? 0;
+      go2(high5 === was ? page5() : 0);
+    };
+    onSettled(() => {
+      queueMicrotask(fit2);
+      window.addEventListener("resize", fit2);
+      return () => window.removeEventListener("resize", fit2);
+    });
+    const key4 = (e) => {
+      const by = e.key === "ArrowDown" || e.key === "PageDown" ? 1 : e.key === "ArrowUp" || e.key === "PageUp" ? -1 : 0;
+      if (by) {
+        e.preventDefault();
+        if (!e.repeat) go2(page5() + by);
+      } else if (keySays(e, box6, since2)) p.done(true);
+    };
+    var _el$ = _tmpl$40();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$5.firstChild;
+    _el$.addEventListener("keydown", key4);
+    ref(() => {
+      return (el) => {
+        box6 = el;
+      };
+    }, _el$);
+    insert(_el$2, createComponent(For, {
+      get each() {
+        return o.say;
+      },
+      children: (s) => typeof s === "string" ? s : (() => {
+        var _el$7 = _tmpl$215();
+        insert(_el$7, () => {
+          return s[0];
+        });
+        return _el$7;
+      })()
+    }));
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!o.of;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$8 = _tmpl$311();
+          var _el$9 = _el$8.firstChild;
+          var _el$10 = _el$9.nextSibling;
+          insert(_el$8, () => {
+            return o.of;
+          }, _el$10);
+          return _el$8;
+        })() : void 0;
+      };
+    })(), _el$3);
+    insert(_el$, (() => {
+      var _c$2 = memo(() => {
+        return !!o.commits;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$12 = _tmpl$48();
+          var _el$13 = _el$12.firstChild;
+          var _el$14 = _el$13.firstChild;
+          var _el$15 = _el$14.nextSibling;
+          insert(_el$13, createComponent(Icon2, { name: "commit" }), _el$14);
+          insert(_el$13, () => {
+            return o.commits;
+          }, _el$15);
+          insert(_el$12, (() => {
+            var _c$5 = memo(() => {
+              return !!o.checks;
+            });
+            return () => {
+              return _c$5() ? (() => {
+                var _el$16 = _tmpl$56();
+                var _el$17 = _el$16.firstChild;
+                var _el$18 = _el$17.nextSibling;
+                insert(_el$16, createComponent(Icon2, { get name() {
+                  return sign2[o.state ?? ""] ?? "close";
+                } }), _el$17);
+                insert(_el$16, () => {
+                  return o.checks;
+                }, _el$18);
+                effect2(() => readShallow(o.state), (_v$, _$p) => {
+                  className(_el$16, _v$, _$p);
+                });
+                return _el$16;
+              })() : void 0;
+            };
+          })(), null);
+          return _el$12;
+        })() : void 0;
+      };
+    })(), _el$4);
+    insert(_el$, (() => {
+      var _c$3 = memo(() => {
+        return !!(o.title || o.body || o.chips?.length);
+      });
+      return () => {
+        return _c$3() ? (() => {
+          var _el$19 = _tmpl$66();
+          var _el$20 = _el$19.firstChild;
+          var _el$21 = _el$20.nextSibling;
+          var _el$22 = _el$21.nextSibling;
+          insert(_el$19, createComponent(Icon2, { name: "send" }), _el$20);
+          insert(_el$19, (() => {
+            var _c$6 = memo(() => {
+              return !!o.title;
+            });
+            return () => {
+              return _c$6() ? (() => {
+                var _el$23 = _tmpl$76();
+                var _el$24 = _el$23.firstChild;
+                var _el$25 = _el$24.nextSibling;
+                insert(_el$23, (() => {
+                  var _c$8 = memo(() => {
+                    return !!o.old;
+                  });
+                  return () => {
+                    return _c$8() ? [(() => {
+                      var _el$26 = _tmpl$85();
+                      insert(_el$26, () => {
+                        return o.old;
+                      });
+                      return _el$26;
+                    })(), "\n"] : void 0;
+                  };
+                })(), _el$24);
+                insert(_el$23, () => {
+                  return o.title;
+                }, _el$25);
+                return _el$23;
+              })() : void 0;
+            };
+          })(), _el$21);
+          insert(_el$19, (() => {
+            var _c$7 = memo(() => {
+              return !!(o.body || o.chips?.length);
+            });
+            return () => {
+              return _c$7() ? (() => {
+                var _el$27 = _tmpl$95();
+                var _el$28 = _el$27.firstChild;
+                var _el$29 = _el$28.firstChild;
+                var _el$30 = _el$29.firstChild;
+                var _el$31 = _el$30.nextSibling;
+                ref(() => {
+                  return (el) => {
+                    text3 = el;
+                  };
+                }, _el$28);
+                ref(() => {
+                  return (el) => {
+                    all3 = el;
+                  };
+                }, _el$29);
+                insert(_el$29, () => {
+                  return o.body;
+                }, _el$30);
+                insert(_el$29, (() => {
+                  var _c$9 = memo(() => {
+                    return !!o.chips?.length;
+                  });
+                  return () => {
+                    return _c$9() ? (() => {
+                      var _el$32 = _tmpl$104();
+                      insert(_el$32, createComponent(For, {
+                        get each() {
+                          return o.chips;
+                        },
+                        children: (c) => (() => {
+                          var _el$33 = _tmpl$114();
+                          var _el$34 = _el$33.firstChild;
+                          var _el$35 = _el$34.nextSibling;
+                          var _el$36 = _el$35.nextSibling;
+                          insert(_el$33, (() => {
+                            var _c$10 = memo(() => {
+                              return !!c.sign;
+                            });
+                            return () => {
+                              return _c$10() ? createComponent(Icon2, { get name() {
+                                return c.sign;
+                              } }) : void 0;
+                            };
+                          })(), _el$34);
+                          insert(_el$33, (() => {
+                            var _c$11 = memo(() => {
+                              return !!(!c.sign || c.kind !== "label");
+                            });
+                            return () => {
+                              return _c$11() ? createComponent(Icon2, { get name() {
+                                return memo(() => {
+                                  return c.kind === "label";
+                                })() ? "label" : c.kind === "reviewer" ? "eye" : "person";
+                              } }) : void 0;
+                            };
+                          })(), _el$35);
+                          insert(_el$33, () => {
+                            return c.text;
+                          }, _el$36);
+                          effect2(() => `${c.sign} ${c.kind} ${c.text}`, (_v$, _$p) => {
+                            _v$ !== _$p && setAttribute(_el$33, "aria-label", _v$);
+                          });
+                          return _el$33;
+                        })()
+                      }));
+                      effect2(() => !!o.body, (_v$, _$p) => {
+                        _v$ !== _$p && _el$32.classList.toggle("under", _v$);
+                      });
+                      return _el$32;
+                    })() : void 0;
+                  };
+                })(), _el$31);
+                effect2(() => !!o.chips?.length, (_v$, _$p) => {
+                  _v$ !== _$p && _el$27.classList.toggle("chips", _v$);
+                });
+                return _el$27;
+              })() : void 0;
+            };
+          })(), _el$22);
+          return _el$19;
+        })() : void 0;
+      };
+    })(), _el$5);
+    insert(_el$6, (() => {
+      var _c$4 = memo(() => {
+        return pages() > 1;
+      });
+      return () => {
+        return _c$4() ? [
+          (() => {
+            var _el$37 = _tmpl$124();
+            _el$37.addEventListener("click", () => go2(page5() - 1));
+            insert(_el$37, createComponent(Icon2, { name: "up" }));
+            effect2(() => !page5(), (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$37, "disabled", _v$);
+            });
+            return _el$37;
+          })(),
+          (() => {
+            var _el$38 = _tmpl$134();
+            _el$38.addEventListener("click", () => go2(page5() + 1));
+            insert(_el$38, createComponent(Icon2, { name: "down" }));
+            effect2(() => page5() === pages() - 1, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$38, "disabled", _v$);
+            });
+            return _el$38;
+          })(),
+          (() => {
+            var _el$39 = _tmpl$143();
+            var _el$40 = _el$39.firstChild;
+            var _el$41 = _el$40.nextSibling;
+            insert(_el$39, () => {
+              return page5() + 1;
+            }, _el$40);
+            insert(_el$39, pages, _el$41);
+            return _el$39;
+          })()
+        ] : void 0;
+      };
+    })());
+    insert(_el$5, createComponent(YesNo, {
+      yes: "Send to GitHub",
+      get danger() {
+        return o.red;
+      },
+      get disabled() {
+        return !read2();
+      },
+      answer: (yes) => p.done(yes || null)
+    }), null);
+    return _el$;
+  }
+
+  // src/app/RunPage.tsx
+  var RunPage_exports = {};
+  __export(RunPage_exports, {
+    RunPage: () => RunPage,
+    closeRun: () => closeRun,
+    mountRun: () => mountRun,
+    runOpen: () => runOpen
+  });
+
+  // src/shared/linediff.ts
+  var PLACES2 = 3;
+  var PIECE = 24;
+  var STRUCK = 40;
+  var NEW = 40;
+  var ALL = 80;
+  var WORDS2 = 200;
+  var AHEAD = 6;
+  var RUN = 100;
+  var LEFT4 = 3;
+  var WORK = 2e7;
+  var TOKEN = /(?:===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*|\s+|[^\p{L}\p{N}_\s])\p{M}*/gu;
+  var split = (s) => s.match(TOKEN) ?? [];
+  var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
+  var solid = (all3) => all3.filter((w) => w.trim()).length;
+  function places2(a, b, spent) {
+    let top3 = 0, end2 = 0;
+    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
+    while (end2 < a.length - top3 && end2 < b.length - top3 && a[a.length - 1 - end2] === b[b.length - 1 - end2]) end2++;
+    const x = a.slice(top3, a.length - end2), y = b.slice(top3, b.length - end2);
+    if (x.length > WORDS2 || y.length > WORDS2) return null;
+    spent.work += x.length * y.length;
+    const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    const at6 = (i, j) => best[i]?.[j] ?? 0;
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
+      const row = best[i];
+      if (row) row[j] = x[i] === y[j] ? at6(i + 1, j + 1) + 1 : Math.max(at6(i + 1, j), at6(i, j + 1));
+    }
+    const out = [];
+    const same2 = (s) => {
+      if (s) {
+        if (typeof out.at(-1) === "string") out[out.length - 1] += s;
+        else out.push(s);
+      }
+    };
+    const differ = (old2, now6) => {
+      const between2 = out.at(-1), last3 = typeof between2 === "string" ? out.at(-2) : between2;
+      if (typeof last3 !== "object" || typeof between2 === "string" && !/^\s{1,2}$/.test(between2)) {
+        out.push({ old: old2, now: now6 });
+        return;
+      }
+      if (typeof between2 === "string") {
+        last3.old += between2;
+        last3.now += between2;
+        out.pop();
+      }
+      last3.old += old2;
+      last3.now += now6;
+    };
+    same2(a.slice(0, top3).join(""));
+    for (let i = 0, j = 0; i < x.length || j < y.length; ) {
+      if (i < x.length && j < y.length && x[i] === y[j]) {
+        same2(x[i++] ?? "");
+        j++;
+      } else if (j >= y.length || i < x.length && at6(i + 1, j) >= at6(i, j + 1)) differ(x[i++] ?? "", "");
+      else differ("", y[j++] ?? "");
+    }
+    same2(a.slice(a.length - end2).join(""));
+    return out;
+  }
+  function settled(all3) {
+    const out = [];
+    all3.forEach((c, i) => {
+      const before4 = all3[i - 1], after = all3[i + 1];
+      if (c === "") return;
+      if (typeof c !== "string" && !(c.old + c.now).trim()) {
+        let n2 = 0;
+        while (n2 < c.old.length && c.old[n2] === c.now[n2]) n2++;
+        if (n2) out.push(c.now.slice(0, n2));
+        c.old = c.old.slice(n2);
+        c.now = c.now.slice(n2);
+      }
+      out.push(c);
+      if (typeof c === "string" || typeof after !== "string" || !(c.old === "-" && !c.now || c.now === "-" && !c.old) || /[\p{L}\p{N}_)\]]$/u.test(typeof before4 === "string" ? before4 : "")) return;
+      const its3 = /^[\p{L}\p{N}_]+(?:\.\d+)*/u.exec(after)?.[0] ?? "";
+      c.old += its3;
+      c.now += its3;
+      all3[i + 1] = after.slice(its3.length);
+    });
+    return out;
+  }
+  function spacing(old2, now6) {
+    const text3 = now6.trim(), [a = "", c = ""] = old2.split(text3), [b = "", d = ""] = now6.split(text3);
+    const ends2 = (was, is) => {
+      let n2 = 0;
+      while (n2 < was.length && was[n2] === is[n2]) n2++;
+      return [{ as: "same", text: is.slice(0, n2) }, { as: "cut", text: was.slice(n2) }, { as: "now", text: is.slice(n2) }];
+    };
+    return tidy([...ends2(a, b), { as: "same", text: text3 }, ...ends2(c, d)]);
+  }
+  function tidy(bits) {
+    const out = [];
+    for (const b of bits) {
+      const last3 = out.at(-1);
+      if (!b.text) continue;
+      if (last3?.as === b.as) last3.text += b.text;
+      else out.push(b);
+    }
+    return out;
+  }
+  var shown2 = (bits) => bits.some((b) => b.as !== "same" && /^\p{M}|^\p{DI}+$|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits;
+  function small(all3) {
+    const its3 = all3.filter((c) => typeof c !== "string"), sum = (of) => its3.reduce((n2, c) => n2 + c[of].length, 0);
+    return its3.length > 0 && its3.length <= PLACES2 && its3.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its3.length === 1 || sum("now") <= ALL && its3.reduce((n2, c) => n2 + (c.old ? c.now.length : 0), 0) <= NEW);
+  }
+  function spans(all3, of) {
+    const out = [];
+    let at6 = 0;
+    for (const c of all3) {
+      const n2 = typeof c === "string" ? c.length : c[of].length;
+      if (typeof c !== "string" && n2) out.push([at6, at6 + n2]);
+      at6 += n2;
+    }
+    return out;
+  }
+  function compare2(old2, now6, spent, alone) {
+    const text3 = old2.trim();
+    if (text3 && old2 !== now6 && text3 === now6.trim()) return { bits: shown2(spacing(old2, now6)), share: 1, old: [], now: [] };
+    const a = split(old2), b = split(now6), raw = places2(a, b, spent);
+    if (!raw) return null;
+    const kept5 = raw.filter((c) => typeof c === "string").join(""), n2 = letters(kept5), least = Math.min(letters(old2), letters(now6));
+    const all3 = settled(raw), few = small(all3), signs = solid(split(kept5));
+    const like = least > 0 && (n2 * 5 >= least * 2 || n2 >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3);
+    if (!like && !(alone && few && signs)) return null;
+    const bits = few ? shown2(tidy(all3.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }]))) : null;
+    return { bits, share: n2 / Math.max(1, letters(old2), letters(now6)), old: spans(all3, "old"), now: spans(all3, "now") };
+  }
+  function pairs(gone2, come, spent = { work: 0 }) {
+    const like = [], out = [];
+    if (gone2.length > RUN || come.length > RUN) return out;
+    let i = 0, j = 0;
+    gone2.forEach((old2, g) => {
+      let best = null;
+      for (let k = j; k < Math.min(come.length, j + AHEAD) && spent.work < WORK; k++) {
+        const got2 = compare2(old2, come[k] ?? "", spent, false);
+        if (got2 && got2.share > (best?.share ?? 0)) best = { ...got2, gone: g, come: k };
+      }
+      if (best) {
+        like.push(best);
+        j = best.come + 1;
+      }
+    });
+    j = 0;
+    for (const p of [...like, null]) {
+      const left4 = (p?.gone ?? gone2.length) - i;
+      if (left4 > 0 && left4 <= LEFT4 && left4 === (p?.come ?? come.length) - j && spent.work < WORK) {
+        const its3 = gone2.slice(i, i + left4).flatMap((old2, k) => {
+          const got2 = compare2(old2, come[j + k] ?? "", spent, true);
+          return got2 ? [{ ...got2, gone: i + k, come: j + k }] : [];
+        });
+        if (its3.length === left4) out.push(...its3);
+      }
+      if (p) {
+        out.push(p);
+        i = p.gone + 1;
+        j = p.come + 1;
+      }
+    }
+    return out;
+  }
+
+  // src/shared/filediff.ts
+  function parseDiff(diff) {
+    const rows2 = [], lines3 = diff.split(/\r?\n/);
+    if (lines3.at(-1) === "") lines3.pop();
+    let old2 = 1, now6 = 1;
+    const plain3 = !lines3.some((l) => /^(@@|diff --git )/.test(l));
+    let inside4 = plain3;
+    for (const line of lines3) {
+      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
+      if (hunk) {
+        old2 = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
+        now6 = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
+        if (rows2.length) rows2.push({ kind: "gap", old: 0, now: now6, text: hunk[5] ?? "" });
+        inside4 = true;
+        continue;
+      }
+      if (!inside4 || line.startsWith("\\") || plain3 && !rows2.length && /^(--- |\+\+\+ )/.test(line)) continue;
+      const text3 = line.slice(1);
+      if (line[0] === "-") rows2.push({ kind: "del", old: old2++, now: now6, text: text3 });
+      else if (line[0] === "+") rows2.push({ kind: "add", old: old2, now: now6++, text: text3 });
+      else rows2.push({ kind: "same", old: old2++, now: now6++, text: text3 });
+    }
+    return rows2;
+  }
+  function drawn(rows2) {
+    const out = [], spent = { work: 0 };
+    let gone2 = [], come = [];
+    const put3 = () => {
+      let i = 0, j = 0;
+      const first5 = gone2[0]?.now ?? 0;
+      const upTo = (a, b) => {
+        out.push(...gone2.slice(i, a).map((r) => ({ ...r, now: first5 + j })), ...come.slice(j, b));
+        i = a;
+        j = b;
+      };
+      for (const p of pairs(gone2.map((r) => r.text), come.map((r) => r.text), spent)) {
+        upTo(p.gone, p.come);
+        const old2 = gone2[i++]?.old ?? 0, now6 = first5 + j, text3 = come[j++]?.text ?? "";
+        if (p.bits) out.push({ kind: "edit", old: old2, now: now6, text: p.bits.map((b) => b.as === "cut" ? "" : b.text).join(""), bits: p.bits });
+        else out.push({ kind: "del", old: old2, now: now6, text: gone2[p.gone]?.text ?? "", words: p.old }, { kind: "add", old: old2, now: now6, text: text3, words: p.now });
+      }
+      upTo(gone2.length, come.length);
+      gone2 = [];
+      come = [];
+    };
+    for (const r of rows2) {
+      if (r.kind === "del") {
+        if (come.length) put3();
+        gone2.push(r);
+      } else if (r.kind === "add") come.push(r);
+      else {
+        put3();
+        out.push(r);
+      }
+    }
+    put3();
+    return out;
+  }
+
+  // src/app/filecode.ts
+  var NUM = String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)n?\b`;
+  var DQ = String.raw`"[^"\\]*(?:\\.[^"\\]*)*"?`;
+  var SQ = String.raw`'[^'\\]*(?:\\.[^'\\]*)*'?`;
+  var WORD = String.raw`[A-Za-z_$][\w$]*`;
+  var set = (s) => new Set(s.split(" "));
+  function lang(p, words2 = "", anyCase = false) {
+    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words2 && WORD }).filter(([, r]) => r).map(([n2, r]) => `(?<${n2}>${r})`);
+    return { token: new RegExp(groups.join("|"), "g"), words: set(words2), anyCase };
+  }
+  var ENDS2 = {
+    "/*": { end: /\*\//g, look: "c" },
+    "<!--": { end: /-->/g, look: "c" },
+    "`": { end: /(?<!\\)(?:\\\\)*`/g, look: "s" },
+    '"""': { end: /"""/g, look: "s" },
+    "'''": { end: /'''/g, look: "s" },
+    "```": { end: /```/g, look: "" }
+  };
+  var JS = "as async await break case catch class const continue debugger declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while with yield";
+  var PY = "False None True and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return self try while with yield";
+  var SH = "case do done elif else esac exit export fi for function if in local readonly return set shift source then trap unset until while";
+  var SQL = "add all alter and as asc between by case cast check column constraint create cross default delete desc distinct drop else end except exists false foreign from full group having if in index inner insert intersect into is join key left like limit not null offset on or order outer over partition primary references returning right select set table then true truncate union unique update using values view when where window with";
+  var C = "abstract as async auto await bool break byte case catch char class const constexpr continue crate default defer delete do double dyn else enum explicit export extends extern false final finally float fn for foreach func go goto if impl implements import in inline int interface internal let long loop map match mod module move mut namespace new nil null nullptr operator override package private protected pub public range readonly ref return self short signed sizeof static string struct super switch template this throw throws trait true try type typedef typename union unsafe unsigned use using val var virtual void volatile where while yield";
+  var RB = "alias and begin break case class def do else elsif end ensure false for if in module next nil not or redo require rescue retry return self super then true undef unless until when while yield";
+  var HASH = String.raw`(?<![^\s;(])#.*`;
+  var BY_END = /* @__PURE__ */ new Map();
+  for (const [ends2, its3] of [
+    // A regular expression only after what can't end a value, or a division would open one.
+    ["js mjs cjs jsx ts mts cts tsx", lang({ c: "//.*", o: "/\\*|`", s: `${DQ}|${SQ}|(?<=(?:^|[=(,:;!&|?{}[]|return)\\s*)/(?![*/\\s])(?:[^\\\\/[]|\\\\.|\\[(?:[^\\]\\\\]|\\\\.)*\\])+/[a-z]*|${NUM}` }, JS)],
+    ["py pyi pyw", lang({ c: "#.*", o: `"""|'''`, s: `${DQ}|${SQ}|${NUM}`, k: String.raw`^\s*@[\w.]+` }, PY)],
+    ["json jsonc jsonl json5 ipynb", lang({ c: "//.*", o: "/\\*", k: `"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"(?=\\s*:)`, s: `${DQ}|-?${NUM}` }, "false null true")],
+    ["html htm xml svg vue svelte xaml csproj", lang({ o: "<!--", k: String.raw`<\/?[A-Za-z][\w:.-]*|<!\w+|\/?>`, s: `(?<==\\s*)(?:"[^"]*"?|'[^']*'?)` })],
+    ["css scss less", lang({ o: "/\\*", s: String.raw`${DQ}|${SQ}|#[\da-fA-F]{3,8}\b|-?\b\d+(?:\.\d+)?(?:%|[a-z]+\b)?`, k: String.raw`@[\w-]+|--[\w-]+|\b[\w-]+(?=\s*:\s)` })],
+    ["sh bash zsh fish env dockerfile makefile mk gitignore dockerignore", lang({ c: HASH, s: String.raw`${DQ}|'[^']*'?|\$(?:\w+|\{[^}]*\}|[@#?*!$-])` }, SH)],
+    ["sql ddl", lang({ c: "--.*", o: "/\\*", s: `'[^']*(?:''[^']*)*'?|${NUM}` }, SQL, true)],
+    ["yaml yml", lang({ c: HASH, k: String.raw`^\s*(?:-\s+)*[\w./$-]+(?=\s*:(?:\s|$))|^(?:---|\.\.\.)$`, s: `${DQ}|'[^']*'?|${NUM}` }, "false no null off on true yes")],
+    ["toml ini cfg conf editorconfig gitconfig properties", lang({ c: "[#;].*", o: `"""|'''`, k: String.raw`^\s*\[.*\]\s*$|^\s*[\w.-]+(?=\s*=)`, s: `${DQ}|${SQ}|${NUM}` }, "false true")],
+    ["md markdown mdx", lang({ o: "```|<!--", k: String.raw`^#{1,6}\s.*|\*\*[^*]+\*\*|^\s*(?:[-*+]|\d+[.)])(?=\s)`, c: String.raw`^>.*`, s: "`[^`]+`|(?<=\\])\\([^)\\s]*\\)" })],
+    ["c h cc cpp hpp cs go rs java kt kts swift scala dart php proto jsl groovy gradle zig", lang({ c: "//.*|^\\s*#\\w+", o: "/\\*", s: `${DQ}|'(?:[^'\\\\]|\\\\.[^']*)'|${NUM}` }, C)],
+    ["rb rake gemfile", lang({ c: HASH, s: `${DQ}|${SQ}|:\\w+\\b|${NUM}` }, RB)]
+  ]) for (const e of ends2.split(" ")) BY_END.set(e, its3);
+  function langOf(path) {
+    const parts = (path.split(/[\\/]/).pop() ?? "").toLowerCase().split(".");
+    return BY_END.get(parts.at(-1) ?? "") ?? BY_END.get(parts[0] ?? "");
+  }
+  var LONG2 = 3e3;
+  function colour(line, open3, by) {
+    const pieces = [];
+    const put3 = (t, look4) => {
+      const last3 = pieces.at(-1);
+      if (!t) return;
+      if (last3 && last3[1] === look4) last3[0] += t;
+      else pieces.push([t, look4]);
+    };
+    let at6 = 0;
+    const through = (opener, from4) => {
+      const how = ENDS2[opener];
+      if (!how) return true;
+      how.end.lastIndex = from4;
+      const hit = how.end.exec(line), to = hit ? hit.index + hit[0].length : line.length;
+      put3(line.slice(at6, to), how.look);
+      at6 = to;
+      return hit !== null;
+    };
+    if (open3 && !through(open3, 0)) return { pieces, open: open3 };
+    for (; ; ) {
+      by.token.lastIndex = at6;
+      const m = by.token.exec(line), g = m?.groups;
+      if (!m || !g || !m[0]) break;
+      put3(line.slice(at6, m.index), "");
+      at6 = m.index;
+      if (g.o) {
+        if (!through(g.o, at6 + g.o.length)) return { pieces, open: g.o };
+        continue;
+      }
+      put3(m[0], g.c ? "c" : g.s ? "s" : g.k || line[m.index - 1] !== "." && by.words.has(by.anyCase ? m[0].toLowerCase() : m[0]) ? "k" : "");
+      at6 += m[0].length;
+    }
+    put3(line.slice(at6), "");
+    return { pieces, open: "" };
+  }
+  function colours(lines3, by, fresh3 = /* @__PURE__ */ new Set()) {
+    if (!by) return (i) => [[lines3[i] ?? "", ""]];
+    const open3 = [""];
+    const look4 = (i) => {
+      const line = lines3[i] ?? "", before4 = fresh3.has(i) ? "" : open3[i] ?? "";
+      const got2 = line.length > LONG2 ? { pieces: [[line, ""]], open: before4 } : colour(line, before4, by);
+      open3[i + 1] = got2.open;
+      return got2.pieces;
+    };
+    return (i) => {
+      for (let k = open3.length - 1; k < i; k++) look4(k);
+      return look4(i);
+    };
+  }
+  function over2(pieces, spans2, look4) {
+    if (!spans2.length) return pieces;
+    const out = [];
+    let at6 = 0, k = 0;
+    for (const [text3, was] of pieces) {
+      for (let from4 = 0; from4 < text3.length; ) {
+        while (k < spans2.length && (spans2[k]?.[1] ?? 0) <= at6 + from4) k++;
+        const [a, b] = spans2[k] ?? [Infinity, Infinity], inside4 = a <= at6 + from4, to = Math.min(text3.length, (inside4 ? b : a) - at6);
+        out.push([text3.slice(from4, to), inside4 ? (was + " " + look4).trim() : was]);
+        from4 = to;
+      }
+      at6 += text3.length;
+    }
+    return out;
+  }
+  function part3(pieces, from4, to) {
+    const out = [];
+    let at6 = 0;
+    for (const [text3, look4] of pieces) {
+      const its3 = text3.slice(Math.max(0, from4 - at6), Math.max(0, to - at6));
+      if (its3) out.push([its3, look4]);
+      at6 += text3.length;
+    }
+    return out;
+  }
+
+  // src/app/filesheet.ts
+  var columns = (s) => /[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n2, c) => n2 + (c === "	" ? 4 : c >= "ᄀ" ? 2 : 1), 0) : s.length;
+  var widest = (all3) => all3.reduce((n2, l) => l.length * 4 <= n2 ? n2 : Math.max(n2, columns(l)), 0);
+  function sideOf(bits, not) {
+    const at6 = [];
+    let text3 = "", n2 = 0;
+    for (const b of bits) {
+      if (b.as === "cut") continue;
+      if (b.as !== not) {
+        text3 += b.text;
+        for (let k = 0; k < b.text.length; k++) at6.push(n2 + k);
+      }
+      n2 += b.text.length;
+    }
+    return { text: text3, at: at6 };
+  }
+  function partsOf(bits) {
+    let at6 = 0;
+    return bits.map((b) => {
+      const from4 = at6;
+      if (b.as !== "cut") at6 += b.text.length;
+      return { as: b.as, from: from4, to: at6 };
+    });
+  }
+  function diffSheet(all3, path) {
+    const rows2 = drawn(all3);
+    const side2 = (not) => {
+      const its3 = [], at6 = /* @__PURE__ */ new Map(), fresh3 = /* @__PURE__ */ new Set();
+      for (const r of rows2) if (r.kind === "gap") fresh3.add(its3.length);
+      else if (r.kind !== not) {
+        at6.set(r, its3.length);
+        its3.push(r.kind === "edit" ? sideOf(r.bits, not === "add" ? "now" : "old").text : r.text);
+      }
+      const look4 = colours(its3, langOf(path), fresh3);
+      return (r) => look4(at6.get(r) ?? 0);
+    };
+    const old2 = side2("add"), now6 = side2("del"), last3 = all3.at(-1);
+    const pieces = (r) => {
+      if (r.kind === "gap") return [[r.text, "c"]];
+      if (r.kind !== "edit") return r.kind === "del" ? old2(r) : now6(r);
+      const was = old2(r), is = now6(r);
+      let i = 0, j = 0;
+      return r.bits.flatMap((b) => {
+        const n2 = b.text.length;
+        if (b.as === "cut") return [];
+        if (b.as !== "now") i += n2;
+        if (b.as === "old") return part3(was, i - n2, i);
+        j += n2;
+        return part3(is, j - n2, j);
+      });
+    };
+    const texts2 = rows2.map((r) => r.text), none = { kind: "", old: 0, now: 0, text: "", pieces: [], words: [], parts: [] };
+    return {
+      texts: texts2,
+      wide: widest(texts2) + (rows2.some((r) => r.kind === "edit") ? 5 : 0),
+      // and the gaps in an edited line (files.css)
+      digits: Math.max(3, String(Math.max(last3?.old ?? 0, last3?.now ?? 0)).length),
+      line: (i) => {
+        const r = rows2[i];
+        return r ? { ...r, pieces: pieces(r), words: r.kind === "edit" ? [] : r.words ?? [], parts: r.kind === "edit" ? partsOf(r.bits) : [] } : none;
+      },
+      changed: (i) => {
+        const r = rows2[i];
+        return r?.kind === "edit" ? partsOf(r.bits).flatMap((b) => b.as === "old" || b.as === "now" ? [[b.from, b.to]] : []) : r?.words ?? [];
+      },
+      row: (line) => {
+        const i = rows2.findIndex((r) => r.now >= line && r.kind !== "gap");
+        return i < 0 ? Math.max(0, rows2.length - 1) : i;
+      },
+      copy: () => rows2.map((r) => (r.kind === "edit" ? sideOf(r.bits, "old").text : r.text) + "\n").join(""),
+      find: (what, most2) => {
+        const out = [];
+        for (const [row, r] of rows2.entries()) {
+          const its3 = r.kind === "edit" ? [sideOf(r.bits, "old"), sideOf(r.bits, "now")] : [{ text: r.text, at: null }], here2 = /* @__PURE__ */ new Map();
+          for (const { text: text3, at: at6 } of its3) for (const m of text3.matchAll(what)) {
+            const a = m.index, b = a + m[0].length, span = at6 ? [at6[a] ?? 0, (at6[b - 1] ?? 0) + 1] : [a, b];
+            here2.set(String(span), span);
+          }
+          for (const span of [...here2.values()].sort((a, b) => a[0] - b[0])) {
+            if (out.length >= most2) return out;
+            out.push({ row, span });
+          }
+        }
+        return out;
+      }
+    };
+  }
+  function moved3(was, is, i) {
+    const a = was.texts, b = is.texts;
+    let top3 = 0, end2 = 0;
+    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
+    if (i < top3) return i;
+    while (end2 < a.length - top3 && end2 < b.length - top3 && a[a.length - 1 - end2] === b[b.length - 1 - end2]) end2++;
+    return a.length - i <= end2 ? i + b.length - a.length : Math.min(i, Math.max(0, b.length - 1));
+  }
+
+  // src/app/FileText.tsx
+  var FileText_exports = {};
+  __export(FileText_exports, {
+    FileText: () => FileText,
+    Row: () => Row,
+    SHORT: () => SHORT2,
+    closeFind: () => closeFind,
+    focusText: () => focusText,
+    openFind: () => openFind,
+    startAt: () => startAt,
+    stayAt: () => stayAt,
+    topLine: () => topLine
+  });
+
+  // src/shared/Struck.tsx
+  var _tmpl$41 = /* @__PURE__ */ template(`<del>`);
+  var _tmpl$216 = /* @__PURE__ */ template(`<del class=sign>-`);
+  var Struck = (p) => {
+    const minus = () => /^-[\p{L}\p{N}]/u.test(p.text) ? 1 : 0;
+    return [memo(() => {
+      return memo(() => {
+        return !!minus();
+      })() ? _tmpl$216() : void 0;
+    }), (() => {
+      var _el$ = _tmpl$41();
+      insert(_el$, () => {
+        return p.rest(minus());
+      });
+      effect2(() => !/[\p{L}\p{N}]/u.test(p.text), (_v$, _$p) => {
+        _v$ !== _$p && _el$.classList.toggle("sign", _v$);
+      });
+      return _el$;
+    })()];
+  };
+
+  // src/app/filewrap.ts
+  var MOST4 = 4;
+  var SPARE = 5;
+  var LEAST2 = 30;
+  var indent = (text3) => /^\s*/.exec(text3)?.[0] ?? "";
+  var inset = (text3, fit2) => {
+    const n2 = columns(indent(text3)) + 2;
+    return n2 * 2 <= fit2 ? n2 : Math.min(n2, 16);
+  };
+  function reach(text3, from4, room3) {
+    let n2 = 0, i = from4;
+    for (const c of text3.slice(from4, from4 + room3)) {
+      n2 += columns(c);
+      if (n2 > room3) break;
+      i += c.length;
+    }
+    return i;
+  }
+  function breaksOf(text3, edits, fit2) {
+    const end2 = edits.at(-1)?.[1] ?? 0;
+    if (!end2 || fit2 < LEAST2 || text3.length > LONG2 || columns(text3.slice(0, end2)) + SPARE <= fit2) return null;
+    const out = [], begin = indent(text3).length, later = fit2 - SPARE - inset(text3, fit2);
+    const whole = [...edits.flatMap(([a, b], i) => edits[i + 1]?.[0] === b ? [[a, edits[i + 1]?.[1] ?? b]] : []), ...edits];
+    for (let from4 = 0, room3 = fit2 - SPARE; ; room3 = later) {
+      let to = reach(text3, from4, room3);
+      if (to >= end2) return out;
+      if (out.length === MOST4 - 1) return null;
+      const space = text3.lastIndexOf(" ", to - 1) + 1;
+      if (space > Math.max(begin, from4 + (to - from4) / 2)) to = space;
+      to = whole.find(([a, b]) => a > Math.max(begin, from4) && a < to && b > to && columns(text3.slice(a, b)) <= later)?.[0] ?? to;
+      out.push(to);
+      from4 = to;
+    }
+  }
+  function flow(sheet, fit2) {
+    const breaks = /* @__PURE__ */ new Map(), tops = [0];
+    let wide4 = 0;
+    sheet.texts.forEach((text3, i) => {
+      const its3 = text3.length + SPARE > fit2 || /[^ -~]/.test(text3) ? breaksOf(text3, sheet.changed(i), fit2) : null;
+      if (its3) {
+        breaks.set(i, its3);
+        wide4 = Math.max(wide4, inset(text3, fit2) + columns(text3.slice(its3.at(-1))));
+      }
+      tops.push((tops[i] ?? 0) + 1 + (its3?.length ?? 0));
+    });
+    return { fit: fit2, breaks, tops, wide: breaks.size ? Math.max(wide4, widest(sheet.texts.filter((_, i) => !breaks.has(i)))) + SPARE : sheet.wide };
+  }
+  function across(f, row, text3, at6) {
+    const from4 = f.breaks.get(row)?.filter((b) => b <= at6).at(-1) ?? 0;
+    return at6 - from4 + (from4 ? inset(text3, f.fit) : 0);
+  }
+  function rowAt(f, line) {
+    let a = 0, b = f.tops.length - 1;
+    while (b - a > 1) {
+      const m = a + b >> 1;
+      if ((f.tops[m] ?? 0) <= line) a = m;
+      else b = m;
+    }
+    return a;
+  }
+
+  // src/app/FileText.tsx
+  var _tmpl$49 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$217 = /* @__PURE__ */ template(`<del class=cut role=img aria-label="spaces removed">`);
+  var _tmpl$312 = /* @__PURE__ */ template(`<ins>`);
+  var _tmpl$410 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class="fv-t edit-bits">
+`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
+  var ROW2 = 19;
+  var MORE = 25;
+  var STEP = 500;
+  var SHORT2 = 1e3;
+  var HITS = 5e3;
+  var KEEP = 3e3;
+  var NONE = [];
+  var GAP5 = 26;
+  var [top2, setTop] = createSignal2(0);
+  var [left2, setLeft] = createSignal2(0);
+  var [box, setBox] = createSignal2({
+    w: 0,
+    h: 0,
+    ch: 8
+  });
+  var [query, setQuery] = createSignal2(null);
+  var [picked2, setPicked] = createSignal2(0);
+  var area;
+  var all = false;
+  var focusText = () => area?.focus({ preventScroll: true });
+  var known;
+  function lie(sheet) {
+    const { w, ch } = box(), fit2 = Math.max(0, Math.floor((w - GAP5 - 14) / ch) - 2 * sheet.digits);
+    if (known?.sheet !== sheet || known.fit !== fit2) known = {
+      sheet,
+      fit: fit2,
+      is: flow(sheet, fit2)
+    };
+    return known.is;
+  }
+  var yOf = (f, row) => (f.tops[Math.min(row, f.tops.length - 1)] ?? 0) * ROW2;
+  var atTop = (f) => {
+    const y = area?.scrollTop ?? 0, row = rowAt(f, Math.floor(y / ROW2));
+    return {
+      row,
+      past: y - yOf(f, row)
+    };
+  };
+  var topLine = (sheet) => {
+    const { row, past: past2 } = atTop(lie(sheet));
+    return sheet.line(row + (past2 > 0 ? 1 : 0)).now;
+  };
+  var inView = (f, row) => {
+    const y = area?.scrollTop ?? 0;
+    return yOf(f, row) >= y && yOf(f, row + 1) <= y + (area?.clientHeight ?? 0);
+  };
+  var scrollTo = (y, x) => {
+    if (!area) return;
+    area.scrollTop = Math.max(0, y);
+    if (x !== void 0) area.scrollLeft = x;
+    setTop(area.scrollTop);
+    setLeft(area.scrollLeft);
+  };
+  function startAt(sheet, row) {
+    setQuery(null);
+    flush();
+    scrollTo(row ? yOf(lie(sheet), row) - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
+    flush();
+  }
+  function stayAt(was, is) {
+    const { row, past: past2 } = atTop(lie(was));
+    scrollTo(yOf(lie(is), moved3(was, is, row)) + past2);
+    flush();
+  }
+  function openFind() {
+    const chosen3 = String(getSelection() ?? "");
+    setQuery((q) => chosen3 && !chosen3.includes("\n") ? chosen3 : q ?? "");
+    flush();
+    const input2 = area?.parentElement?.querySelector(".fv-find input");
+    input2?.focus();
+    input2?.select();
+  }
+  function closeFind() {
+    if (query() === null) return false;
+    setQuery(null);
+    flush();
+    focusText();
+    return true;
+  }
+  var Pieces = (p) => createComponent(For, {
+    get each() {
+      return p.of;
+    },
+    children: ([text3, look4]) => look4 ? (() => {
+      var _el$ = _tmpl$49();
+      insert(_el$, text3);
+      effect2(() => readShallow(look4), (_v$, _$p) => {
+        className(_el$, _v$, _$p);
+      });
+      return _el$;
+    })() : text3
+  });
+  var here = (all3, from4, to) => all3.filter((b) => b.as === "cut" ? b.from >= from4 && b.to <= to : b.to > from4 && b.from < to);
+  var Bits = (p) => createComponent(For, {
+    get each() {
+      return here(p.parts, p.from, p.of.reduce((n2, [t]) => n2 + t.length, p.from));
+    },
+    children: (b) => {
+      const its3 = () => part3(p.of, b.from - p.from, b.to - p.from);
+      return b.as === "cut" ? _tmpl$217() : b.as === "old" ? createComponent(Struck, {
+        get text() {
+          return its3().map(([t]) => t).join("");
+        },
+        rest: (n2) => createComponent(Pieces, { get of() {
+          return part3(its3(), n2, Infinity);
+        } })
+      }) : b.as === "now" ? (() => {
+        var _el$3 = _tmpl$312();
+        insert(_el$3, createComponent(Pieces, { get of() {
+          return its3();
+        } }));
+        return _el$3;
+      })() : createComponent(Pieces, { get of() {
+        return its3();
+      } });
+    }
+  });
+  var SIGN = {
+    add: "added",
+    del: "removed",
+    edit: "changed"
+  };
+  var Row = (p) => {
+    const line = createMemo2(() => p.sheet.line(p.i));
+    const from4 = createMemo2(() => line().text.length > LONG2 && !p.flat ? Math.max(0, Math.floor(left2() / box().ch / STEP) - 1) * STEP : 0);
+    const pieces = createMemo2(() => {
+      const l = line(), a = from4(), b = a + (p.flat ? SHORT2 : Math.ceil(box().w / box().ch / STEP + 3) * STEP);
+      const cut3 = (s) => a ? s.map(([x, y]) => [Math.max(0, x - a), y - a]).filter(([, y]) => y > 0) : [...s];
+      const base3 = l.text.length > LONG2 ? [[l.text.slice(a, b), ""]] : l.pieces;
+      return over2(over2(over2(base3, cut3(l.words), "w"), cut3(p.hits), "f"), p.now ? cut3([p.now]) : [], "f-now");
+    });
+    const text3 = (a, b) => memo(() => {
+      return memo(() => {
+        return !!line().parts.length;
+      })() ? createComponent(Bits, {
+        get of() {
+          return part3(pieces(), a, b);
+        },
+        get parts() {
+          return line().parts;
+        },
+        get from() {
+          return from4() + a;
+        }
+      }) : createComponent(Pieces, { get of() {
+        return part3(pieces(), a, b);
+      } });
+    });
+    var _el$4 = _tmpl$410();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.firstChild;
+    var _el$7 = _el$6.nextSibling;
+    var _el$8 = _el$7.nextSibling;
+    var _el$9 = _el$5.nextSibling;
+    var _el$10 = _el$9.firstChild;
+    insert(_el$6, (() => {
+      var _c$ = memo(() => {
+        return !!(line().kind === "add" || line().kind === "gap");
+      });
+      return () => {
+        return _c$() ? "" : line().old;
+      };
+    })());
+    insert(_el$7, (() => {
+      var _c$2 = memo(() => {
+        return !!(line().kind === "del" || line().kind === "gap");
+      });
+      return () => {
+        return _c$2() ? "" : line().now;
+      };
+    })());
+    insert(_el$9, (() => {
+      var _c$3 = memo(() => {
+        return !!p.breaks.length;
+      });
+      return () => {
+        return _c$3() ? createComponent(For, {
+          get each() {
+            return [0, ...p.breaks];
+          },
+          children: (a, n2) => (() => {
+            var _el$11 = _tmpl$49();
+            insert(_el$11, () => {
+              return text3(a, p.breaks[n2()] ?? Infinity);
+            });
+            effect2(() => readShallow(n2() ? { "padding-left": inset(line().text, p.fit) + "ch" } : {}), (_v$, _$p) => {
+              style(_el$11, _v$, _$p);
+            });
+            return _el$11;
+          })()
+        }) : text3(0, Infinity);
+      };
+    })(), _el$10);
+    effect2(() => {
+      return {
+        e: readShallow(["fv-l", line().kind]),
+        t: readShallow(p.breaks.length ? { height: (p.breaks.length + 1) * ROW2 + "px" } : {}),
+        a: SIGN[line().kind] ? "img" : void 0,
+        o: SIGN[line().kind],
+        i: !!(p.breaks.length > 0),
+        n: from4() + "ch"
+      };
+    }, ({ e, t, a, o, i, n: n2 }, _p$) => {
+      className(_el$4, e, _p$?.e);
+      style(_el$4, t, _p$?.t);
+      a !== _p$?.a && setAttribute(_el$8, "role", a);
+      o !== _p$?.o && setAttribute(_el$8, "aria-label", o);
+      i !== _p$?.i && _el$9.classList.toggle("wrap", i);
+      n2 !== _p$?.n && setStyleProperty(_el$9, "margin-left", n2);
+    });
+    return _el$4;
+  };
+  var FileText = (p) => {
+    let zeros;
+    const lies = createMemo2(() => lie(p.sheet));
+    const rows2 = createMemo2((last3) => {
+      const count3 = p.sheet.texts.length;
+      let from4 = Math.max(0, rowAt(lies(), Math.floor(top2() / ROW2)) - MORE), to = Math.min(count3, rowAt(lies(), Math.ceil((top2() + box().h) / ROW2)) + 1 + MORE);
+      const chosen3 = getSelection();
+      const held4 = last3?.length && chosen3 && !chosen3.isCollapsed && area?.contains(chosen3.anchorNode) ? last3 : null;
+      if (held4 && Math.max(to, (held4.at(-1) ?? 0) + 1) - Math.min(from4, held4[0] ?? 0) < KEEP) {
+        from4 = Math.min(from4, held4[0] ?? 0);
+        to = Math.min(count3, Math.max(to, (held4.at(-1) ?? 0) + 1));
+      }
+      return Array.from({ length: Math.max(0, to - from4) }, (_, k) => from4 + k);
+    });
+    const hits = createMemo2(() => {
+      const q = query();
+      return q ? p.sheet.find(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), HITS) : [];
+    });
+    const byRow = createMemo2(() => {
+      const out = /* @__PURE__ */ new Map();
+      for (const h of hits()) {
+        const its3 = out.get(h.row);
+        if (its3) its3.push(h.span);
+        else out.set(h.row, [h.span]);
+      }
+      return out;
+    });
+    const now6 = () => hits()[picked2()];
+    function go2(to) {
+      const n2 = hits().length;
+      if (!n2) return;
+      setPicked((to + n2) % n2);
+      flush();
+      const h = now6();
+      if (!h) return;
+      const f = lies(), x = across(f, h.row, p.sheet.texts[h.row] ?? "", h.span[0]) * box().ch, seen4 = x >= left2() && x < left2() + box().w - 160;
+      scrollTo(inView(f, h.row) ? area?.scrollTop ?? 0 : yOf(f, h.row) - Math.round(box().h / 3), seen4 ? void 0 : Math.max(0, x - box().w / 3));
+    }
+    function typed5(q) {
+      setQuery(q);
+      flush();
+      const from4 = rowAt(lies(), Math.floor(top2() / ROW2)), i = hits().findIndex((h) => h.row >= from4);
+      go2(Math.max(0, i));
+    }
+    function key4(e) {
+      all = (e.ctrlKey || e.metaKey) && isKey(e, "a") || all && (e.ctrlKey || e.metaKey);
+      if (!all || !isKey(e, "a") || !area) return;
+      e.preventDefault();
+      getSelection()?.selectAllChildren(area);
+    }
+    function copy2(e) {
+      if (!all) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", untrack(() => p.sheet).copy());
+    }
+    onSettled(() => {
+      const el = area;
+      if (!el) return;
+      const measure = () => {
+        const f = untrack(() => p.sheet), { row, past: past2 } = atTop(untrack(() => lie(f)));
+        setBox({
+          w: el.clientWidth,
+          h: el.clientHeight,
+          ch: (zeros?.offsetWidth ?? 800) / 100 || 8
+        });
+        flush();
+        const is = untrack(() => lie(f)), y = Math.min(yOf(is, row) + past2, yOf(is, row + 1) - 1);
+        if (y !== el.scrollTop) {
+          scrollTo(y);
+          flush();
+        }
+      };
+      const size3 = new ResizeObserver(measure);
+      size3.observe(el);
+      return () => size3.disconnect();
+    });
+    onCleanup(() => {
+      area = void 0;
+    });
+    return [(() => {
+      var _el$12 = _tmpl$57();
+      var _el$13 = _el$12.firstChild;
+      var _el$14 = _el$13.nextSibling;
+      var _el$15 = _el$14.firstChild;
+      _el$12.addEventListener("pointerdown", () => {
+        all = false;
+      });
+      _el$12.addEventListener("copy", copy2);
+      _el$12.addEventListener("keydown", key4);
+      _el$12.addEventListener("scroll", () => {
+        if (area) {
+          setTop(area.scrollTop);
+          setLeft(area.scrollLeft);
+        }
+      });
+      ref(() => {
+        return (el) => {
+          area = el;
+        };
+      }, _el$12);
+      ref(() => {
+        return (el) => {
+          zeros = el;
+        };
+      }, _el$13);
+      insert(_el$13, () => {
+        return "0".repeat(100);
+      });
+      insert(_el$15, createComponent(For, {
+        get each() {
+          return rows2();
+        },
+        children: (i) => createComponent(Row, {
+          i,
+          get breaks() {
+            return lies().breaks.get(i) ?? NONE;
+          },
+          get fit() {
+            return lies().fit;
+          },
+          get hits() {
+            return byRow().get(i) ?? [];
+          },
+          get now() {
+            return memo(() => {
+              return now6()?.row === i;
+            })() ? now6()?.span : void 0;
+          },
+          get sheet() {
+            return p.sheet;
+          },
+          get name() {
+            return p.name;
+          }
+        })
+      }));
+      effect2(() => {
+        return {
+          e: p.name,
+          t: p.sheet.digits + "ch",
+          a: Math.max(0, box().w - GAP5 - 14) + "px",
+          o: yOf(lies(), Infinity) + "px",
+          i: `calc(${2 * p.sheet.digits + lies().wide}ch + ${GAP5 * 2 + 20}px)`,
+          n: yOf(lies(), rows2()[0] ?? 0) + "px"
+        };
+      }, ({ e, t, a, o, i, n: n2 }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$12, "aria-label", e);
+        t !== _p$?.t && setStyleProperty(_el$12, "--digits", t);
+        a !== _p$?.a && setStyleProperty(_el$12, "--text-w", a);
+        o !== _p$?.o && setStyleProperty(_el$14, "height", o);
+        i !== _p$?.i && setStyleProperty(_el$14, "width", i);
+        n2 !== _p$?.n && setStyleProperty(_el$15, "top", n2);
+      });
+      return _el$12;
+    })(), memo(() => {
+      return memo(() => {
+        return query() !== null;
+      })() ? (() => {
+        var _el$16 = _tmpl$67();
+        var _el$17 = _el$16.firstChild;
+        var _el$18 = _el$17.nextSibling;
+        _el$17.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            go2(picked2() + (e.shiftKey ? -1 : 1));
+          }
+        });
+        _el$17.addEventListener("input", (e) => typed5(e.currentTarget.value));
+        insert(_el$18, (() => {
+          var _c$4 = memo(() => {
+            return !!query();
+          });
+          return () => {
+            return _c$4() ? memo(() => {
+              return !!hits().length;
+            })() ? `${picked2() + 1} of ${hits().length}${hits().length >= HITS ? "+" : ""}` : "none" : "";
+          };
+        })());
+        effect2(() => query() ?? "", (_v$) => {
+          _el$17.value = _v$ ?? "";
+        });
+        return _el$16;
+      })() : void 0;
+    })];
+  };
+
+  // src/app/RunPage.tsx
+  var _tmpl$50 = /* @__PURE__ */ template(`<button type=button role=checkbox>`);
+  var _tmpl$218 = /* @__PURE__ */ template(`<span class=fv-stats><!><!>`);
+  var _tmpl$313 = /* @__PURE__ */ template(`<span class=stat-add>+`);
+  var _tmpl$411 = /* @__PURE__ */ template(`<span class=stat-del>−`);
+  var _tmpl$58 = /* @__PURE__ */ template(`<div class=pc-rows>`);
+  var _tmpl$68 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$77 = /* @__PURE__ */ template(`<div class=pc-file><button type=button class=pc-name><span></span><em><bdi></bdi></em><i class=pc-fold>`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<span class=pc-says>`);
+  var _tmpl$96 = /* @__PURE__ */ template(`<section class=pc><div class=fv-head><div class=fv-tabs><h2 class=fv-tab aria-selected=true><span> run</span></h2></div><button type=button class="fv-btn pc-turn"></button><button type=button class=fv-btn aria-label=Close data-tip="Close (Esc)"></button></div><div class=pc-top></div><div class=pc-page tabindex=0 role=region aria-label="Changed files"><div class=pc-all><!><!></div></div><div class=pc-foot><span class=pc-why role=alert></span><span class=yns><!><!>`);
+  var _tmpl$105 = /* @__PURE__ */ template(`<span> <!> of <!>`);
+  var _tmpl$115 = /* @__PURE__ */ template(`<div class="pc-file stays"><span class=pc-says>Some changes by commands weren't kept`);
+  var FEW = 10;
+  var PIECE2 = 60;
+  var LINE2 = 19;
+  var [run, setRun] = createSignal2("");
+  var [again2, setAgain] = createSignal2(false);
+  var [files, setFiles] = createSignal2(null);
+  var [gap, setGap] = createSignal2(false);
+  var [why, setWhy] = createSignal2("");
+  var [off2, setOff] = createSignal2(/* @__PURE__ */ new Set());
+  var [turned2, setTurned] = createSignal2(/* @__PURE__ */ new Set());
+  var [waits, setWaits] = createSignal2([]);
+  var box2;
+  var page2;
+  var before = null;
+  var moved4 = () => {
+  };
+  var column = () => {
+  };
+  var runOpen = () => Boolean(run());
+  var can = (f) => f.at === (again2() ? "was" : "now");
+  var ticked = (f) => can(f) && !off2().has(f.path);
+  var chosen = () => (files() ?? []).filter(ticked);
+  var either = () => {
+    const all3 = files() ?? [];
+    return all3.some((f) => f.at === "now") && all3.some((f) => f.at === "was");
+  };
+  var verb = () => again2() ? "Redo" : "Undo";
+  var count2 = (n2) => n2 === 1 ? "1 file" : n2 + " files";
+  var ask2 = () => post({
+    type: "run_changes",
+    mid: run()
+  });
+  function open(mid) {
+    if (!mid || mid === run()) {
+      closeRun();
+      return;
+    }
+    if (!run()) before = document.activeElement;
+    setRun(mid);
+    setFiles(null);
+    setGap(false);
+    setWhy("");
+    setOff(/* @__PURE__ */ new Set());
+    setTurned(/* @__PURE__ */ new Set());
+    setWaits([]);
+    flush();
+    column();
+    tell({
+      type: "run_shown",
+      mid
+    });
+    page2?.focus({ preventScroll: true });
+    ask2();
+  }
+  function closeRun(back3 = true) {
+    if (!run()) return;
+    setRun("");
+    setFiles(null);
+    flush();
+    column();
+    tell({
+      type: "run_shown",
+      mid: ""
+    });
+    if (back3) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
+  }
+  var str = (x) => typeof x === "string" ? x : "";
+  var num2 = (x) => typeof x === "number" ? x : 0;
+  var list2 = (x) => Array.isArray(x) ? x : [];
+  function fileOf(x) {
+    const f = Object.fromEntries(Object.entries(typeof x === "object" && x ? x : {})), at6 = str(f.at);
+    return {
+      path: str(f.path),
+      state: str(f.state),
+      at: at6 === "now" || at6 === "was" || at6 === "big" ? at6 : "other",
+      diff: str(f.diff),
+      added: num2(f.added),
+      removed: num2(f.removed),
+      sizes: list2(f.sizes).map(num2),
+      hidden: f.hidden === true
+    };
+  }
+  function answered(m) {
+    if (m.done) moved4();
+    if (!run() || m.mid !== run() || m.brief) return;
+    const is = list2(m.files).map(fileOf), asked5 = waits(), first5 = !files();
+    if (asked5.length && !m.why && asked5.every((p) => list2(m.done).includes(p))) {
+      closeRun();
+      return;
+    }
+    if (asked5.length && !m.done && !m.why) return;
+    if (first5) setAgain(is.some((f) => f.at === "was"));
+    setFiles(is);
+    setGap(m.gap === true);
+    setWhy(str(m.why));
+    setWaits([]);
+    flush();
+  }
+  function move() {
+    const paths2 = chosen().map((f) => f.path);
+    if (!paths2.length || waits().length) return;
+    setWaits(paths2);
+    setWhy("");
+    flush();
+    post({
+      type: "run_undo",
+      mid: run(),
+      paths: paths2,
+      forward: again2()
+    });
+  }
+  function turn() {
+    setAgain((x) => !x);
+    setOff(/* @__PURE__ */ new Set());
+    flush();
+  }
+  var flip = (all3, path) => {
+    const to = new Set(all3);
+    if (!to.delete(path)) to.add(path);
+    return to;
+  };
+  var nameOf2 = (path) => path.split("/").pop() || path;
+  var folderOf = (path) => path.split("/").slice(0, -1).join("/");
+  var size = (n2) => n2 < 1e3 ? n2 + " B" : n2 < 1e6 ? (n2 / 1e3).toFixed(1) + " KB" : (n2 / 1e6).toFixed(1) + " MB";
+  function says2(f) {
+    if (f.at === "big") return "Too big";
+    if (f.at === "other") return "Changed after the run";
+    if (!can(f)) return again2() ? "Not undone" : "Undone already";
+    if (f.hidden) return "Holds keys";
+    return f.diff || !f.sizes.some(Boolean) ? "" : f.state === "new" ? size(f.sizes[1] ?? 0) : f.state === "deleted" ? size(f.sizes[0] ?? 0) : f.sizes.map(size).join(" → ");
+  }
+  var Tick = (p) => (() => {
+    var _el$ = _tmpl$50();
+    _el$.addEventListener("click", () => p.press());
+    insert(_el$, createComponent(FileIcon, { get name() {
+      return p.is === "some" ? "some" : "tick";
+    } }));
+    effect2(() => {
+      return {
+        e: readShallow([
+          "pc-tick",
+          p.is,
+          { none: !p.can }
+        ]),
+        t: p.is === "on" ? "true" : p.is === "some" ? "mixed" : "false",
+        a: p.name,
+        o: !p.can
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "aria-checked", t);
+      a !== _p$?.a && setAttribute(_el$, "aria-label", a);
+      o !== _p$?.o && setAttribute(_el$, "disabled", o);
+    });
+    return _el$;
+  })();
+  var Stats = (p) => (() => {
+    var _el$2 = _tmpl$218();
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    insert(_el$2, (() => {
+      var _c$ = memo(() => {
+        return !!p.added;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$5 = _tmpl$313();
+          insert(_el$5, () => {
+            return p.added;
+          }, null);
+          return _el$5;
+        })() : void 0;
+      };
+    })(), _el$3);
+    insert(_el$2, (() => {
+      var _c$2 = memo(() => {
+        return !!p.removed;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$7 = _tmpl$411();
+          insert(_el$7, () => {
+            return p.removed;
+          }, null);
+          return _el$7;
+        })() : void 0;
+      };
+    })(), _el$4);
+    return _el$2;
+  })();
+  var Lines = (p) => {
+    const sheet = createMemo2(() => diffSheet(parseDiff(p.f.diff), p.f.path));
+    const pieces = createMemo2(() => Array.from({ length: Math.ceil(sheet().texts.length / PIECE2) }, (_, i) => i));
+    var _el$9 = _tmpl$58();
+    insert(_el$9, createComponent(For, {
+      get each() {
+        return pieces();
+      },
+      children: (i) => {
+        let el;
+        const [near2, setNear] = createSignal2(i === 0), from4 = i * PIECE2, to = () => Math.min(from4 + PIECE2, sheet().texts.length);
+        onSettled(() => {
+          if (!el || untrack(near2)) return void 0;
+          const seen4 = new IntersectionObserver((all3) => {
+            if (all3.some((e) => e.isIntersecting)) {
+              seen4.disconnect();
+              setNear(true);
+              flush();
+            }
+          }, {
+            root: page2 ?? null,
+            rootMargin: "800px"
+          });
+          seen4.observe(el);
+          return () => seen4.disconnect();
+        });
+        var _el$10 = _tmpl$68();
+        ref(() => {
+          return (e) => {
+            el = e;
+          };
+        }, _el$10);
+        insert(_el$10, (() => {
+          var _c$3 = memo(() => {
+            return !!near2();
+          });
+          return () => {
+            return _c$3() ? createComponent(For, {
+              get each() {
+                return Array.from({ length: to() - from4 }, (_, n2) => from4 + n2);
+              },
+              children: (n2) => createComponent(Row, {
+                i: n2,
+                hits: [],
+                now: void 0,
+                breaks: [],
+                fit: 0,
+                flat: true,
+                get sheet() {
+                  return sheet();
+                },
+                get name() {
+                  return p.f.path;
+                }
+              })
+            }) : void 0;
+          };
+        })());
+        effect2(() => (to() - from4) * LINE2 + "px", (_v$) => {
+          setStyleProperty(_el$10, "height", _v$);
+        });
+        return _el$10;
+      }
+    }));
+    effect2(() => {
+      return {
+        e: sheet().digits + "ch",
+        t: `calc(${2 * sheet().digits + Math.min(sheet().wide, SHORT2)}ch + 72px)`
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setStyleProperty(_el$9, "--digits", e);
+      t !== _p$?.t && setStyleProperty(_el$9, "min-width", t);
+    });
+    return _el$9;
+  };
+  var File = (p) => {
+    const lines3 = () => Boolean(p.f.diff) && p.f.at !== "big" && p.f.added + p.f.removed > 0;
+    const shown6 = () => lines3() && (can(p.f) && (files()?.length ?? 0) <= FEW) !== turned2().has(p.f.path);
+    const fold = () => {
+      setTurned((x) => flip(x, p.f.path));
+      flush();
+    };
+    return [(() => {
+      var _el$11 = _tmpl$77();
+      var _el$12 = _el$11.firstChild;
+      var _el$13 = _el$12.firstChild;
+      var _el$14 = _el$13.nextSibling;
+      var _el$15 = _el$14.firstChild;
+      var _el$16 = _el$14.nextSibling;
+      insert(_el$11, createComponent(Tick, {
+        get is() {
+          return ticked(p.f) ? "on" : "off";
+        },
+        get can() {
+          return can(p.f);
+        },
+        get name() {
+          return p.f.path;
+        },
+        press: () => {
+          setOff((x) => flip(x, p.f.path));
+          flush();
+        }
+      }), _el$12);
+      _el$12.addEventListener("click", fold);
+      insert(_el$12, createComponent(TypeIcon, { get path() {
+        return p.f.path;
+      } }), _el$13);
+      insert(_el$13, () => {
+        return nameOf2(p.f.path);
+      });
+      insert(_el$15, () => {
+        return folderOf(p.f.path);
+      });
+      insert(_el$12, createComponent(Show, {
+        get when() {
+          return says2(p.f);
+        },
+        get fallback() {
+          return createComponent(Stats, {
+            get added() {
+              return p.f.added;
+            },
+            get removed() {
+              return p.f.removed;
+            }
+          });
+        },
+        children: (it) => (() => {
+          var _el$17 = _tmpl$86();
+          insert(_el$17, it);
+          return _el$17;
+        })()
+      }), _el$16);
+      insert(_el$16, (() => {
+        var _c$4 = memo(() => {
+          return !!lines3();
+        });
+        return () => {
+          return _c$4() ? createComponent(FileIcon, { get name() {
+            return shown6() ? "fold" : "folded";
+          } }) : void 0;
+        };
+      })());
+      effect2(() => {
+        return {
+          e: !can(p.f),
+          t: !lines3(),
+          a: lines3() ? shown6() ? "true" : "false" : void 0,
+          o: readShallow(["pc-file-name", p.f.state])
+        };
+      }, ({ e, t, a, o }, _p$) => {
+        e !== _p$?.e && _el$11.classList.toggle("stays", e);
+        t !== _p$?.t && setAttribute(_el$12, "disabled", t);
+        a !== _p$?.a && setAttribute(_el$12, "aria-expanded", a);
+        className(_el$13, o, _p$?.o);
+      });
+      return _el$11;
+    })(), memo(() => {
+      return memo(() => {
+        return !!shown6();
+      })() ? createComponent(Lines, { get f() {
+        return p.f;
+      } }) : void 0;
+    })];
+  };
+  var RunPage = (p) => memo(() => {
+    return memo(() => {
+      return !!run();
+    })() ? (() => {
+      var _el$18 = _tmpl$96();
+      var _el$19 = _el$18.firstChild;
+      var _el$20 = _el$19.firstChild;
+      var _el$21 = _el$20.firstChild;
+      var _el$22 = _el$21.firstChild;
+      var _el$23 = _el$22.firstChild;
+      var _el$24 = _el$20.nextSibling;
+      var _el$25 = _el$24.nextSibling;
+      var _el$26 = _el$19.nextSibling;
+      var _el$27 = _el$26.nextSibling;
+      var _el$28 = _el$27.firstChild;
+      var _el$29 = _el$28.firstChild;
+      var _el$30 = _el$29.nextSibling;
+      var _el$31 = _el$27.nextSibling;
+      var _el$32 = _el$31.firstChild;
+      var _el$33 = _el$32.nextSibling;
+      var _el$34 = _el$33.firstChild;
+      var _el$35 = _el$34.nextSibling;
+      ref(() => {
+        return (el) => {
+          box2 = el;
+        };
+      }, _el$18);
+      insert(_el$21, createComponent(FileIcon, { get name() {
+        return again2() ? "redo" : "undo";
+      } }), _el$22);
+      insert(_el$22, verb, _el$23);
+      _el$24.addEventListener("click", turn);
+      insert(_el$24, createComponent(FileIcon, { get name() {
+        return again2() ? "undo" : "redo";
+      } }));
+      insert(_el$19, () => {
+        return p.children;
+      }, _el$25);
+      _el$25.addEventListener("click", () => closeRun());
+      insert(_el$25, createComponent(FileIcon, { name: "close" }));
+      insert(_el$26, createComponent(Show, {
+        get when() {
+          return files();
+        },
+        children: (all3) => {
+          const some2 = () => all3().some(can), full = () => all3().filter(can).length === chosen().length;
+          return [
+            createComponent(Tick, {
+              get is() {
+                return memo(() => {
+                  return !chosen().length;
+                })() ? "off" : chosen().length === all3().length ? "on" : "some";
+              },
+              get can() {
+                return some2();
+              },
+              name: "All files",
+              press: () => {
+                setOff(full() ? new Set(all3().map((f) => f.path)) : /* @__PURE__ */ new Set());
+                flush();
+              }
+            }),
+            (() => {
+              var _el$36 = _tmpl$105();
+              var _el$37 = _el$36.firstChild;
+              var _el$38 = _el$37.nextSibling;
+              var _el$39 = _el$38.nextSibling;
+              var _el$40 = _el$39.nextSibling;
+              insert(_el$36, verb, _el$37);
+              insert(_el$36, () => {
+                return chosen().length;
+              }, _el$38);
+              insert(_el$36, () => {
+                return count2(all3().length);
+              }, _el$40);
+              return _el$36;
+            })(),
+            createComponent(Stats, {
+              get added() {
+                return chosen().reduce((n2, f) => n2 + f.added, 0);
+              },
+              get removed() {
+                return chosen().reduce((n2, f) => n2 + f.removed, 0);
+              }
+            })
+          ];
+        }
+      }));
+      ref(() => {
+        return (el) => {
+          page2 = el;
+        };
+      }, _el$27);
+      insert(_el$28, (() => {
+        var _c$5 = memo(() => {
+          return !!gap();
+        });
+        return () => {
+          return _c$5() ? _tmpl$115() : void 0;
+        };
+      })(), _el$29);
+      insert(_el$28, createComponent(For, {
+        get each() {
+          return files() ?? [];
+        },
+        keyed: (f) => f.path,
+        children: (f) => createComponent(File, { get f() {
+          return f();
+        } })
+      }), _el$30);
+      insert(_el$32, why);
+      insert(_el$33, createComponent(No, {
+        tip: "Close",
+        press: closeRun
+      }), _el$34);
+      insert(_el$33, createComponent(Yes, {
+        get tip() {
+          return `${verb()} the ticked files`;
+        },
+        get icon() {
+          return again2() ? "redo" : "undo";
+        },
+        chord: true,
+        get word() {
+          return count2(chosen().length);
+        },
+        get disabled() {
+          return !chosen().length || waits().length > 0;
+        },
+        press: move
+      }), _el$35);
+      effect2(() => {
+        return {
+          e: verb() + " a run",
+          t: !either(),
+          a: !either(),
+          o: again2() ? "Undo instead" : "Redo instead",
+          i: again2() ? "Undo the others" : "Redo what is undone"
+        };
+      }, ({ e, t, a, o, i }, _p$) => {
+        e !== _p$?.e && setAttribute(_el$18, "aria-label", e);
+        t !== _p$?.t && _el$24.classList.toggle("none", t);
+        a !== _p$?.a && setAttribute(_el$24, "disabled", a);
+        o !== _p$?.o && setAttribute(_el$24, "aria-label", o);
+        i !== _p$?.i && setAttribute(_el$24, "data-tip", i);
+      });
+      return _el$18;
+    })() : void 0;
+  });
+  function key(e) {
+    const mine2 = e.target instanceof Node && Boolean(box2?.isConnected && box2.contains(e.target)), css = document.body.classList;
+    if (!run() || e.defaultPrevented || css.contains("set-open") || !(mine2 || e.target === document.body)) return;
+    if (e.key === "Escape") closeRun();
+    else if (mine2 && isChord(e)) {
+      if (!e.repeat) move();
+    } else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  function mountRun(on2) {
+    moved4 = on2.moved;
+    column = on2.column;
+    document.addEventListener("keydown", key, true);
+    local("open_run", (m) => open(str(m.mid)));
+    hear("run_changes", answered);
+    for (const type3 of [
+      "restored",
+      "cleared",
+      "rewound",
+      "project"
+    ]) hear(type3, () => closeRun(false));
+    const fresh3 = () => {
+      if (run() && files() && !waits().length) ask2();
+    };
+    for (const type3 of [
+      "done",
+      "cancelled",
+      "file_saved"
+    ]) hear(type3, fresh3);
+    window.addEventListener("focus", fresh3);
+  }
+
+  // src/app/Terminal.tsx
+  var _tmpl$51 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$219 = /* @__PURE__ */ template(`<div class=tm-next role=listbox aria-label=Suggestions>`);
+  var _tmpl$314 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
+  var _tmpl$412 = /* @__PURE__ */ template(`<kbd>Tab`);
+  var _tmpl$59 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$69 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!>`);
+  var _tmpl$78 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder="Find in terminal"aria-label="Find in the terminal"><span data-tip="Enter: older, Shift+Enter: newer"aria-live=polite>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<i class=tm-run>`);
+  var _tmpl$97 = /* @__PURE__ */ template(`<div class=tm-copy>`);
+  var _tmpl$106 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
+  var _tmpl$116 = /* @__PURE__ */ template(`<p class=fv-foot role=status>`);
+  var PIECE3 = 64e3;
+  var UNSEEN = 64e3;
+  var SHOWN = "mentat-terminal";
+  var MAC2 = navigator.platform.startsWith("Mac");
+  var covers = matchMedia("(max-width: 599px), (max-height: 460px)");
+  var [shown3, setShown] = createSignal2(false);
+  var [runs, setRuns] = createSignal2(false);
+  var [says3, setSays] = createSignal2({
+    folder: "",
+    own: false,
+    push: false,
+    note: "",
+    why: ""
+  });
+  var [mark, setMark] = createSignal2(null);
+  var [copied, setCopied] = createSignal2(false);
+  var [sought, setSought] = createSignal2(null);
+  var [list3, setList] = createSignal2(null);
+  var [found2, setFound] = createSignal2("");
+  var pane;
+  var box3;
+  var screen = null;
+  var typed3 = 0;
+  var seen = 0;
+  var asking = false;
+  var ticks = 0;
+  var its = 0;
+  var early = "";
+  var terminalOn = shown3;
+  var terminalRuns = runs;
+  var coversFile = () => shown3() && covers.matches;
+  var inTerminal = () => Boolean(pane?.contains(document.activeElement));
+  function focusTerminal() {
+    if (says3().why) pane?.querySelector(".fv-why button")?.focus();
+    else screen?.focus();
+  }
+  var say = (now6) => {
+    setSays((was) => ({
+      ...was,
+      ...now6
+    }));
+    flush();
+  };
+  function turn2(on2) {
+    const had = inTerminal();
+    if (on2) closeRun(false);
+    setShown(on2);
+    flush();
+    sessionStorage.setItem(SHOWN, on2 ? "1" : "0");
+    column2();
+    if (!on2 && had) document.getElementById("input")?.focus({ preventScroll: true });
+  }
+  function hideTerminal() {
+    if (shown3()) turn2(false);
+  }
+  function turnTerminal(away4 = false) {
+    if (shown3() && (away4 || inTerminal())) {
+      hideTerminal();
+      return;
+    }
+    openTerminal();
+  }
+  function openTerminal(keys2 = true) {
+    if (!shown3()) turn2(true);
+    void open2().then(() => {
+      if (keys2) focusTerminal();
+    });
+  }
+  async function open2() {
+    if (!screen) {
+      await packed("term");
+      if (!box3 || !shown3()) return;
+      if (!window.mentatTerm) {
+        say({ why: "The terminal didn't load." });
+        return;
+      }
+      screen ??= new window.mentatTerm.Screen(box3, {
+        onKeys: type,
+        onSize: (rows2, cols) => {
+          if (runs()) post({
+            type: "term_size",
+            turn: its,
+            rows: rows2,
+            cols
+          });
+        },
+        onLink: link2,
+        onMark: (now6) => {
+          setMark(now6);
+          flush();
+        },
+        onFound: (now6) => {
+          setFound(now6);
+          flush();
+        },
+        onAsk: (line) => post({
+          type: "term_ask",
+          turn: its,
+          line
+        }),
+        onList: (now6) => {
+          setList(now6);
+          flush();
+        },
+        onCopied: () => {
+          tick(true);
+          clearTimeout(ticks);
+          ticks = window.setTimeout(() => tick(false), 1200);
+        }
+      });
+    } else if (runs()) {
+      screen.fit();
+      return;
+    }
+    say({ why: "" });
+    screen.fit();
+    post({
+      type: "term_open",
+      rows: screen.rows,
+      cols: screen.cols
+    });
+  }
+  function link2(url, meant2) {
+    if (meant2) window.mentatLink?.(url);
+    else say({ note: `${MAC2 ? "Cmd" : "Ctrl"}+click opens the address.` });
+  }
+  var tick = (on2) => {
+    setCopied(on2);
+    flush();
+  };
+  function seek(text3) {
+    setSought(text3);
+    flush();
+    screen?.find(text3);
+  }
+  function openFind2() {
+    if (!runs() || !screen) return;
+    if (sought() === null) seek(screen.chosen);
+    const input2 = pane?.querySelector(".fv-find input");
+    input2?.focus();
+    input2?.select();
+  }
+  function closeFind2() {
+    if (sought() === null) return;
+    setSought(null);
+    setFound("");
+    flush();
+    screen?.stopFind();
+    screen?.focus();
+  }
+  function findKeys(e) {
+    if (e.isComposing) return;
+    if (e.key === "Enter") screen?.find(sought() ?? "", e.shiftKey ? 1 : -1);
+    else if (e.key === "Escape") closeFind2();
+    else return;
+    e.preventDefault();
+  }
+  function type(text3) {
+    if (says3().why) return;
+    if (says3().note) say({ note: "" });
+    if (!runs()) {
+      early = (early + text3).slice(0, PIECE3);
+      return;
+    }
+    for (let at6 = 0; at6 < text3.length; at6 += PIECE3) post({
+      type: "term_keys",
+      turn: its,
+      n: ++typed3,
+      text: text3.slice(at6, at6 + PIECE3)
+    });
+  }
+  async function paste(e) {
+    if (e.target instanceof HTMLInputElement) return;
+    const text3 = e.clipboardData?.getData("text/plain") ?? "";
+    e.preventDefault();
+    e.stopPropagation();
+    if (!text3 || !screen || !runs()) return;
+    const lines3 = text3.replace(/(\r\n?|\n)$/, "").split(/\r\n?|\n/).length;
+    if (/[\r\n]/.test(text3) && !screen.holds && !await confirm(lines3 > 1 ? `Paste ${lines3} lines? This shell runs each one at once.` : "Paste this line? This shell runs it at once.", "Paste", "tick")) return;
+    screen.paste(text3);
+  }
+  function drawn2(n2) {
+    if (n2 - seen < UNSEEN) return;
+    seen = n2;
+    post({
+      type: "term_seen",
+      turn: its,
+      n: n2
+    });
+  }
+  function started(text3, n2) {
+    setRuns(true);
+    seen = n2;
+    if (!screen) {
+      if (shown3()) void open2();
+      return;
+    }
+    screen.clear();
+    if (!text3) return;
+    const { rows: rows2, cols } = screen;
+    screen.write(text3, () => {
+      post({
+        type: "term_size",
+        turn: its,
+        rows: rows2 - 1,
+        cols
+      });
+      post({
+        type: "term_size",
+        turn: its,
+        rows: rows2,
+        cols
+      });
+    }, true);
+  }
+  function ended2(said3) {
+    const why3 = said3.replace(/[^.!?]$/, "$&.");
+    early = "";
+    if (!why3 && !runs()) return;
+    setRuns(false);
+    setSought(null);
+    setFound("");
+    screen?.stopFind();
+    if (why3) say({
+      why: why3,
+      note: ""
+    });
+    else {
+      say({ note: "" });
+      hideTerminal();
+    }
+  }
+  async function end() {
+    if (runs()) post({
+      type: "term_close",
+      turn: its
+    });
+    else hideTerminal();
+  }
+  var onCopy = (e) => e.target instanceof Element && e.target.closest(".tm-copy") !== null;
+  function moved5(e) {
+    if (e.pointerType === "touch") return;
+    if (onCopy(e)) screen?.stay();
+    else screen?.over(e.buttons ? null : e.clientY);
+  }
+  var Button = (p) => (() => {
+    var _el$ = _tmpl$51();
+    _el$.addEventListener("click", () => p.press());
+    insert(_el$, createComponent(FileIcon, { get name() {
+      return p.icon;
+    } }));
+    effect2(() => {
+      return {
+        e: readShallow(["fv-btn", p.cls]),
+        t: p.tip,
+        a: p.tip
+      };
+    }, ({ e, t, a }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$, "data-tip", a);
+    });
+    return _el$;
+  })();
+  var isRow = (r) => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === "string");
+  var Next = (p) => (() => {
+    var _el$2 = _tmpl$219();
+    _el$2.addEventListener("pointerdown", (e) => e.preventDefault());
+    insert(_el$2, createComponent(For, {
+      get each() {
+        return p.its.rows;
+      },
+      children: (row, i) => (() => {
+        var _el$3 = _tmpl$314();
+        var _el$4 = _el$3.firstChild;
+        var _el$5 = _el$4.nextSibling;
+        _el$3.addEventListener("click", () => {
+          screen?.press(i());
+          screen?.focus();
+        });
+        insert(_el$4, createComponent(Name, {
+          get name() {
+            return row[1];
+          },
+          get word() {
+            return p.its.word;
+          }
+        }));
+        insert(_el$5, () => {
+          return row[2];
+        });
+        insert(_el$3, (() => {
+          var _c$ = memo(() => {
+            return i() === p.its.lit;
+          });
+          return () => {
+            return _c$() ? _tmpl$412() : void 0;
+          };
+        })(), null);
+        effect2(() => i() === p.its.lit ? "true" : "false", (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$3, "aria-selected", _v$);
+        });
+        return _el$3;
+      })()
+    }));
+    effect2(() => {
+      return {
+        e: p.its.top + "px",
+        t: `max(8px, min(${p.its.left - 1}px, 100% - 408px))`
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setStyleProperty(_el$2, "top", e);
+      t !== _p$?.t && setStyleProperty(_el$2, "left", t);
+    });
+    return _el$2;
+  })();
+  var Name = (p) => {
+    const at6 = () => p.word ? p.name.indexOf(p.word) : -1;
+    return memo(() => {
+      return memo(() => {
+        return at6() >= 0;
+      })() ? [
+        memo(() => {
+          return p.name.slice(0, at6());
+        }),
+        (() => {
+          var _el$7 = _tmpl$59();
+          insert(_el$7, () => {
+            return p.word;
+          });
+          return _el$7;
+        })(),
+        memo(() => {
+          return p.name.slice(at6() + p.word.length);
+        })
+      ] : p.name;
+    });
+  };
+  var TerminalPane = (p) => {
+    onSettled(() => {
+      pane?.addEventListener("paste", (e) => void paste(e), true);
+      pane?.addEventListener("keydown", (e) => {
+        if (!isKey(e, "f") || e.altKey || (MAC2 ? !e.metaKey || e.ctrlKey || e.shiftKey : !e.ctrlKey || !e.shiftKey || e.metaKey)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openFind2();
+      }, true);
+      pane?.addEventListener("keydown", (e) => e.stopPropagation());
+    });
+    var _el$8 = _tmpl$69();
+    var _el$9 = _el$8.firstChild;
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$10.nextSibling;
+    var _el$12 = _el$11.nextSibling;
+    var _el$13 = _el$12.nextSibling;
+    var _el$14 = _el$13.nextSibling;
+    var _el$15 = _el$14.nextSibling;
+    var _el$16 = _el$15.nextSibling;
+    var _el$17 = _el$16.nextSibling;
+    var _el$18 = _el$9.nextSibling;
+    var _el$19 = _el$18.firstChild;
+    var _el$20 = _el$19.nextSibling;
+    var _el$21 = _el$20.nextSibling;
+    var _el$22 = _el$21.nextSibling;
+    var _el$23 = _el$22.nextSibling;
+    ref(() => {
+      return (el) => {
+        pane = el;
+      };
+    }, _el$8);
+    insert(_el$9, createComponent(FileIcon, { name: "terminal" }), _el$10);
+    insert(_el$10, () => {
+      return says3().folder;
+    });
+    insert(_el$9, () => {
+      return p.children;
+    }, _el$11);
+    insert(_el$9, (() => {
+      var _c$2 = memo(() => {
+        return sought() !== null;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$24 = _tmpl$78();
+          var _el$25 = _el$24.firstChild;
+          var _el$26 = _el$25.nextSibling;
+          _el$25.addEventListener("keydown", findKeys);
+          _el$25.addEventListener("input", (e) => seek(e.currentTarget.value));
+          insert(_el$26, found2);
+          effect2(() => sought() ?? "", (_v$) => {
+            _el$25.value = _v$ ?? "";
+          });
+          return _el$24;
+        })() : void 0;
+      };
+    })(), _el$12);
+    insert(_el$9, (() => {
+      var _c$3 = memo(() => {
+        return !!runs();
+      });
+      return () => {
+        return _c$3() ? createComponent(Button, {
+          icon: "find",
+          tip: `Find (${MAC2 ? "⌘F" : "Ctrl+Shift+F"})`,
+          press: openFind2
+        }) : void 0;
+      };
+    })(), _el$13);
+    insert(_el$9, (() => {
+      var _c$4 = memo(() => {
+        return !!(runs() && says3().push);
+      });
+      return () => {
+        return _c$4() ? createComponent(Button, {
+          icon: "push",
+          tip: "Push commits",
+          press: () => post({
+            type: "term_push",
+            turn: its
+          })
+        }) : void 0;
+      };
+    })(), _el$14);
+    insert(_el$9, (() => {
+      var _c$5 = memo(() => {
+        return !!says3().own;
+      });
+      return () => {
+        return _c$5() ? createComponent(Button, {
+          icon: "out",
+          tip: "Own terminal, outside Sietch",
+          press: () => post({ type: "term_own" })
+        }) : void 0;
+      };
+    })(), _el$15);
+    insert(_el$9, createComponent(Button, {
+      icon: "hide",
+      tip: "Hide",
+      cls: "tm-hide",
+      press: hideTerminal
+    }), _el$16);
+    insert(_el$9, createComponent(Button, {
+      icon: "close",
+      get tip() {
+        return runs() ? "End shell" : "Close";
+      },
+      press: () => void end()
+    }), _el$17);
+    _el$18.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true);
+    });
+    _el$18.addEventListener("pointerleave", (e) => {
+      if (e.pointerType !== "touch") screen?.over(null);
+    });
+    _el$18.addEventListener("pointermove", moved5);
+    ref(() => {
+      return (el) => {
+        box3 = el;
+      };
+    }, _el$19);
+    insert(_el$18, (() => {
+      var _c$6 = memo(() => {
+        return !!mark();
+      });
+      return () => {
+        return _c$6() ? [(() => {
+          var _el$27 = _tmpl$87();
+          effect2(() => {
+            return {
+              e: mark().top + "px",
+              t: mark().height + "px"
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setStyleProperty(_el$27, "top", e);
+            t !== _p$?.t && setStyleProperty(_el$27, "height", t);
+          });
+          return _el$27;
+        })(), memo(() => {
+          return memo(() => {
+            return !!mark().copies;
+          })() ? (() => {
+            var _el$28 = _tmpl$97();
+            insert(_el$28, createComponent(Button, {
+              get icon() {
+                return copied() ? "done" : "copy";
+              },
+              get tip() {
+                return copied() ? "Copied" : "Copy output";
+              },
+              press: () => {
+                screen?.copy();
+                screen?.focus();
+              }
+            }));
+            effect2(() => mark().top + "px", (_v$) => {
+              setStyleProperty(_el$28, "top", _v$);
+            });
+            return _el$28;
+          })() : void 0;
+        })] : void 0;
+      };
+    })(), _el$20);
+    insert(_el$18, (() => {
+      var _c$7 = memo(() => {
+        return !!list3();
+      });
+      return () => {
+        return _c$7() ? createComponent(Next, { get its() {
+          return list3();
+        } }) : void 0;
+      };
+    })(), _el$21);
+    insert(_el$18, createComponent(Show, {
+      get when() {
+        return says3().why;
+      },
+      children: (why3) => (() => {
+        var _el$29 = _tmpl$106();
+        var _el$30 = _el$29.firstChild;
+        insert(_el$30, why3);
+        insert(_el$29, createComponent(Button, {
+          icon: "again",
+          tip: "New shell",
+          press: () => void open2().then(focusTerminal)
+        }), null);
+        return _el$29;
+      })()
+    }), _el$22);
+    insert(_el$18, createComponent(Show, {
+      get when() {
+        return says3().note;
+      },
+      children: (note2) => (() => {
+        var _el$31 = _tmpl$116();
+        insert(_el$31, note2);
+        return _el$31;
+      })()
+    }), _el$23);
+    effect2(() => !!shown3(), (_v$, _$p) => {
+      _v$ !== _$p && _el$8.classList.toggle("on", _v$);
+    });
+    return _el$8;
+  };
+  function mountTerminal() {
+    hear("term", (m) => {
+      if (m.on !== true) {
+        ended2(typeof m.why === "string" ? m.why : "");
+        return;
+      }
+      say({
+        folder: typeof m.folder === "string" ? m.folder : "",
+        own: m.own === true,
+        push: m.push === true,
+        why: ""
+      });
+      if (!runs() && !shown3() && sessionStorage.getItem(SHOWN) === "1") turn2(true);
+      its = typeof m.turn === "number" ? m.turn : 0;
+      started(typeof m.text === "string" ? m.text : "", typeof m.n === "number" ? m.n : 0);
+      flush();
+      if (early) {
+        const text3 = early;
+        early = "";
+        type(text3);
+      }
+    });
+    hear("term_out", (m) => {
+      const n2 = typeof m.n === "number" ? m.n : 0;
+      if (screen && typeof m.text === "string") screen.write(m.text, () => drawn2(n2));
+      else drawn2(n2);
+    });
+    hear("term_rows", (m) => {
+      if (typeof m.line === "string" && Array.isArray(m.rows)) screen?.next(m.line, m.rows.filter(isRow));
+    });
+    hear("term_note", (m) => {
+      if (typeof m.text === "string") say({ note: m.text });
+    });
+    hear("term_push", (m) => {
+      const answer = (yes) => post({
+        type: "term_push",
+        turn: its,
+        yes: yes ? m.id : ""
+      });
+      if (asking || typeof m.text !== "string") {
+        answer(false);
+        return;
+      }
+      asking = true;
+      void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => {
+        asking = false;
+        answer(yes);
+        focusTerminal();
+      });
+    });
+    hear("term_gh", (m) => {
+      if (asking || !isGhCard(m)) {
+        post({
+          type: "term_push",
+          turn: its,
+          yes: ""
+        });
+        return;
+      }
+      asking = true;
+      void show((done) => createComponent(GhBox, {
+        o: m,
+        done
+      })).then((yes) => {
+        asking = false;
+        post({
+          type: "term_push",
+          turn: its,
+          yes: yes ? m.id : ""
+        });
+        focusTerminal();
+      });
+    });
+    hear("term_runs", (m) => {
+      if (asking || typeof m.text !== "string") return;
+      asking = true;
+      void confirm(`${m.text} End the shell with it?`, "End it", "trash").then((yes) => {
+        asking = false;
+        if (yes) post({
+          type: "term_close",
+          turn: its,
+          sure: true
+        });
+        else focusTerminal();
+      });
+    });
+  }
+
   // src/app/Builder.tsx
-  var _tmpl$41 = /* @__PURE__ */ template(`<span class=ch-ramp><i></i><!>`);
-  var _tmpl$217 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$312 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$411 = /* @__PURE__ */ template(`<span><button type=button class="cb-chip free"><b></b><span></span></button><span class="cb-chip held"><!><span></span><!><!><button type=button class=cb-off data-tip="Take off"></button></span><!><!>`);
-  var _tmpl$58 = /* @__PURE__ */ template(`<small>color`);
-  var _tmpl$68 = /* @__PURE__ */ template(`<small>mean`);
-  var _tmpl$78 = /* @__PURE__ */ template(`<button type=button class=cb-per aria-haspopup=menu>`);
-  var _tmpl$87 = /* @__PURE__ */ template(`<button type=button class="ch-nav cb-sort">`);
-  var _tmpl$96 = /* @__PURE__ */ template(`<span class=cb-pop role=menu>`);
-  var _tmpl$105 = /* @__PURE__ */ template(`<button type=button role=menuitemradio>`);
-  var _tmpl$115 = /* @__PURE__ */ template(`<span class=cb-word>`);
+  var _tmpl$60 = /* @__PURE__ */ template(`<span class=ch-ramp><i></i><!>`);
+  var _tmpl$220 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$315 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$413 = /* @__PURE__ */ template(`<span><button type=button class="cb-chip free"><b></b><span></span></button><span class="cb-chip held"><!><span></span><!><!><button type=button class=cb-off data-tip="Take off"></button></span><!><!>`);
+  var _tmpl$510 = /* @__PURE__ */ template(`<small>color`);
+  var _tmpl$610 = /* @__PURE__ */ template(`<small>mean`);
+  var _tmpl$79 = /* @__PURE__ */ template(`<button type=button class=cb-per aria-haspopup=menu>`);
+  var _tmpl$88 = /* @__PURE__ */ template(`<button type=button class="ch-nav cb-sort">`);
+  var _tmpl$98 = /* @__PURE__ */ template(`<span class=cb-pop role=menu>`);
+  var _tmpl$107 = /* @__PURE__ */ template(`<button type=button role=menuitemradio>`);
+  var _tmpl$117 = /* @__PURE__ */ template(`<span class=cb-word>`);
   var _tmpl$125 = /* @__PURE__ */ template(`<div class=cb tabindex=-1 role=region aria-label="Chart Builder"><aside class=cb-side><p class=cb-kname role=status></p><span class="fv-turn cb-kinds"role=group aria-label="Chart type"></span><label class=cb-find><input type=text spellcheck=false autocomplete=off aria-label="Find a column"></label><div class=cb-list role=group aria-label=Columns><!><!><!></div></aside><section class=ch aria-label=Chart><div class=ch-top><div><h2 aria-live=polite></h2><p></p></div><span class=cb-wait role=status></span><button type=button class="fv-btn cb-undo"data-tip="Undo (Ctrl+Z)"aria-label=Undo></button><button type=button class="fv-btn ch-dots"aria-label="Single readings"></button><button type=button class="fv-btn ch-pen"data-tip="Back to the chat (Esc)"aria-label="Back to the chat"aria-pressed=true></button></div><div class=ch-legend><div class=cb-lead><!><!></div><em></em><!></div><div class=cb-stage><div class=cb-zones><div class=cb-start><p>Click a column, or drag it onto a place</p><div></div></div></div><!><!></div><p class=cb-line role=status>`);
   var _tmpl$135 = /* @__PURE__ */ template(`<button type=button class=fv-btn>`);
   var _tmpl$144 = /* @__PURE__ */ template(`<button type=button class=cb-col><span></span><em></em><i class=cb-keys aria-hidden=true><!><!>`);
@@ -9499,7 +10716,7 @@
   var _tmpl$183 = /* @__PURE__ */ template(`<p class=cb-none> more, type to find them`);
   var _tmpl$193 = /* @__PURE__ */ template(`<span><i>`);
   var _tmpl$203 = /* @__PURE__ */ template(`<button type=button>`);
-  var _tmpl$218 = /* @__PURE__ */ template(`<svg aria-hidden=true><path>`);
+  var _tmpl$2110 = /* @__PURE__ */ template(`<svg aria-hidden=true><path>`);
   var _tmpl$223 = /* @__PURE__ */ template(`<span class=cb-say>`);
   var _tmpl$232 = /* @__PURE__ */ template(`<button type=button class=cb-idea><span>`);
   var Ramp = (p) => createComponent(Show, {
@@ -9507,7 +10724,7 @@
       return p.of;
     },
     children: (k) => (() => {
-      var _el$ = _tmpl$41();
+      var _el$ = _tmpl$60();
       var _el$2 = _el$.firstChild;
       var _el$3 = _el$2.nextSibling;
       insert(_el$, () => {
@@ -9540,7 +10757,7 @@
   var GONE = 90;
   var EDGE = 10;
   var EASE = "cubic-bezier(.2,.7,.2,1)";
-  var asked4 = (s) => JSON.stringify([
+  var asked2 = (s) => JSON.stringify([
     s.at,
     s.kind,
     s.per,
@@ -9553,13 +10770,13 @@
   function Say(p) {
     let e, was;
     createEffect2(() => p.text, (now6) => {
-      if (was !== void 0 && was !== now6 && !calm3()) e?.animate([{ opacity: 0.15 }, { opacity: 1 }], {
+      if (was !== void 0 && was !== now6 && !calm2()) e?.animate([{ opacity: 0.15 }, { opacity: 1 }], {
         duration: 180,
         easing: "ease-out"
       });
       was = now6;
     });
-    var _el$4 = _tmpl$217();
+    var _el$4 = _tmpl$220();
     ref(() => {
       return (el) => {
         e = el;
@@ -9582,7 +10799,7 @@
       past: [],
       start: start2,
       now: its3,
-      of: asked4(start2),
+      of: asked2(start2),
       seen: /* @__PURE__ */ new Map()
     };
     drafts.set(id, kept5);
@@ -9599,9 +10816,9 @@
     const [carried, setCarried] = createSignal2(null), [onto2, setOnto] = createSignal2(null), [trial, setTrial] = createSignal2(null), [sifting, setSifting] = createSignal2(false);
     let root5, stage, turn5 = 0, lineTimer = 0, slowTimer = 0, leaving = false, counting = false, owed2 = false, trying = null, tryTimer = 0, asking2 = null, drag, last3 = "", sliding = false, slideTo = null, heldOn = false;
     const flights = /* @__PURE__ */ new Map();
-    const all3 = createMemo2(() => file()?.columns ?? []), look3 = createMemo2(() => trial()?.s ?? s()), answer = createMemo2(() => trial()?.its ?? now6()), bare = createMemo2(() => empty(look3()));
-    const kinds = createMemo2(() => bare() ? file()?.kinds : answer().kinds), kind = createMemo2(() => bare() ? null : answer().kind ?? (answer().kinds ? null : look3().kind));
-    const nameOf6 = (k) => k === "trend" && all3().find((c) => c.name === look3().at.x)?.kind !== "time" ? "Boxes" : KINDS[k];
+    const all3 = createMemo2(() => file()?.columns ?? []), look4 = createMemo2(() => trial()?.s ?? s()), answer = createMemo2(() => trial()?.its ?? now6()), bare = createMemo2(() => empty(look4()));
+    const kinds = createMemo2(() => bare() ? file()?.kinds : answer().kinds), kind = createMemo2(() => bare() ? null : answer().kind ?? (answer().kinds ? null : look4().kind));
+    const nameOf6 = (k) => k === "trend" && all3().find((c) => c.name === look4().at.x)?.kind !== "time" ? "Boxes" : KINDS[k];
     const says4 = (k) => {
       const no = kinds()?.[k];
       return no ? `${k === "trend" ? "Trend" : KINDS[k]}: ${no}` : nameOf6(k);
@@ -9670,7 +10887,7 @@
       else setSlow(false);
     };
     function request(want2) {
-      const key5 = asked4(want2);
+      const key5 = asked2(want2);
       if (asking2?.key === key5) return asking2.got;
       const got2 = ask({
         type: "chart_build",
@@ -9699,7 +10916,7 @@
         ...next2,
         kinds: next2.kinds ?? untrack(now6).kinds
       };
-      kept5.seen.set(asked4(want2), next2);
+      kept5.seen.set(asked2(want2), next2);
       for (const old2 of [...kept5.seen.keys()].slice(0, -20)) kept5.seen.delete(old2);
       return next2;
     }
@@ -9707,14 +10924,14 @@
       setTrial((t) => t?.s === want2 ? null : t);
     };
     async function numbers3() {
-      const mine2 = ++turn5, want2 = untrack(s), had = kept5.seen.get(asked4(want2)), begin2 = same(want2, start2) && !untrack(now6).kinds;
+      const mine2 = ++turn5, want2 = untrack(s), had = kept5.seen.get(asked2(want2)), begin2 = same(want2, start2) && !untrack(now6).kinds;
       counting = owed2 = false;
       if (empty(want2) || had) {
         wait2(false);
         seenThrough(want2);
         if (had) {
           setNow4(had);
-          kept5.of = asked4(want2);
+          kept5.of = asked2(want2);
         }
         store();
         flush();
@@ -9731,7 +10948,7 @@
         ...got2,
         ...untrack(now6)
       } : got2));
-      kept5.of = asked4(want2);
+      kept5.of = asked2(want2);
       store();
       flush();
       if (leaving) back3();
@@ -9779,7 +10996,7 @@
         const to = middle(e.getBoundingClientRect()), edge2 = !e.matches(".x, .left") ? e.offsetWidth / 2 : 0;
         rest.set(q, [to[0] - edge2, to[1]]);
         const x = (e.dataset.runs ? from4[0] - edge2 : old2?.[0] ?? to[0]) - to[0] + edge2, y = (old2?.[1] ?? to[1]) - to[1];
-        if (!smooth || !old2 || calm3() || Math.abs(x) + Math.abs(y) < 1) continue;
+        if (!smooth || !old2 || calm2() || Math.abs(x) + Math.abs(y) < 1) continue;
         e.dataset.runs = "1";
         e.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], {
           duration: FLY,
@@ -9793,7 +11010,7 @@
     const chip = (q) => root5?.querySelector(`.cb-slot.${q} .held`) ?? null;
     const rowOf = (c) => [...root5?.querySelectorAll(".cb-col") ?? []].find((e) => e.dataset.col === c)?.querySelector("span") ?? null;
     const appear = () => {
-      if (!calm3()) {
+      if (!calm2()) {
         for (const q of PLACES) if (!untrack(flying).includes(untrack(s).at[q] ?? "")) chip(q)?.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 160,
           easing: "ease-out"
@@ -9818,10 +11035,10 @@
         part5 = "";
       } else if (!back4 && !goes2) setPast2((x) => [...x, was]);
       last3 = part5;
-      const had = kept5.seen.get(asked4(next2));
+      const had = kept5.seen.get(asked2(next2));
       if (had) {
         setNow4(had);
-        kept5.of = asked4(next2);
+        kept5.of = asked2(next2);
       }
       leaving = false;
       setS(next2);
@@ -9834,7 +11051,7 @@
       setCarried(null);
       tell3("");
       flush();
-      if (calm3()) by?.e.remove();
+      if (calm2()) by?.e.remove();
       else {
         const turned4 = (q) => lies(chip(q));
         for (const q of PLACES) {
@@ -9851,7 +11068,7 @@
         flush();
       }
       store();
-      if (asked4(next2) !== asked4(was)) void numbers3();
+      if (asked2(next2) !== asked2(was)) void numbers3();
     }
     function inPlace(next2) {
       const old2 = untrack(now6).split?.tiles.map((t) => t.name), { split: split3 } = next2, at6 = (name2) => {
@@ -9870,7 +11087,7 @@
       if (sliding) return;
       sliding = true;
       for (let want2 = slideTo; want2; want2 = slideTo === want2 ? null : slideTo) {
-        const had = kept5.seen.get(asked4(want2)), got2 = had ?? await request(want2);
+        const had = kept5.seen.get(asked2(want2)), got2 = had ?? await request(want2);
         if (got2.dropped) continue;
         const its4 = had ?? keep3(want2, got2);
         if (slideTo) {
@@ -9885,10 +11102,10 @@
     }
     const sift = filters({
       path: chart2.path,
-      where: () => look3().where,
+      where: () => look4().where,
       columns: all3,
-      group: () => look3().at.group,
-      take: () => PLACES.map((q) => look3().at[q]).find((name2) => all3().some((c) => c.of === "one" && c.name === name2)),
+      group: () => look4().at.group,
+      take: () => PLACES.map((q) => look4().at[q]).find((name2) => all3().some((c) => c.of === "one" && c.name === name2)),
       aimed: () => aimed() === "filter",
       hot: () => sifting() ? carried()?.name ?? null : null,
       aim: () => aim("filter"),
@@ -9972,7 +11189,7 @@
       const show5 = (to) => {
         setTrial(to);
         flush();
-      }, had = want2 && kept5.seen.get(asked4(want2));
+      }, had = want2 && kept5.seen.get(asked2(want2));
       if (!want2 || had) {
         show5(want2 && had ? {
           s: want2,
@@ -10011,7 +11228,7 @@
       setTrial(null);
       setCarried(null);
       flush();
-      if (calm3()) c.e.remove();
+      if (calm2()) c.e.remove();
       else if (filter && at6) fly(c.name, c.at, middle(at6), c.tilt, 0, true, c.e);
       else fly(c.name, c.at, c.home, c.tilt, c.turn, !c.chip, c.e);
       flush();
@@ -10047,7 +11264,7 @@
       }
       const q = want2 ?? (at6 ? void 0 : first2(st, c, untrack(all3)));
       if (!q && at6) {
-        if (!calm3()) chip(at6)?.animate([
+        if (!calm2()) chip(at6)?.animate([
           { scale: 1 },
           { scale: 1.07 },
           { scale: 1 }
@@ -10091,12 +11308,12 @@
     }
     function back3() {
       const made = untrack(now6), st = untrack(s);
-      if (!leaving && !same(st, kept5.start) && !empty(st) && kept5.of !== asked4(st)) {
+      if (!leaving && !same(st, kept5.start) && !empty(st) && kept5.of !== asked2(st)) {
         leaving = true;
         return;
       }
       drafts.delete(id);
-      if (same(st, kept5.start) || empty(st) || kept5.of !== asked4(st) || !made.what || !made.title) {
+      if (same(st, kept5.start) || empty(st) || kept5.of !== asked2(st) || !made.what || !made.title) {
         leave3();
         return;
       }
@@ -10225,7 +11442,7 @@
         store();
         flush();
       });
-      if (!empty(untrack(s)) && !untrack(now6).kinds || kept5.of !== asked4(untrack(s))) void numbers3();
+      if (!empty(untrack(s)) && !untrack(now6).kinds || kept5.of !== asked2(untrack(s))) void numbers3();
       aside = () => {
         store();
         leave3();
@@ -10289,7 +11506,7 @@
         })() ? createComponent(FileIcon, { name: "no" }) : void 0;
       }),
       (() => {
-        var _el$5 = _tmpl$312();
+        var _el$5 = _tmpl$315();
         insert(_el$5, () => {
           return words2(q.of).what;
         });
@@ -10299,7 +11516,7 @@
         return memo(() => {
           return !!words2(q.of).more;
         })() ? (() => {
-          var _el$6 = _tmpl$217();
+          var _el$6 = _tmpl$220();
           insert(_el$6, () => {
             return words2(q.of).more;
           });
@@ -10310,7 +11527,7 @@
     const Slot = (q) => {
       const at6 = untrack(() => q.of), last4 = createMemo2((was) => s().at[at6] ?? was ?? ""), col = createMemo2(() => all3().find((c) => c.name === last4()));
       const grains = createMemo2(() => at6 === "x" ? steps() : at6 === "split" ? chosen3()?.units ?? [] : []), grain = () => (at6 === "x" ? now6().per : chosen3()?.by) ?? "", each = at6 === "x" ? "One point" : "One chart";
-      var _el$7 = _tmpl$411();
+      var _el$7 = _tmpl$413();
       var _el$8 = _el$7.firstChild;
       var _el$9 = _el$8.firstChild;
       var _el$10 = _el$9.nextSibling;
@@ -10338,7 +11555,7 @@
           return !!(at6 === "y" && !q.left);
         });
         return () => {
-          return _c$() ? _tmpl$58() : void 0;
+          return _c$() ? _tmpl$510() : void 0;
         };
       })(), _el$13);
       insert(_el$13, last4);
@@ -10347,7 +11564,7 @@
           return !!(at6 === "y" && !q.left);
         });
         return () => {
-          return _c$2() ? _tmpl$68() : void 0;
+          return _c$2() ? _tmpl$610() : void 0;
         };
       })(), _el$14);
       insert(_el$11, (() => {
@@ -10356,7 +11573,7 @@
         });
         return () => {
           return _c$3() ? (() => {
-            var _el$21 = _tmpl$78();
+            var _el$21 = _tmpl$79();
             _el$21.addEventListener("click", () => openMenu(at6));
             insert(_el$21, grain);
             effect2(() => {
@@ -10377,7 +11594,7 @@
           return memo(() => {
             return !!(chosen3() && !chosen3()?.sort.own);
           })() ? (() => {
-            var _el$22 = _tmpl$87();
+            var _el$22 = _tmpl$88();
             _el$22.addEventListener("click", () => {
               const sort = chosen3()?.sort;
               if (sort?.can) {
@@ -10414,14 +11631,14 @@
         });
         return () => {
           return _c$4() ? (() => {
-            var _el$23 = _tmpl$96();
+            var _el$23 = _tmpl$98();
             setAttribute(_el$23, "aria-label", `${each} per`);
             insert(_el$23, createComponent(For, {
               get each() {
                 return grains();
               },
               children: (one3) => (() => {
-                var _el$24 = _tmpl$105();
+                var _el$24 = _tmpl$107();
                 _el$24.addEventListener("keydown", (e) => {
                   if (e.key === "ArrowRight" || e.key === "ArrowDown") step2(e, ".cb-pop button", 1);
                   else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step2(e, ".cb-pop button", -1);
@@ -10450,7 +11667,7 @@
         });
         return () => {
           return _c$5() ? (() => {
-            var _el$25 = _tmpl$115();
+            var _el$25 = _tmpl$117();
             insert(_el$25, createComponent(Words2, { of: at6 }));
             effect2(() => {
               return {
@@ -10586,7 +11803,7 @@
       },
       keyed: (h) => h.c.name,
       children: (h) => {
-        const c = untrack(() => h().c), at6 = createMemo2(() => held2(look3(), c.name));
+        const c = untrack(() => h().c), at6 = createMemo2(() => held2(look4(), c.name));
         var _el$60 = _tmpl$144();
         var _el$61 = _el$60.firstChild;
         var _el$62 = _el$61.nextSibling;
@@ -10614,7 +11831,7 @@
             return memo(() => {
               return !!h().on.has(i());
             })() ? (() => {
-              var _el$66 = _tmpl$312();
+              var _el$66 = _tmpl$315();
               insert(_el$66, letter);
               return _el$66;
             })() : letter;
@@ -10816,7 +12033,7 @@
           });
           return () => {
             return _c$13() ? (() => {
-              var _el$75 = _tmpl$218();
+              var _el$75 = _tmpl$2110();
               var _el$76 = _el$75.firstChild;
               effect2(() => areas().d, (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$76, "d", _v$);
@@ -10946,15 +12163,492 @@
     lastUsed: () => lastUsed,
     openTabs: () => openTabs,
     setAll: () => setAll,
-    show: () => show2,
+    show: () => show3,
     tabOf: () => tabOf,
-    take: () => take2,
+    take: () => take,
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$50 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
-  var _tmpl$219 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
-  var _tmpl$313 = /* @__PURE__ */ template(`<span class=fv-ic>`);
+
+  // src/app/Editor.tsx
+  var Editor_exports = {};
+  __export(Editor_exports, {
+    Text: () => Text,
+    asked: () => asked3,
+    calm: () => calm3,
+    drop: () => drop2,
+    editing: () => editing,
+    give: () => give,
+    gone: () => gone,
+    left: () => left3,
+    mark: () => mark2,
+    mayLeave: () => mayLeave,
+    mountEditor: () => mountEditor,
+    saveAll: () => saveAll,
+    savesOf: () => savesOf,
+    typedIn: () => typedIn
+  });
+  var _tmpl$61 = /* @__PURE__ */ template(`<div class=ed>`);
+  var _tmpl$221 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span></span><button type=button></button><button type=button>Take theirs`);
+  var _tmpl$316 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
+  var _tmpl$414 = /* @__PURE__ */ template(`<p class=fv-foot>`);
+  var PAUSE = 1e3;
+  var PATIENCE = 2e3;
+  var SILENCE = 5e3;
+  var docs = /* @__PURE__ */ new Map();
+  var [seen2, setSeen] = createSignal2({
+    path: "",
+    typed: "",
+    clash: "",
+    foot: "",
+    bad: false,
+    away: false
+  });
+  var now2 = null;
+  function show2() {
+    const d = now2;
+    setSeen({
+      path: d?.path ?? "",
+      typed: unsaved().map((x) => x.path).join("\n"),
+      clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "",
+      foot: d ? d.clash ? "" : wrong(d) || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "",
+      bad: Boolean(d && !d.clash && wrong(d) && (waits2(d) || !d.ed)),
+      away: Boolean(d?.locked && !d.clash && !wrong(d))
+    });
+    flush();
+  }
+  var locks = (d) => d.ed?.lock(Boolean(d.locked) || d.asks);
+  var waits2 = (d) => Boolean(d.ed?.unsaved());
+  var wrong = (d) => d.slow && waits2(d) ? "mentat hasn't answered, so this waits to be saved." : d.why;
+  var other = (d, got2) => Boolean(d.rev && got2.rev) && d.rev.split("-")[0] !== got2.rev?.split("-")[0];
+  var unsaved = () => [...docs.values()].filter(waits2);
+  async function save(d) {
+    clearTimeout(d.timer);
+    while (d.busy) await d.busy;
+    const ed = d.ed;
+    if (!ed || !waits2(d) || d.clash || d.locked) return;
+    const text3 = ed.text(), silent = window.setTimeout(() => {
+      d.slow = true;
+      closed(d);
+      show2();
+    }, SILENCE);
+    d.sent = text3;
+    d.busy = ask({
+      type: "file_save",
+      path: d.path,
+      text: text3,
+      rev: d.rev
+    }).then(async (got2) => {
+      clearTimeout(silent);
+      d.slow = false;
+      d.saves++;
+      d.why = got2.rev ? "" : got2.why ?? "";
+      if (got2.rev) {
+        d.rev = got2.rev;
+        d.ed?.saved(text3);
+        tell({
+          type: "file_saved",
+          path: d.path
+        });
+      } else if (got2.changed) {
+        const is = await ask({
+          type: "file",
+          path: d.path
+        });
+        if (is.text !== void 0) give(d.path, {
+          ...is,
+          text: is.text
+        });
+        else d.why = is.why ?? d.why;
+      }
+      d.busy = null;
+      closed(d);
+      show2();
+    });
+    await d.busy;
+  }
+  var hush = (d) => notice({
+    notice: "unsaved " + d.path,
+    text: "",
+    gone: true
+  });
+  function closed(d) {
+    if (docs.get(d.path) !== d) return;
+    if (!waits2(d)) {
+      hush(d);
+      if (!d.open) docs.delete(d.path);
+      return;
+    }
+    if (d.open) return;
+    const name = d.path.split(/[\\/]/).pop() ?? d.path;
+    notice({
+      notice: "unsaved " + d.path,
+      level: "warn",
+      text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : wrong(d) || d.locked}`,
+      act: {
+        label: "Open it",
+        press: () => tell({
+          type: "open_path",
+          path: d.path
+        })
+      }
+    });
+  }
+  async function mayLeave(asks = () => {
+  }) {
+    await Promise.race([saveAll(), late()]);
+    const left4 = names3();
+    if (!left4) return true;
+    asks();
+    return confirm(`${left4} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+  }
+  function names3() {
+    const left4 = unsaved().map((d) => d.path.split(/[\\/]/).pop());
+    return left4.slice(0, 3).join(", ") + (left4.length > 3 ? " and more" : "");
+  }
+  var late = () => new Promise((done) => {
+    window.setTimeout(done, PATIENCE);
+  });
+  async function saveAll() {
+    await Promise.all(unsaved().map(save));
+  }
+  async function calm3(path) {
+    const d = docs.get(path), rest = async () => {
+      while (d?.busy) await d.busy;
+    };
+    if (d?.busy && !d.slow) await Promise.race([rest(), late()]);
+  }
+  var savesOf = (path) => docs.get(path)?.saves ?? 0;
+  function give(path, got2) {
+    const d = docs.get(path);
+    if (!d) return;
+    clearTimeout(d.later);
+    if (d.ed?.composing()) {
+      const { rev: rev2 } = d;
+      d.later = window.setTimeout(() => {
+        if (docs.get(path) === d && d.rev === rev2) give(path, got2);
+      }, 100);
+      return;
+    }
+    d.locked = got2.locked ?? "";
+    const { ed } = d, rev = got2.rev ?? "";
+    if (d.locked && waits2(d)) {
+    } else if (ed && waits2(d) && d.busy && got2.text === d.sent && !other(d, got2)) {
+      ed.saved(got2.text);
+      d.rev = rev;
+    } else if (ed && waits2(d) && (ed.text() !== got2.text || other(d, got2))) {
+      if (rev !== d.rev) d.clash = got2;
+      else if (d.clash) {
+        d.clash = null;
+        d.timer = window.setTimeout(() => void save(d), PAUSE);
+      }
+    } else {
+      if (ed && ed.text() === got2.text) ed.saved(got2.text);
+      else ed?.setText(got2.text);
+      d.rev = rev;
+      d.clash = null;
+      d.why = "";
+    }
+    locks(d);
+    show2();
+  }
+  function gone(path, why3) {
+    const d = docs.get(path);
+    if (!d?.ed) return null;
+    clearTimeout(d.later);
+    if (!d.open) return {
+      text: d.ed.text(),
+      rev: d.rev,
+      locked: why3
+    };
+    d.why = why3;
+    if (!waits2(d)) {
+      d.locked = why3;
+      locks(d);
+    }
+    show2();
+    return "open";
+  }
+  function left3(path) {
+    const d = docs.get(path);
+    if (!d) return;
+    if (d.open) d.left = true;
+    else if (waits2(d) && (d.clash || d.locked || d.slow)) closed(d);
+  }
+  async function pick(mine2) {
+    const d = now2;
+    if (!d?.clash) return;
+    const is = await ask({
+      type: "file",
+      path: d.path
+    }), theirs = d.clash && is.text !== void 0 ? {
+      ...is,
+      text: is.text
+    } : d.clash;
+    if (!d.ed || !theirs || docs.get(d.path) !== d) return;
+    if (mine2 && other(d, theirs) && seen2().clash !== "copy") {
+      give(d.path, theirs);
+      return;
+    }
+    clearTimeout(d.later);
+    d.locked = theirs.locked ?? "";
+    locks(d);
+    d.clash = null;
+    d.rev = theirs.rev ?? d.rev;
+    if (mine2) {
+      d.ed.saved(theirs.text);
+      void save(d);
+    } else {
+      d.ed.setText(theirs.text, true);
+      hush(d);
+      tell({
+        type: "file_saved",
+        path: d.path
+      });
+    }
+    if (!d.open && !mine2) closed(d);
+    show2();
+    if (now2 === d) d.ed.focus();
+  }
+  var editing = () => now2?.ed ?? null;
+  var typedIn = (path) => seen2().typed.split("\n").includes(path);
+  var Text = (p) => {
+    let box6;
+    const { path } = p;
+    const d = docs.get(path) ?? {
+      path,
+      rev: "",
+      locked: "",
+      asks: false,
+      ed: null,
+      open: true,
+      left: false,
+      busy: null,
+      sent: "",
+      slow: false,
+      timer: 0,
+      saves: 0,
+      later: 0,
+      clash: null,
+      why: ""
+    };
+    docs.set(path, d);
+    d.open = true;
+    d.left = false;
+    now2 = d;
+    let off3 = false;
+    onSettled(() => {
+      const { saves } = d;
+      void Promise.all([packed("editor"), calm3(path)]).then(async () => {
+        let { got: got2 } = p;
+        if (saves !== d.saves) {
+          const is = await ask({
+            type: "file",
+            path
+          });
+          if (is.text !== void 0) got2 = {
+            ...is,
+            text: is.text
+          };
+        }
+        if (off3 || !box6) return;
+        if (!window.mentatEditor) {
+          d.why = "The editor didn't load. Open the file again.";
+          show2();
+          return;
+        }
+        if (!waits2(d)) d.rev = got2.rev ?? "";
+        d.ed = new window.mentatEditor.Editor(box6, {
+          text: got2.text,
+          name: path,
+          onSave: () => void save(d),
+          onMark: (line) => p.onMark(line),
+          onType: () => {
+            clearTimeout(d.timer);
+            d.timer = window.setTimeout(() => void save(d), PAUSE);
+            d.why = "";
+            show2();
+            p.onType();
+          }
+        });
+        give(path, got2);
+        if (p.line || p.near) d.ed.show(p.line || p.near, Boolean(p.line));
+        p.ready();
+        void save(d);
+      });
+    });
+    onCleanup(() => {
+      off3 = true;
+      d.open = false;
+      if (now2 === d) now2 = null;
+      d.ed?.close();
+      if (docs.get(path) !== d) return;
+      if (waits2(d)) void save(d);
+      else docs.delete(path);
+      queueMicrotask(() => {
+        if (d.left) left3(path);
+        show2();
+      });
+    });
+    return [(() => {
+      var _el$ = _tmpl$61();
+      ref(() => {
+        return (el) => {
+          box6 = el;
+        };
+      }, _el$);
+      return _el$;
+    })(), memo(() => {
+      return memo(() => {
+        return !!seen2().clash;
+      })() ? (() => {
+        var _el$2 = _tmpl$221();
+        var _el$3 = _el$2.firstChild;
+        var _el$4 = _el$3.nextSibling;
+        var _el$5 = _el$4.nextSibling;
+        insert(_el$3, () => {
+          return seen2().clash === "copy" ? "You typed this in another copy of this file." : "This file changed while you typed.";
+        });
+        _el$4.addEventListener("click", () => void pick(true));
+        insert(_el$4, () => {
+          return seen2().clash === "copy" ? "Save mine here" : "Keep mine";
+        });
+        _el$5.addEventListener("click", () => void pick(false));
+        return _el$2;
+      })() : createComponent(Show, {
+        get when() {
+          return seen2().foot || (p.more ? "Only the first part is shown: this file is too big." : "");
+        },
+        children: (foot) => memo(() => {
+          return memo(() => {
+            return !!seen2().away;
+          })() ? (() => {
+            var _el$6 = _tmpl$316();
+            var _el$7 = _el$6.firstChild;
+            var _el$8 = _el$7.nextSibling;
+            insert(_el$7, foot);
+            _el$8.addEventListener("click", () => post({
+              type: "editor_open",
+              path: seen2().path
+            }));
+            return _el$6;
+          })() : (() => {
+            var _el$9 = _tmpl$414();
+            insert(_el$9, foot);
+            effect2(() => seen2().bad ? "alert" : void 0, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$9, "role", _v$);
+            });
+            return _el$9;
+          })();
+        })
+      });
+    })];
+  };
+  function mark2(path, lines3) {
+    docs.get(path)?.ed?.mark(lines3);
+  }
+  function asked3(about2) {
+    for (const d of docs.values()) if (d.asks !== about2(d.path)) {
+      d.asks = !d.asks;
+      locks(d);
+    }
+    show2();
+  }
+  function drop2() {
+    for (const d of docs.values()) {
+      clearTimeout(d.timer);
+      hush(d);
+    }
+    docs.clear();
+    now2 = null;
+    window.mentatEditor?.forget();
+  }
+  function mountEditor() {
+    const held4 = /* @__PURE__ */ new WeakSet();
+    if (window.mentatPage) window.mentatPage.unsaved = () => unsaved().map((d) => ({
+      path: d.path,
+      text: d.ed?.text() ?? ""
+    }));
+    let before4 = null;
+    for (const type3 of [
+      "task",
+      "steer",
+      "answer",
+      "approval",
+      "retry",
+      "edit_message",
+      "project_open",
+      "project_trust",
+      "load_session",
+      "clear",
+      "set_incognito",
+      "delete_sessions",
+      "clear_history"
+    ]) local(type3, (m) => {
+      if (held4.has(m) || !before4 && !unsaved().some((d) => !d.clash && !d.locked && !wrong(d))) return false;
+      held4.add(m);
+      const mine2 = Promise.race([Promise.all([before4, saveAll()]), late()]).then(() => {
+        if (before4 === mine2) before4 = null;
+        post(m);
+      });
+      before4 = mine2;
+      return true;
+    });
+    for (const type3 of ["update", "update_back"]) local(type3, (m) => {
+      if (held4.has(m) || !unsaved().length) return false;
+      held4.add(m);
+      void Promise.race([saveAll(), late()]).then(() => {
+        const left4 = names3();
+        if (left4) notice({
+          notice: "update",
+          level: "warn",
+          text: `${left4} can't be saved, so mentat stays as it is.`
+        });
+        else post(m);
+      });
+      return true;
+    });
+    local("settings", ({ msg }) => {
+      const action2 = typeof msg === "object" && msg !== null && "action" in msg ? msg.action : "";
+      if (action2 !== "update" && action2 !== "update_back") return false;
+      post(action2 === "update" ? { type: "update" } : { type: "update_back" });
+      return true;
+    });
+    let asking2 = false;
+    const says4 = (say3) => post({
+      type: "project_leave",
+      say: say3
+    });
+    hear("project_leave", (m) => {
+      if (m.again) return;
+      if (asking2) {
+        says4("asks");
+        return;
+      }
+      void mayLeave(() => {
+        asking2 = true;
+        says4("asks");
+      }).then((yes) => {
+        asking2 = false;
+        says4(yes ? "yes" : "no");
+      });
+    });
+    for (const type3 of ["blur", "pagehide"]) window.addEventListener(type3, () => void saveAll());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) void saveAll();
+    });
+    window.addEventListener("beforeunload", (e) => {
+      if (unsaved().length) {
+        void saveAll();
+        e.preventDefault();
+      }
+    });
+  }
+
+  // src/app/Tabs.tsx
+  var _tmpl$70 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$224 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
+  var _tmpl$317 = /* @__PURE__ */ template(`<span class=fv-ic>`);
   var chartKey = (c) => "\0" + JSON.stringify([
     c.path,
     c.what,
@@ -10967,7 +12661,7 @@
   var used2 = [];
   var shut = [];
   var tabOf = (path) => tabs().find((t) => t.path === path);
-  function show2(path, view2, card2, stays2 = false, chart2) {
+  function show3(path, view2, card2, stays2 = false, chart2) {
     const was = tabOf(path);
     if (was) {
       if (was.view !== view2 || was.card !== card2 || was.chart !== chart2) setTabs((all3) => all3.map((t) => t === was ? {
@@ -10989,7 +12683,7 @@
         setTabs((all3) => all3.map((t) => t === looked ? next2 : t));
       } else {
         const old2 = tabs().length < MOST5 ? void 0 : used2.find((p) => !typedIn(p));
-        if (old2) take2(old2);
+        if (old2) take(old2);
         setTabs((all3) => [...all3, next2]);
       }
     }
@@ -11004,7 +12698,7 @@
     } : t));
     flush();
   }
-  function take2(path) {
+  function take(path) {
     const t = tabOf(path);
     if (t) shut = [...shut.filter((s) => s.path !== path), t].slice(-MOST5);
     used2 = used2.filter((p) => p !== path);
@@ -11013,7 +12707,7 @@
     return tabOf(used2.at(-1) ?? "");
   }
   function discard(path) {
-    const next2 = take2(path);
+    const next2 = take(path);
     shut = shut.filter((s) => s.path !== path);
     return next2;
   }
@@ -11022,7 +12716,7 @@
   function takeBack() {
     const t = shut.at(-1);
     shut = shut.slice(0, -1);
-    if (t) show2(t.path, t.view, "", true, t.chart);
+    if (t) show3(t.path, t.view, "", true, t.chart);
     return t && tabOf(t.path);
   }
   function beside2(path, step2) {
@@ -11035,13 +12729,13 @@
     setTabs(all3);
     flush();
   }
-  var nameOf2 = (path) => {
+  var nameOf3 = (path) => {
     const c = tabOf(path)?.chart;
     return c ? nameOf(c) : analysisName(path) || path.split(/[\\/]/).pop() || path;
   };
   function label(path) {
-    const name = nameOf2(path);
-    return !tabOf(path)?.chart && tabs().some((t) => t.path !== path && nameOf2(t.path) === name) ? path.split(/[\\/]/).slice(-2).join("/") : name;
+    const name = nameOf3(path);
+    return !tabOf(path)?.chart && tabs().some((t) => t.path !== path && nameOf3(t.path) === name) ? path.split(/[\\/]/).slice(-2).join("/") : name;
   }
   var Tabs = (p) => {
     let row;
@@ -11079,7 +12773,7 @@
         items: tabs().map((t2) => ({
           value: t2.path,
           icon: "file",
-          label: nameOf2(t2.path),
+          label: nameOf3(t2.path),
           about: t2.chart ? t2.chart.path : t2.path.split(/[\\/]/).slice(0, -1).join("/"),
           on: t2.path === p.on
         }))
@@ -11099,7 +12793,7 @@
       p.go(to);
       if (step2) row?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$50();
+    var _el$ = _tmpl$70();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -11113,7 +12807,7 @@
       },
       children: (t) => {
         const on2 = () => t.path === p.on;
-        var _el$4 = _tmpl$219();
+        var _el$4 = _tmpl$224();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.firstChild;
         var _el$7 = _el$5.nextSibling;
@@ -11135,7 +12829,7 @@
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$9 = _tmpl$313();
+              var _el$9 = _tmpl$317();
               insert(_el$9, createComponent(FileIcon, { name: "chart" }));
               return _el$9;
             })() : createComponent(Show, {
@@ -11148,7 +12842,7 @@
                 } });
               },
               get children() {
-                var _el$10 = _tmpl$313();
+                var _el$10 = _tmpl$317();
                 insert(_el$10, createComponent(FileIcon, { name: "histogram" }));
                 return _el$10;
               }
@@ -11170,10 +12864,10 @@
             a: !!typedIn(t.path),
             o: on2() ? "0" : "-1",
             i: on2() ? "true" : "false",
-            n: nameOf2(t.path) + (typedIn(t.path) ? ", not saved yet" : ""),
+            n: nameOf3(t.path) + (typedIn(t.path) ? ", not saved yet" : ""),
             s: t.chart ? t.chart.path : p.tip(t.path),
             h: label(t.path),
-            r: "Close " + nameOf2(t.path),
+            r: "Close " + nameOf3(t.path),
             d: !!typedIn(t.path)
           };
         }, ({ e, t: t2, a, o, i, n: n2, s, h, r, d }, _p$) => {
@@ -11218,19 +12912,19 @@
   };
 
   // src/app/ChartTab.tsx
-  var _tmpl$51 = /* @__PURE__ */ template(`<section class=ch><div class=ch-top><div><h2></h2><p><!><!></p></div><!><!><!></div><div class=ch-legend><!><!><!><!><!>`);
-  var _tmpl$220 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-dots"data-tip="Single readings"aria-label="Single readings">`);
-  var _tmpl$314 = /* @__PURE__ */ template(`<span class=ch-many role=group>`);
-  var _tmpl$412 = /* @__PURE__ */ template(`<span class=fv-turn role=group>`);
-  var _tmpl$59 = /* @__PURE__ */ template(`<button type=button class=fv-btn><small>`);
-  var _tmpl$69 = /* @__PURE__ */ template(`<em role=img tabindex=0>+`);
-  var _tmpl$79 = /* @__PURE__ */ template(`<span><i>`);
-  var _tmpl$88 = /* @__PURE__ */ template(`<em>`);
-  var _tmpl$97 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
-  var _tmpl$106 = /* @__PURE__ */ template(`<span class=ch-new role=img tabindex=0>`);
-  var _tmpl$116 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-pen"data-tip="Change this chart"aria-label="Change this chart">`);
+  var _tmpl$71 = /* @__PURE__ */ template(`<section class=ch><div class=ch-top><div><h2></h2><p><!><!></p></div><!><!><!></div><div class=ch-legend><!><!><!><!><!>`);
+  var _tmpl$225 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-dots"data-tip="Single readings"aria-label="Single readings">`);
+  var _tmpl$318 = /* @__PURE__ */ template(`<span class=ch-many role=group>`);
+  var _tmpl$415 = /* @__PURE__ */ template(`<span class=fv-turn role=group>`);
+  var _tmpl$511 = /* @__PURE__ */ template(`<button type=button class=fv-btn><small>`);
+  var _tmpl$611 = /* @__PURE__ */ template(`<em role=img tabindex=0>+`);
+  var _tmpl$710 = /* @__PURE__ */ template(`<span><i>`);
+  var _tmpl$89 = /* @__PURE__ */ template(`<em>`);
+  var _tmpl$99 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
+  var _tmpl$108 = /* @__PURE__ */ template(`<span class=ch-new role=img tabindex=0>`);
+  var _tmpl$118 = /* @__PURE__ */ template(`<button type=button class="fv-btn ch-pen"data-tip="Change this chart"aria-label="Change this chart">`);
   var kept2 = /* @__PURE__ */ new Map();
-  var forget2 = (key4, good = false) => {
+  var forget = (key4, good = false) => {
     kept2.delete(key4);
     forgetDraft(key4, good);
   };
@@ -11240,7 +12934,7 @@
   };
   function Face(p) {
     const its3 = () => p.its, key4 = createMemo2(() => legend(its3())), side2 = untrack(() => p.side), face = createMemo2(() => large(side2.its()) ?? its3());
-    var _el$ = _tmpl$51();
+    var _el$ = _tmpl$71();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
@@ -11279,7 +12973,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$17 = _tmpl$220();
+          var _el$17 = _tmpl$225();
           _el$17.addEventListener("click", () => p.show({
             ...its3(),
             dots: !its3().dots
@@ -11306,7 +13000,7 @@
         return its3().split;
       },
       children: (s) => (() => {
-        var _el$18 = _tmpl$314();
+        var _el$18 = _tmpl$318();
         insert(_el$18, createComponent(side2.Bar, {}));
         effect2(() => `One chart per ${s().of}`, (_v$, _$p) => {
           _v$ !== _$p && setAttribute(_el$18, "aria-label", _v$);
@@ -11319,13 +13013,13 @@
         return turned(its3());
       },
       children: (c) => [(() => {
-        var _el$19 = _tmpl$412();
+        var _el$19 = _tmpl$415();
         insert(_el$19, createComponent(For, {
           get each() {
             return c().panels;
           },
           children: (q, i) => (() => {
-            var _el$20 = _tmpl$59();
+            var _el$20 = _tmpl$511();
             var _el$21 = _el$20.firstChild;
             _el$20.addEventListener("click", () => p.show({
               ...its3(),
@@ -11364,14 +13058,14 @@
         return memo(() => {
           return !!c().left_out;
         })() ? (() => {
-          var _el$22 = _tmpl$69();
+          var _el$22 = _tmpl$611();
           insert(_el$22, () => {
             return c().left_out.toLocaleString("en");
           }, null);
           effect2(() => {
             return {
-              e: left2(c()),
-              t: left2(c())
+              e: left(c()),
+              t: left(c())
             };
           }, ({ e, t }, _p$) => {
             e !== _p$?.e && setAttribute(_el$22, "aria-label", e);
@@ -11389,7 +13083,7 @@
         return key4().names;
       },
       children: ([name, tone]) => (() => {
-        var _el$24 = _tmpl$79();
+        var _el$24 = _tmpl$710();
         var _el$25 = _el$24.firstChild;
         insert(_el$24, name, null);
         effect2(() => readShallow(tone), (_v$, _$p) => {
@@ -11403,7 +13097,7 @@
         return key4().more;
       },
       children: (text3) => (() => {
-        var _el$26 = _tmpl$88();
+        var _el$26 = _tmpl$89();
         insert(_el$26, text3);
         return _el$26;
       })()
@@ -11495,7 +13189,7 @@
                 return its3().changed;
               },
               get children() {
-                var _el$29 = _tmpl$106();
+                var _el$29 = _tmpl$108();
                 setAttribute(_el$29, "aria-label", `${file} changed since the answer`);
                 setAttribute(_el$29, "data-tip", `${file} changed since the answer`);
                 insert(_el$29, createComponent(FileIcon, { name: "warn" }));
@@ -11516,7 +13210,7 @@
               return memo(() => {
                 return !!its3().builder;
               })() ? (() => {
-                var _el$30 = _tmpl$116();
+                var _el$30 = _tmpl$118();
                 _el$30.addEventListener("click", () => {
                   setBuilding(true);
                   flush();
@@ -11527,7 +13221,7 @@
             })];
           }
         }) : (() => {
-          var _el$27 = _tmpl$97();
+          var _el$27 = _tmpl$99();
           var _el$28 = _el$27.firstChild;
           insert(_el$28, () => {
             return its3().why;
@@ -11591,8 +13285,8 @@
   var MOST6 = 8e6;
   var LETTER3 = 7.2;
   var SMALL = 6.3;
-  var PAD2 = 20;
-  var SIGN = 18;
+  var PAD = 20;
+  var SIGN2 = 18;
   var LEAST3 = 64;
   var WIDEST = 260;
   var NARROW = 12;
@@ -11603,7 +13297,7 @@
   function lay(heads, rows2, across2) {
     const wides = heads.map((c, i) => {
       const cell = Math.max(c.low.length, c.high.length, c.kind === "time" ? 10 : NARROW * Number(c.kind === "words" && !c.listed)), under2 = inside2(c).length + (gaps(c, rows2) ? gaps(c, rows2).length + 2 : 0);
-      return Math.round(Math.min(i || !across2 ? WIDEST : Math.min(WIDEST, Math.max(LEAST3, across2 / 3)), Math.max(LEAST3, PAD2 + SIGN + c.name.length * LETTER3, PAD2 + cell * LETTER3, PAD2 + under2 * SMALL)));
+      return Math.round(Math.min(i || !across2 ? WIDEST : Math.min(WIDEST, Math.max(LEAST3, across2 / 3)), Math.max(LEAST3, PAD + SIGN2 + c.name.length * LETTER3, PAD + cell * LETTER3, PAD + under2 * SMALL)));
     });
     const number = Math.max(52, 20 + rows2.toLocaleString("en").length * LETTER3), at6 = [0, 0];
     wides.slice(1).forEach((w, i) => at6.push((at6[i + 1] ?? 0) + w));
@@ -11637,7 +13331,7 @@
     return null;
   }
   var fetched = (want2, rows2, lost2) => ({ from: want2.from, col: want2.columns[0] ?? 0, rows: rows2, void: new Map(lost2.map(([i, k, text3]) => [`${i},${k}`, text3])) });
-  var places2 = (v) => {
+  var places3 = (v) => {
     const t = plain(v);
     return /e/i.test(t) ? 0 : t.split(".")[1]?.length ?? 0;
   };
@@ -11650,16 +13344,16 @@
     return (b.rows[0] ?? []).flatMap((_, k) => {
       const col = b.col + k, kind = heads[col]?.kind, some2 = b.rows.flatMap((r) => r[k] ?? []);
       if (!some2.length || kind === "words") return [];
-      return [[col, kind === "number" ? Math.min(6, Math.max(...some2.map(places2))) : some2.every((v) => v.length <= 10 || v.endsWith(" 00:00:00")) ? 10 : some2.every((v) => v.length <= 16 || v.slice(16) === ":00") ? 16 : 19]];
+      return [[col, kind === "number" ? Math.min(6, Math.max(...some2.map(places3))) : some2.every((v) => v.length <= 10 || v.endsWith(" 00:00:00")) ? 10 : some2.every((v) => v.length <= 16 || v.slice(16) === ":00") ? 16 : 19]];
     });
   }
-  function shownAs(v, c, look3) {
+  function shownAs(v, c, look4) {
     if (v === null) return "";
     if (c.kind === "number") {
-      const t = plain(v), has = places2(v);
-      return (t === "NaN" ? v : look3 !== void 0 && look3 > has && !/e/i.test(t) ? t + (has ? "" : ".") + "0".repeat(look3 - has) : t).replace("-", "−");
+      const t = plain(v), has = places3(v);
+      return (t === "NaN" ? v : look4 !== void 0 && look4 > has && !/e/i.test(t) ? t + (has ? "" : ".") + "0".repeat(look4 - has) : t).replace("-", "−");
     }
-    return c.kind === "time" && look3 !== void 0 && v.slice(look3).replace(/[ :0]/g, "") === "" ? v.slice(0, look3) : v;
+    return c.kind === "time" && look4 !== void 0 && v.slice(look4).replace(/[ :0]/g, "") === "" ? v.slice(0, look4) : v;
   }
   var TALL = 20;
   var BEYOND = 3;
@@ -11678,7 +13372,7 @@
     b.counts.forEach((n2, i) => add3(n2, b.values ? short2(b.values[i] ?? "") : stretch(b, i)));
     if (above3 > 0) {
       left4 += BEYOND;
-      add3(above3, `${b.unit ? "after" : "above"} ${last2(b, b.counts.length - 1)}`);
+      add3(above3, `${b.unit ? "after" : "above"} ${last(b, b.counts.length - 1)}`);
     }
     return out;
   }
@@ -11694,23 +13388,23 @@
   function stretch(b, i) {
     const { from: from4 = 0, step: step2 = 0 } = b, low = edge(b, i);
     if (!step2 || b.whole && step2 === 1 || b.unit === 86400 && step2 === b.unit) return low;
-    return `${low} to ${last2(b, i, (from4 + i * step2) * 1e3)}`;
+    return `${low} to ${last(b, i, (from4 + i * step2) * 1e3)}`;
   }
-  var last2 = (b, i, before4) => b.unit ? edge(b, i, true, before4) : b.whole ? sign(((b.from ?? 0) + (i + 1) * (b.step ?? 0) - 1).toLocaleString("en")) : edge(b, i + 1);
+  var last = (b, i, before4) => b.unit ? edge(b, i, true, before4) : b.whole ? sign(((b.from ?? 0) + (i + 1) * (b.step ?? 0) - 1).toLocaleString("en")) : edge(b, i + 1);
   var sign = (v) => v.replace("-", "−");
 
   // src/app/DataTable.tsx
-  var _tmpl$60 = /* @__PURE__ */ template(`<div><i>`);
-  var _tmpl$221 = /* @__PURE__ */ template(`<span class=dt-no role=rowheader>`);
-  var _tmpl$315 = /* @__PURE__ */ template(`<span class=dt-c role=cell>`);
-  var _tmpl$413 = /* @__PURE__ */ template(`<span class=dt-bars aria-hidden=true>`);
-  var _tmpl$510 = /* @__PURE__ */ template(`<i class=wait>`);
-  var _tmpl$610 = /* @__PURE__ */ template(`<i><s>`);
-  var _tmpl$710 = /* @__PURE__ */ template(`<div class=dt-h role=columnheader><div><b></b></div><small><span>`);
-  var _tmpl$89 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$98 = /* @__PURE__ */ template(`<div class=dt><div class=dt-box><div class=dt-in tabindex=0 role=table></div><!><!><!></div><!>`);
-  var _tmpl$107 = /* @__PURE__ */ template(`<div class=fv-why><p>Reading `);
-  var _tmpl$117 = /* @__PURE__ */ template(`<div class=dt-all><div class=dt-head role=row aria-rowindex=1><div class=dt-stay><span class=dt-no></span></div><span></span></div><div class=dt-rows>`);
+  var _tmpl$80 = /* @__PURE__ */ template(`<div><i>`);
+  var _tmpl$226 = /* @__PURE__ */ template(`<span class=dt-no role=rowheader>`);
+  var _tmpl$319 = /* @__PURE__ */ template(`<span class=dt-c role=cell>`);
+  var _tmpl$416 = /* @__PURE__ */ template(`<span class=dt-bars aria-hidden=true>`);
+  var _tmpl$512 = /* @__PURE__ */ template(`<i class=wait>`);
+  var _tmpl$612 = /* @__PURE__ */ template(`<i><s>`);
+  var _tmpl$711 = /* @__PURE__ */ template(`<div class=dt-h role=columnheader><div><b></b></div><small><span>`);
+  var _tmpl$810 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$910 = /* @__PURE__ */ template(`<div class=dt><div class=dt-box><div class=dt-in tabindex=0 role=table></div><!><!><!></div><!>`);
+  var _tmpl$109 = /* @__PURE__ */ template(`<div class=fv-why><p>Reading `);
+  var _tmpl$119 = /* @__PURE__ */ template(`<div class=dt-all><div class=dt-head role=row aria-rowindex=1><div class=dt-stay><span class=dt-no></span></div><span></span></div><div class=dt-rows>`);
   var _tmpl$126 = /* @__PURE__ */ template(`<div class=dt-l role=row><div class=dt-stay><!><!></div><span>`);
   var _tmpl$136 = /* @__PURE__ */ template(`<div class=dt-tip role=tooltip>`);
   var _tmpl$145 = /* @__PURE__ */ template(`<button type=button class=dt-foot aria-label="How this file was read"><span></span><!>`);
@@ -11722,9 +13416,9 @@
   var forgetTables = () => {
     kept3 = /* @__PURE__ */ new Map();
   };
-  var [size, setSize] = createSignal2(null);
+  var [size2, setSize] = createSignal2(null);
   var sizeOf = (path) => {
-    const s = size();
+    const s = size2();
     return s?.path === path ? s.text : "";
   };
   var now3;
@@ -11850,7 +13544,7 @@
           break;
         }
         const block = fetched(want2, got2.rows, got2.void ?? []);
-        for (const [i, look3] of looks(block, now6.columns)) if (!mine2.looks.has(i)) mine2.looks.set(i, look3);
+        for (const [i, look4] of looks(block, now6.columns)) if (!mine2.looks.has(i)) mine2.looks.set(i, look4);
         mine2.blocks.delete(want2.key);
         mine2.blocks.set(want2.key, block);
         for (const old2 of [...mine2.blocks.keys()].slice(0, -KEPT)) mine2.blocks.delete(old2);
@@ -11932,7 +13626,7 @@
         })() ? bars2().down : bars2().side;
       },
       children: (b) => (() => {
-        var _el$ = _tmpl$60();
+        var _el$ = _tmpl$80();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("pointercancel", () => {
           drag = null;
@@ -12015,7 +13709,7 @@
       if (now3 === its3) now3 = void 0;
     });
     const Number_ = (q) => (() => {
-      var _el$3 = _tmpl$221();
+      var _el$3 = _tmpl$226();
       insert(_el$3, () => {
         return (q.row + 1).toLocaleString("en");
       });
@@ -12023,7 +13717,7 @@
     })();
     const Cell = (q) => {
       const c = createMemo2(() => cell(q.row, q.col));
-      var _el$4 = _tmpl$315();
+      var _el$4 = _tmpl$319();
       insert(_el$4, () => {
         return c().text;
       });
@@ -12063,7 +13757,7 @@
         const b = mine2.bars.get(q.col);
         return b ? barred(b, (spots2().wides[q.col] ?? 0) - 20) : b;
       });
-      var _el$5 = _tmpl$413();
+      var _el$5 = _tmpl$416();
       _el$5.addEventListener("pointerleave", () => setTip(null));
       insert(_el$5, (() => {
         var _c$ = memo(() => {
@@ -12075,7 +13769,7 @@
               return all3() ?? [];
             },
             children: (b) => (() => {
-              var _el$7 = _tmpl$610();
+              var _el$7 = _tmpl$612();
               var _el$8 = _el$7.firstChild;
               _el$7.addEventListener("pointerenter", (e) => {
                 const r = e.currentTarget.getBoundingClientRect(), o = e.currentTarget.closest(".dt-box")?.getBoundingClientRect();
@@ -12094,7 +13788,7 @@
               });
               return _el$7;
             })()
-          }) : _tmpl$510();
+          }) : _tmpl$512();
         };
       })());
       return _el$5;
@@ -12104,7 +13798,7 @@
         return heads()[q.col];
       },
       children: (c) => (() => {
-        var _el$9 = _tmpl$710();
+        var _el$9 = _tmpl$711();
         var _el$10 = _el$9.firstChild;
         var _el$11 = _el$10.firstChild;
         var _el$12 = _el$10.nextSibling;
@@ -12126,7 +13820,7 @@
             return gaps(c(), rows2());
           },
           children: (text3) => (() => {
-            var _el$14 = _tmpl$89();
+            var _el$14 = _tmpl$810();
             insert(_el$14, text3);
             return _el$14;
           })()
@@ -12145,7 +13839,7 @@
         return _el$9;
       })()
     });
-    var _el$15 = _tmpl$98();
+    var _el$15 = _tmpl$910();
     var _el$16 = _el$15.firstChild;
     var _el$17 = _el$16.firstChild;
     var _el$18 = _el$17.nextSibling;
@@ -12158,7 +13852,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$22 = _tmpl$107();
+          var _el$22 = _tmpl$109();
           var _el$23 = _el$22.firstChild;
           insert(_el$23, () => {
             return p.name;
@@ -12180,7 +13874,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$25 = _tmpl$117();
+          var _el$25 = _tmpl$119();
           var _el$26 = _el$25.firstChild;
           var _el$27 = _el$26.firstChild;
           var _el$29 = _el$27.nextSibling;
@@ -12305,7 +13999,7 @@
               })() ? file()?.notes ?? [] : file()?.notes.slice(0, 1) ?? [];
             },
             children: (n2) => (() => {
-              var _el$40 = _tmpl$89();
+              var _el$40 = _tmpl$810();
               insert(_el$40, n2);
               return _el$40;
             })()
@@ -12352,1592 +14046,19 @@
   }
   hear("project", forgetTables);
 
-  // src/app/Copying.tsx
-  var Copying_exports = {};
-  __export(Copying_exports, {
-    COPY: () => COPY,
-    CopyPage: () => CopyPage,
-    Turning: () => Turning,
-    copying: () => copying,
-    setCopying: () => setCopying
-  });
-
-  // src/shared/chat/Logo.tsx
-  var _tmpl$61 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
-  var _tmpl$224 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
-  var LogoShapes = () => [_tmpl$61(), _tmpl$224()];
-
-  // src/app/Copying.tsx
-  var _tmpl$70 = /* @__PURE__ */ template(`<svg class=cp-logo aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
-  var _tmpl$225 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b><!><!></b></span><button type=button class=fv-btn aria-label=Stop data-tip=Stop>`);
-  var _tmpl$316 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><div class=cp-wait><b role=progressbar aria-label=Copied aria-valuemin=0 aria-valuemax=100>%</b><span>`);
-  var [now4, setNow2] = createSignal2(null);
-  var copying = now4;
-  function setCopying(c) {
-    setNow2(c);
-    flush();
-  }
-  var COPY = "\0copy/";
-  var amount = (done, size3) => {
-    const [by, unit] = size3 >= 1e9 ? [1e9, "GB"] : [1e6, "MB"];
-    return `${(done / by).toFixed(1)} of ${(size3 / by).toFixed(1)} ${unit} copied`;
-  };
-  var Turning = () => (() => {
-    var _el$ = _tmpl$70();
-    insert(_el$, createComponent(LogoShapes, {}));
-    return _el$;
-  })();
-  var CopyPage = () => [(() => {
-    var _el$2 = _tmpl$225();
-    var _el$3 = _el$2.firstChild;
-    var _el$4 = _el$3.firstChild;
-    var _el$5 = _el$4.firstChild;
-    var _el$6 = _el$5.nextSibling;
-    var _el$7 = _el$3.nextSibling;
-    insert(_el$4, () => {
-      return now4()?.name;
-    }, _el$5);
-    insert(_el$4, (() => {
-      var _c$ = memo(() => {
-        return (now4()?.files ?? 0) > 1;
-      });
-      return () => {
-        return _c$() ? ` and ${(now4()?.files ?? 0) - 1} more` : "";
-      };
-    })(), _el$6);
-    _el$7.addEventListener("click", () => now4()?.stop());
-    insert(_el$7, createComponent(FileIcon, { name: "stop" }));
-    return _el$2;
-  })(), (() => {
-    var _el$8 = _tmpl$316();
-    var _el$9 = _el$8.firstChild;
-    var _el$10 = _el$9.firstChild;
-    var _el$11 = _el$10.firstChild;
-    var _el$12 = _el$10.nextSibling;
-    insert(_el$9, createComponent(Turning, {}), _el$10);
-    insert(_el$10, part2, _el$11);
-    insert(_el$12, () => {
-      return amount(now4()?.done ?? 0, now4()?.size ?? 0);
-    });
-    effect2(() => part2(), (_v$, _$p) => {
-      _v$ !== _$p && setAttribute(_el$10, "aria-valuenow", _v$);
-    });
-    return _el$8;
-  })()];
-  var part2 = () => {
-    const c = now4();
-    return c?.size ? Math.floor(100 * c.done / c.size) : 0;
-  };
-
-  // src/shared/linediff.ts
-  var PLACES2 = 3;
-  var PIECE = 24;
-  var STRUCK = 40;
-  var NEW = 40;
-  var ALL = 80;
-  var WORDS2 = 200;
-  var AHEAD = 6;
-  var RUN = 100;
-  var LEFT4 = 3;
-  var WORK = 2e7;
-  var TOKEN = /(?:===|!==|\*\*=|\/\/=|\?\?=|\.\.\.|==|!=|<=|>=|=>|->|&&|\|\||\?\?|\?\.|\+=|-=|\*=|\/=|\*\*|\/\/|<<|>>|:=|::|\+\+|--|\d+(?:\.\d+)+|[\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*|\s+|[^\p{L}\p{N}_\s])\p{M}*/gu;
-  var split = (s) => s.match(TOKEN) ?? [];
-  var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
-  var solid = (all3) => all3.filter((w) => w.trim()).length;
-  function places3(a, b, spent) {
-    let top3 = 0, end2 = 0;
-    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
-    while (end2 < a.length - top3 && end2 < b.length - top3 && a[a.length - 1 - end2] === b[b.length - 1 - end2]) end2++;
-    const x = a.slice(top3, a.length - end2), y = b.slice(top3, b.length - end2);
-    if (x.length > WORDS2 || y.length > WORDS2) return null;
-    spent.work += x.length * y.length;
-    const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
-    const at6 = (i, j) => best[i]?.[j] ?? 0;
-    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
-      const row = best[i];
-      if (row) row[j] = x[i] === y[j] ? at6(i + 1, j + 1) + 1 : Math.max(at6(i + 1, j), at6(i, j + 1));
-    }
-    const out = [];
-    const same2 = (s) => {
-      if (s) {
-        if (typeof out.at(-1) === "string") out[out.length - 1] += s;
-        else out.push(s);
-      }
-    };
-    const differ = (old2, now6) => {
-      const between2 = out.at(-1), last3 = typeof between2 === "string" ? out.at(-2) : between2;
-      if (typeof last3 !== "object" || typeof between2 === "string" && !/^\s{1,2}$/.test(between2)) {
-        out.push({ old: old2, now: now6 });
-        return;
-      }
-      if (typeof between2 === "string") {
-        last3.old += between2;
-        last3.now += between2;
-        out.pop();
-      }
-      last3.old += old2;
-      last3.now += now6;
-    };
-    same2(a.slice(0, top3).join(""));
-    for (let i = 0, j = 0; i < x.length || j < y.length; ) {
-      if (i < x.length && j < y.length && x[i] === y[j]) {
-        same2(x[i++] ?? "");
-        j++;
-      } else if (j >= y.length || i < x.length && at6(i + 1, j) >= at6(i, j + 1)) differ(x[i++] ?? "", "");
-      else differ("", y[j++] ?? "");
-    }
-    same2(a.slice(a.length - end2).join(""));
-    return out;
-  }
-  function settled(all3) {
-    const out = [];
-    all3.forEach((c, i) => {
-      const before4 = all3[i - 1], after = all3[i + 1];
-      if (c === "") return;
-      if (typeof c !== "string" && !(c.old + c.now).trim()) {
-        let n2 = 0;
-        while (n2 < c.old.length && c.old[n2] === c.now[n2]) n2++;
-        if (n2) out.push(c.now.slice(0, n2));
-        c.old = c.old.slice(n2);
-        c.now = c.now.slice(n2);
-      }
-      out.push(c);
-      if (typeof c === "string" || typeof after !== "string" || !(c.old === "-" && !c.now || c.now === "-" && !c.old) || /[\p{L}\p{N}_)\]]$/u.test(typeof before4 === "string" ? before4 : "")) return;
-      const its3 = /^[\p{L}\p{N}_]+(?:\.\d+)*/u.exec(after)?.[0] ?? "";
-      c.old += its3;
-      c.now += its3;
-      all3[i + 1] = after.slice(its3.length);
-    });
-    return out;
-  }
-  function spacing(old2, now6) {
-    const text3 = now6.trim(), [a = "", c = ""] = old2.split(text3), [b = "", d = ""] = now6.split(text3);
-    const ends2 = (was, is) => {
-      let n2 = 0;
-      while (n2 < was.length && was[n2] === is[n2]) n2++;
-      return [{ as: "same", text: is.slice(0, n2) }, { as: "cut", text: was.slice(n2) }, { as: "now", text: is.slice(n2) }];
-    };
-    return tidy([...ends2(a, b), { as: "same", text: text3 }, ...ends2(c, d)]);
-  }
-  function tidy(bits) {
-    const out = [];
-    for (const b of bits) {
-      const last3 = out.at(-1);
-      if (!b.text) continue;
-      if (last3?.as === b.as) last3.text += b.text;
-      else out.push(b);
-    }
-    return out;
-  }
-  var shown3 = (bits) => bits.some((b) => b.as !== "same" && /^\p{M}|^\p{DI}+$|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits;
-  function small(all3) {
-    const its3 = all3.filter((c) => typeof c !== "string"), sum = (of) => its3.reduce((n2, c) => n2 + c[of].length, 0);
-    return its3.length > 0 && its3.length <= PLACES2 && its3.every((c) => c.old.length <= PIECE) && sum("old") <= STRUCK && (its3.length === 1 || sum("now") <= ALL && its3.reduce((n2, c) => n2 + (c.old ? c.now.length : 0), 0) <= NEW);
-  }
-  function spans(all3, of) {
-    const out = [];
-    let at6 = 0;
-    for (const c of all3) {
-      const n2 = typeof c === "string" ? c.length : c[of].length;
-      if (typeof c !== "string" && n2) out.push([at6, at6 + n2]);
-      at6 += n2;
-    }
-    return out;
-  }
-  function compare2(old2, now6, spent, alone) {
-    const text3 = old2.trim();
-    if (text3 && old2 !== now6 && text3 === now6.trim()) return { bits: shown3(spacing(old2, now6)), share: 1, old: [], now: [] };
-    const a = split(old2), b = split(now6), raw = places3(a, b, spent);
-    if (!raw) return null;
-    const kept5 = raw.filter((c) => typeof c === "string").join(""), n2 = letters(kept5), least = Math.min(letters(old2), letters(now6));
-    const all3 = settled(raw), few = small(all3), signs = solid(split(kept5));
-    const like = least > 0 && (n2 * 5 >= least * 2 || n2 >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3);
-    if (!like && !(alone && few && signs)) return null;
-    const bits = few ? shown3(tidy(all3.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }]))) : null;
-    return { bits, share: n2 / Math.max(1, letters(old2), letters(now6)), old: spans(all3, "old"), now: spans(all3, "now") };
-  }
-  function pairs(gone2, come, spent = { work: 0 }) {
-    const like = [], out = [];
-    if (gone2.length > RUN || come.length > RUN) return out;
-    let i = 0, j = 0;
-    gone2.forEach((old2, g) => {
-      let best = null;
-      for (let k = j; k < Math.min(come.length, j + AHEAD) && spent.work < WORK; k++) {
-        const got2 = compare2(old2, come[k] ?? "", spent, false);
-        if (got2 && got2.share > (best?.share ?? 0)) best = { ...got2, gone: g, come: k };
-      }
-      if (best) {
-        like.push(best);
-        j = best.come + 1;
-      }
-    });
-    j = 0;
-    for (const p of [...like, null]) {
-      const left4 = (p?.gone ?? gone2.length) - i;
-      if (left4 > 0 && left4 <= LEFT4 && left4 === (p?.come ?? come.length) - j && spent.work < WORK) {
-        const its3 = gone2.slice(i, i + left4).flatMap((old2, k) => {
-          const got2 = compare2(old2, come[j + k] ?? "", spent, true);
-          return got2 ? [{ ...got2, gone: i + k, come: j + k }] : [];
-        });
-        if (its3.length === left4) out.push(...its3);
-      }
-      if (p) {
-        out.push(p);
-        i = p.gone + 1;
-        j = p.come + 1;
-      }
-    }
-    return out;
-  }
-
-  // src/shared/filediff.ts
-  function parseDiff(diff) {
-    const rows2 = [], lines3 = diff.split(/\r?\n/);
-    if (lines3.at(-1) === "") lines3.pop();
-    let old2 = 1, now6 = 1;
-    const plain3 = !lines3.some((l) => /^(@@|diff --git )/.test(l));
-    let inside4 = plain3;
-    for (const line of lines3) {
-      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
-      if (hunk) {
-        old2 = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
-        now6 = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
-        if (rows2.length) rows2.push({ kind: "gap", old: 0, now: now6, text: hunk[5] ?? "" });
-        inside4 = true;
-        continue;
-      }
-      if (!inside4 || line.startsWith("\\") || plain3 && !rows2.length && /^(--- |\+\+\+ )/.test(line)) continue;
-      const text3 = line.slice(1);
-      if (line[0] === "-") rows2.push({ kind: "del", old: old2++, now: now6, text: text3 });
-      else if (line[0] === "+") rows2.push({ kind: "add", old: old2, now: now6++, text: text3 });
-      else rows2.push({ kind: "same", old: old2++, now: now6++, text: text3 });
-    }
-    return rows2;
-  }
-  function drawn(rows2) {
-    const out = [], spent = { work: 0 };
-    let gone2 = [], come = [];
-    const put3 = () => {
-      let i = 0, j = 0;
-      const first5 = gone2[0]?.now ?? 0;
-      const upTo = (a, b) => {
-        out.push(...gone2.slice(i, a).map((r) => ({ ...r, now: first5 + j })), ...come.slice(j, b));
-        i = a;
-        j = b;
-      };
-      for (const p of pairs(gone2.map((r) => r.text), come.map((r) => r.text), spent)) {
-        upTo(p.gone, p.come);
-        const old2 = gone2[i++]?.old ?? 0, now6 = first5 + j, text3 = come[j++]?.text ?? "";
-        if (p.bits) out.push({ kind: "edit", old: old2, now: now6, text: p.bits.map((b) => b.as === "cut" ? "" : b.text).join(""), bits: p.bits });
-        else out.push({ kind: "del", old: old2, now: now6, text: gone2[p.gone]?.text ?? "", words: p.old }, { kind: "add", old: old2, now: now6, text: text3, words: p.now });
-      }
-      upTo(gone2.length, come.length);
-      gone2 = [];
-      come = [];
-    };
-    for (const r of rows2) {
-      if (r.kind === "del") {
-        if (come.length) put3();
-        gone2.push(r);
-      } else if (r.kind === "add") come.push(r);
-      else {
-        put3();
-        out.push(r);
-      }
-    }
-    put3();
-    return out;
-  }
-
-  // src/app/filecode.ts
-  var NUM = String.raw`\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)n?\b`;
-  var DQ = String.raw`"[^"\\]*(?:\\.[^"\\]*)*"?`;
-  var SQ = String.raw`'[^'\\]*(?:\\.[^'\\]*)*'?`;
-  var WORD = String.raw`[A-Za-z_$][\w$]*`;
-  var set = (s) => new Set(s.split(" "));
-  function lang(p, words2 = "", anyCase = false) {
-    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words2 && WORD }).filter(([, r]) => r).map(([n2, r]) => `(?<${n2}>${r})`);
-    return { token: new RegExp(groups.join("|"), "g"), words: set(words2), anyCase };
-  }
-  var ENDS2 = {
-    "/*": { end: /\*\//g, look: "c" },
-    "<!--": { end: /-->/g, look: "c" },
-    "`": { end: /(?<!\\)(?:\\\\)*`/g, look: "s" },
-    '"""': { end: /"""/g, look: "s" },
-    "'''": { end: /'''/g, look: "s" },
-    "```": { end: /```/g, look: "" }
-  };
-  var JS = "as async await break case catch class const continue debugger declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while with yield";
-  var PY = "False None True and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return self try while with yield";
-  var SH = "case do done elif else esac exit export fi for function if in local readonly return set shift source then trap unset until while";
-  var SQL = "add all alter and as asc between by case cast check column constraint create cross default delete desc distinct drop else end except exists false foreign from full group having if in index inner insert intersect into is join key left like limit not null offset on or order outer over partition primary references returning right select set table then true truncate union unique update using values view when where window with";
-  var C = "abstract as async auto await bool break byte case catch char class const constexpr continue crate default defer delete do double dyn else enum explicit export extends extern false final finally float fn for foreach func go goto if impl implements import in inline int interface internal let long loop map match mod module move mut namespace new nil null nullptr operator override package private protected pub public range readonly ref return self short signed sizeof static string struct super switch template this throw throws trait true try type typedef typename union unsafe unsigned use using val var virtual void volatile where while yield";
-  var RB = "alias and begin break case class def do else elsif end ensure false for if in module next nil not or redo require rescue retry return self super then true undef unless until when while yield";
-  var HASH = String.raw`(?<![^\s;(])#.*`;
-  var BY_END = /* @__PURE__ */ new Map();
-  for (const [ends2, its3] of [
-    // A regular expression only after what can't end a value, or a division would open one.
-    ["js mjs cjs jsx ts mts cts tsx", lang({ c: "//.*", o: "/\\*|`", s: `${DQ}|${SQ}|(?<=(?:^|[=(,:;!&|?{}[]|return)\\s*)/(?![*/\\s])(?:[^\\\\/[]|\\\\.|\\[(?:[^\\]\\\\]|\\\\.)*\\])+/[a-z]*|${NUM}` }, JS)],
-    ["py pyi pyw", lang({ c: "#.*", o: `"""|'''`, s: `${DQ}|${SQ}|${NUM}`, k: String.raw`^\s*@[\w.]+` }, PY)],
-    ["json jsonc jsonl json5 ipynb", lang({ c: "//.*", o: "/\\*", k: `"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"(?=\\s*:)`, s: `${DQ}|-?${NUM}` }, "false null true")],
-    ["html htm xml svg vue svelte xaml csproj", lang({ o: "<!--", k: String.raw`<\/?[A-Za-z][\w:.-]*|<!\w+|\/?>`, s: `(?<==\\s*)(?:"[^"]*"?|'[^']*'?)` })],
-    ["css scss less", lang({ o: "/\\*", s: String.raw`${DQ}|${SQ}|#[\da-fA-F]{3,8}\b|-?\b\d+(?:\.\d+)?(?:%|[a-z]+\b)?`, k: String.raw`@[\w-]+|--[\w-]+|\b[\w-]+(?=\s*:\s)` })],
-    ["sh bash zsh fish env dockerfile makefile mk gitignore dockerignore", lang({ c: HASH, s: String.raw`${DQ}|'[^']*'?|\$(?:\w+|\{[^}]*\}|[@#?*!$-])` }, SH)],
-    ["sql ddl", lang({ c: "--.*", o: "/\\*", s: `'[^']*(?:''[^']*)*'?|${NUM}` }, SQL, true)],
-    ["yaml yml", lang({ c: HASH, k: String.raw`^\s*(?:-\s+)*[\w./$-]+(?=\s*:(?:\s|$))|^(?:---|\.\.\.)$`, s: `${DQ}|'[^']*'?|${NUM}` }, "false no null off on true yes")],
-    ["toml ini cfg conf editorconfig gitconfig properties", lang({ c: "[#;].*", o: `"""|'''`, k: String.raw`^\s*\[.*\]\s*$|^\s*[\w.-]+(?=\s*=)`, s: `${DQ}|${SQ}|${NUM}` }, "false true")],
-    ["md markdown mdx", lang({ o: "```|<!--", k: String.raw`^#{1,6}\s.*|\*\*[^*]+\*\*|^\s*(?:[-*+]|\d+[.)])(?=\s)`, c: String.raw`^>.*`, s: "`[^`]+`|(?<=\\])\\([^)\\s]*\\)" })],
-    ["c h cc cpp hpp cs go rs java kt kts swift scala dart php proto jsl groovy gradle zig", lang({ c: "//.*|^\\s*#\\w+", o: "/\\*", s: `${DQ}|'(?:[^'\\\\]|\\\\.[^']*)'|${NUM}` }, C)],
-    ["rb rake gemfile", lang({ c: HASH, s: `${DQ}|${SQ}|:\\w+\\b|${NUM}` }, RB)]
-  ]) for (const e of ends2.split(" ")) BY_END.set(e, its3);
-  function langOf(path) {
-    const parts = (path.split(/[\\/]/).pop() ?? "").toLowerCase().split(".");
-    return BY_END.get(parts.at(-1) ?? "") ?? BY_END.get(parts[0] ?? "");
-  }
-  var LONG3 = 3e3;
-  function colour(line, open3, by) {
-    const pieces = [];
-    const put3 = (t, look3) => {
-      const last3 = pieces.at(-1);
-      if (!t) return;
-      if (last3 && last3[1] === look3) last3[0] += t;
-      else pieces.push([t, look3]);
-    };
-    let at6 = 0;
-    const through = (opener, from4) => {
-      const how = ENDS2[opener];
-      if (!how) return true;
-      how.end.lastIndex = from4;
-      const hit = how.end.exec(line), to = hit ? hit.index + hit[0].length : line.length;
-      put3(line.slice(at6, to), how.look);
-      at6 = to;
-      return hit !== null;
-    };
-    if (open3 && !through(open3, 0)) return { pieces, open: open3 };
-    for (; ; ) {
-      by.token.lastIndex = at6;
-      const m = by.token.exec(line), g = m?.groups;
-      if (!m || !g || !m[0]) break;
-      put3(line.slice(at6, m.index), "");
-      at6 = m.index;
-      if (g.o) {
-        if (!through(g.o, at6 + g.o.length)) return { pieces, open: g.o };
-        continue;
-      }
-      put3(m[0], g.c ? "c" : g.s ? "s" : g.k || line[m.index - 1] !== "." && by.words.has(by.anyCase ? m[0].toLowerCase() : m[0]) ? "k" : "");
-      at6 += m[0].length;
-    }
-    put3(line.slice(at6), "");
-    return { pieces, open: "" };
-  }
-  function colours(lines3, by, fresh3 = /* @__PURE__ */ new Set()) {
-    if (!by) return (i) => [[lines3[i] ?? "", ""]];
-    const open3 = [""];
-    const look3 = (i) => {
-      const line = lines3[i] ?? "", before4 = fresh3.has(i) ? "" : open3[i] ?? "";
-      const got2 = line.length > LONG3 ? { pieces: [[line, ""]], open: before4 } : colour(line, before4, by);
-      open3[i + 1] = got2.open;
-      return got2.pieces;
-    };
-    return (i) => {
-      for (let k = open3.length - 1; k < i; k++) look3(k);
-      return look3(i);
-    };
-  }
-  function over2(pieces, spans2, look3) {
-    if (!spans2.length) return pieces;
-    const out = [];
-    let at6 = 0, k = 0;
-    for (const [text3, was] of pieces) {
-      for (let from4 = 0; from4 < text3.length; ) {
-        while (k < spans2.length && (spans2[k]?.[1] ?? 0) <= at6 + from4) k++;
-        const [a, b] = spans2[k] ?? [Infinity, Infinity], inside4 = a <= at6 + from4, to = Math.min(text3.length, (inside4 ? b : a) - at6);
-        out.push([text3.slice(from4, to), inside4 ? (was + " " + look3).trim() : was]);
-        from4 = to;
-      }
-      at6 += text3.length;
-    }
-    return out;
-  }
-  function part3(pieces, from4, to) {
-    const out = [];
-    let at6 = 0;
-    for (const [text3, look3] of pieces) {
-      const its3 = text3.slice(Math.max(0, from4 - at6), Math.max(0, to - at6));
-      if (its3) out.push([its3, look3]);
-      at6 += text3.length;
-    }
-    return out;
-  }
-
-  // src/app/filesheet.ts
-  var columns = (s) => /[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n2, c) => n2 + (c === "	" ? 4 : c >= "ᄀ" ? 2 : 1), 0) : s.length;
-  var widest = (all3) => all3.reduce((n2, l) => l.length * 4 <= n2 ? n2 : Math.max(n2, columns(l)), 0);
-  function sideOf(bits, not) {
-    const at6 = [];
-    let text3 = "", n2 = 0;
-    for (const b of bits) {
-      if (b.as === "cut") continue;
-      if (b.as !== not) {
-        text3 += b.text;
-        for (let k = 0; k < b.text.length; k++) at6.push(n2 + k);
-      }
-      n2 += b.text.length;
-    }
-    return { text: text3, at: at6 };
-  }
-  function partsOf(bits) {
-    let at6 = 0;
-    return bits.map((b) => {
-      const from4 = at6;
-      if (b.as !== "cut") at6 += b.text.length;
-      return { as: b.as, from: from4, to: at6 };
-    });
-  }
-  function diffSheet(all3, path) {
-    const rows2 = drawn(all3);
-    const side2 = (not) => {
-      const its3 = [], at6 = /* @__PURE__ */ new Map(), fresh3 = /* @__PURE__ */ new Set();
-      for (const r of rows2) if (r.kind === "gap") fresh3.add(its3.length);
-      else if (r.kind !== not) {
-        at6.set(r, its3.length);
-        its3.push(r.kind === "edit" ? sideOf(r.bits, not === "add" ? "now" : "old").text : r.text);
-      }
-      const look3 = colours(its3, langOf(path), fresh3);
-      return (r) => look3(at6.get(r) ?? 0);
-    };
-    const old2 = side2("add"), now6 = side2("del"), last3 = all3.at(-1);
-    const pieces = (r) => {
-      if (r.kind === "gap") return [[r.text, "c"]];
-      if (r.kind !== "edit") return r.kind === "del" ? old2(r) : now6(r);
-      const was = old2(r), is = now6(r);
-      let i = 0, j = 0;
-      return r.bits.flatMap((b) => {
-        const n2 = b.text.length;
-        if (b.as === "cut") return [];
-        if (b.as !== "now") i += n2;
-        if (b.as === "old") return part3(was, i - n2, i);
-        j += n2;
-        return part3(is, j - n2, j);
-      });
-    };
-    const texts2 = rows2.map((r) => r.text), none = { kind: "", old: 0, now: 0, text: "", pieces: [], words: [], parts: [] };
-    return {
-      texts: texts2,
-      wide: widest(texts2) + (rows2.some((r) => r.kind === "edit") ? 5 : 0),
-      // and the gaps in an edited line (files.css)
-      digits: Math.max(3, String(Math.max(last3?.old ?? 0, last3?.now ?? 0)).length),
-      line: (i) => {
-        const r = rows2[i];
-        return r ? { ...r, pieces: pieces(r), words: r.kind === "edit" ? [] : r.words ?? [], parts: r.kind === "edit" ? partsOf(r.bits) : [] } : none;
-      },
-      changed: (i) => {
-        const r = rows2[i];
-        return r?.kind === "edit" ? partsOf(r.bits).flatMap((b) => b.as === "old" || b.as === "now" ? [[b.from, b.to]] : []) : r?.words ?? [];
-      },
-      row: (line) => {
-        const i = rows2.findIndex((r) => r.now >= line && r.kind !== "gap");
-        return i < 0 ? Math.max(0, rows2.length - 1) : i;
-      },
-      copy: () => rows2.map((r) => (r.kind === "edit" ? sideOf(r.bits, "old").text : r.text) + "\n").join(""),
-      find: (what, most2) => {
-        const out = [];
-        for (const [row, r] of rows2.entries()) {
-          const its3 = r.kind === "edit" ? [sideOf(r.bits, "old"), sideOf(r.bits, "now")] : [{ text: r.text, at: null }], here2 = /* @__PURE__ */ new Map();
-          for (const { text: text3, at: at6 } of its3) for (const m of text3.matchAll(what)) {
-            const a = m.index, b = a + m[0].length, span = at6 ? [at6[a] ?? 0, (at6[b - 1] ?? 0) + 1] : [a, b];
-            here2.set(String(span), span);
-          }
-          for (const span of [...here2.values()].sort((a, b) => a[0] - b[0])) {
-            if (out.length >= most2) return out;
-            out.push({ row, span });
-          }
-        }
-        return out;
-      }
-    };
-  }
-  function moved3(was, is, i) {
-    const a = was.texts, b = is.texts;
-    let top3 = 0, end2 = 0;
-    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
-    if (i < top3) return i;
-    while (end2 < a.length - top3 && end2 < b.length - top3 && a[a.length - 1 - end2] === b[b.length - 1 - end2]) end2++;
-    return a.length - i <= end2 ? i + b.length - a.length : Math.min(i, Math.max(0, b.length - 1));
-  }
-
-  // src/app/FileText.tsx
-  var FileText_exports = {};
-  __export(FileText_exports, {
-    FileText: () => FileText,
-    Row: () => Row,
-    SHORT: () => SHORT2,
-    closeFind: () => closeFind,
-    focusText: () => focusText,
-    openFind: () => openFind,
-    startAt: () => startAt,
-    stayAt: () => stayAt,
-    topLine: () => topLine
-  });
-
-  // src/shared/Struck.tsx
-  var _tmpl$71 = /* @__PURE__ */ template(`<del>`);
-  var _tmpl$226 = /* @__PURE__ */ template(`<del class=sign>-`);
-  var Struck = (p) => {
-    const minus = () => /^-[\p{L}\p{N}]/u.test(p.text) ? 1 : 0;
-    return [memo(() => {
-      return memo(() => {
-        return !!minus();
-      })() ? _tmpl$226() : void 0;
-    }), (() => {
-      var _el$ = _tmpl$71();
-      insert(_el$, () => {
-        return p.rest(minus());
-      });
-      effect2(() => !/[\p{L}\p{N}]/u.test(p.text), (_v$, _$p) => {
-        _v$ !== _$p && _el$.classList.toggle("sign", _v$);
-      });
-      return _el$;
-    })()];
-  };
-
-  // src/app/filewrap.ts
-  var MOST7 = 4;
-  var SPARE = 5;
-  var LEAST4 = 30;
-  var indent = (text3) => /^\s*/.exec(text3)?.[0] ?? "";
-  var inset = (text3, fit2) => {
-    const n2 = columns(indent(text3)) + 2;
-    return n2 * 2 <= fit2 ? n2 : Math.min(n2, 16);
-  };
-  function reach(text3, from4, room3) {
-    let n2 = 0, i = from4;
-    for (const c of text3.slice(from4, from4 + room3)) {
-      n2 += columns(c);
-      if (n2 > room3) break;
-      i += c.length;
-    }
-    return i;
-  }
-  function breaksOf(text3, edits, fit2) {
-    const end2 = edits.at(-1)?.[1] ?? 0;
-    if (!end2 || fit2 < LEAST4 || text3.length > LONG3 || columns(text3.slice(0, end2)) + SPARE <= fit2) return null;
-    const out = [], begin = indent(text3).length, later = fit2 - SPARE - inset(text3, fit2);
-    const whole = [...edits.flatMap(([a, b], i) => edits[i + 1]?.[0] === b ? [[a, edits[i + 1]?.[1] ?? b]] : []), ...edits];
-    for (let from4 = 0, room3 = fit2 - SPARE; ; room3 = later) {
-      let to = reach(text3, from4, room3);
-      if (to >= end2) return out;
-      if (out.length === MOST7 - 1) return null;
-      const space = text3.lastIndexOf(" ", to - 1) + 1;
-      if (space > Math.max(begin, from4 + (to - from4) / 2)) to = space;
-      to = whole.find(([a, b]) => a > Math.max(begin, from4) && a < to && b > to && columns(text3.slice(a, b)) <= later)?.[0] ?? to;
-      out.push(to);
-      from4 = to;
-    }
-  }
-  function flow(sheet, fit2) {
-    const breaks = /* @__PURE__ */ new Map(), tops = [0];
-    let wide4 = 0;
-    sheet.texts.forEach((text3, i) => {
-      const its3 = text3.length + SPARE > fit2 || /[^ -~]/.test(text3) ? breaksOf(text3, sheet.changed(i), fit2) : null;
-      if (its3) {
-        breaks.set(i, its3);
-        wide4 = Math.max(wide4, inset(text3, fit2) + columns(text3.slice(its3.at(-1))));
-      }
-      tops.push((tops[i] ?? 0) + 1 + (its3?.length ?? 0));
-    });
-    return { fit: fit2, breaks, tops, wide: breaks.size ? Math.max(wide4, widest(sheet.texts.filter((_, i) => !breaks.has(i)))) + SPARE : sheet.wide };
-  }
-  function across(f, row, text3, at6) {
-    const from4 = f.breaks.get(row)?.filter((b) => b <= at6).at(-1) ?? 0;
-    return at6 - from4 + (from4 ? inset(text3, f.fit) : 0);
-  }
-  function rowAt(f, line) {
-    let a = 0, b = f.tops.length - 1;
-    while (b - a > 1) {
-      const m = a + b >> 1;
-      if ((f.tops[m] ?? 0) <= line) a = m;
-      else b = m;
-    }
-    return a;
-  }
-
-  // src/app/FileText.tsx
-  var _tmpl$80 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$227 = /* @__PURE__ */ template(`<del class=cut role=img aria-label="spaces removed">`);
-  var _tmpl$317 = /* @__PURE__ */ template(`<ins>`);
-  var _tmpl$414 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class="fv-t edit-bits">
-`);
-  var _tmpl$511 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
-  var _tmpl$611 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
-  var ROW4 = 19;
-  var MORE = 25;
-  var STEP = 500;
-  var SHORT2 = 1e3;
-  var HITS = 5e3;
-  var KEEP = 3e3;
-  var NONE = [];
-  var GAP5 = 26;
-  var [top2, setTop] = createSignal2(0);
-  var [left3, setLeft] = createSignal2(0);
-  var [box2, setBox] = createSignal2({
-    w: 0,
-    h: 0,
-    ch: 8
-  });
-  var [query, setQuery] = createSignal2(null);
-  var [picked2, setPicked] = createSignal2(0);
-  var area;
-  var all = false;
-  var focusText = () => area?.focus({ preventScroll: true });
-  var known2;
-  function lie(sheet) {
-    const { w, ch } = box2(), fit2 = Math.max(0, Math.floor((w - GAP5 - 14) / ch) - 2 * sheet.digits);
-    if (known2?.sheet !== sheet || known2.fit !== fit2) known2 = {
-      sheet,
-      fit: fit2,
-      is: flow(sheet, fit2)
-    };
-    return known2.is;
-  }
-  var yOf = (f, row) => (f.tops[Math.min(row, f.tops.length - 1)] ?? 0) * ROW4;
-  var atTop = (f) => {
-    const y = area?.scrollTop ?? 0, row = rowAt(f, Math.floor(y / ROW4));
-    return {
-      row,
-      past: y - yOf(f, row)
-    };
-  };
-  var topLine = (sheet) => {
-    const { row, past: past2 } = atTop(lie(sheet));
-    return sheet.line(row + (past2 > 0 ? 1 : 0)).now;
-  };
-  var inView = (f, row) => {
-    const y = area?.scrollTop ?? 0;
-    return yOf(f, row) >= y && yOf(f, row + 1) <= y + (area?.clientHeight ?? 0);
-  };
-  var scrollTo = (y, x) => {
-    if (!area) return;
-    area.scrollTop = Math.max(0, y);
-    if (x !== void 0) area.scrollLeft = x;
-    setTop(area.scrollTop);
-    setLeft(area.scrollLeft);
-  };
-  function startAt(sheet, row) {
-    setQuery(null);
-    flush();
-    scrollTo(row ? yOf(lie(sheet), row) - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
-    flush();
-  }
-  function stayAt(was, is) {
-    const { row, past: past2 } = atTop(lie(was));
-    scrollTo(yOf(lie(is), moved3(was, is, row)) + past2);
-    flush();
-  }
-  function openFind() {
-    const chosen3 = String(getSelection() ?? "");
-    setQuery((q) => chosen3 && !chosen3.includes("\n") ? chosen3 : q ?? "");
-    flush();
-    const input2 = area?.parentElement?.querySelector(".fv-find input");
-    input2?.focus();
-    input2?.select();
-  }
-  function closeFind() {
-    if (query() === null) return false;
-    setQuery(null);
-    flush();
-    focusText();
-    return true;
-  }
-  var Pieces = (p) => createComponent(For, {
-    get each() {
-      return p.of;
-    },
-    children: ([text3, look3]) => look3 ? (() => {
-      var _el$ = _tmpl$80();
-      insert(_el$, text3);
-      effect2(() => readShallow(look3), (_v$, _$p) => {
-        className(_el$, _v$, _$p);
-      });
-      return _el$;
-    })() : text3
-  });
-  var here = (all3, from4, to) => all3.filter((b) => b.as === "cut" ? b.from >= from4 && b.to <= to : b.to > from4 && b.from < to);
-  var Bits = (p) => createComponent(For, {
-    get each() {
-      return here(p.parts, p.from, p.of.reduce((n2, [t]) => n2 + t.length, p.from));
-    },
-    children: (b) => {
-      const its3 = () => part3(p.of, b.from - p.from, b.to - p.from);
-      return b.as === "cut" ? _tmpl$227() : b.as === "old" ? createComponent(Struck, {
-        get text() {
-          return its3().map(([t]) => t).join("");
-        },
-        rest: (n2) => createComponent(Pieces, { get of() {
-          return part3(its3(), n2, Infinity);
-        } })
-      }) : b.as === "now" ? (() => {
-        var _el$3 = _tmpl$317();
-        insert(_el$3, createComponent(Pieces, { get of() {
-          return its3();
-        } }));
-        return _el$3;
-      })() : createComponent(Pieces, { get of() {
-        return its3();
-      } });
-    }
-  });
-  var SIGN2 = {
-    add: "added",
-    del: "removed",
-    edit: "changed"
-  };
-  var Row = (p) => {
-    const line = createMemo2(() => p.sheet.line(p.i));
-    const from4 = createMemo2(() => line().text.length > LONG3 && !p.flat ? Math.max(0, Math.floor(left3() / box2().ch / STEP) - 1) * STEP : 0);
-    const pieces = createMemo2(() => {
-      const l = line(), a = from4(), b = a + (p.flat ? SHORT2 : Math.ceil(box2().w / box2().ch / STEP + 3) * STEP);
-      const cut3 = (s) => a ? s.map(([x, y]) => [Math.max(0, x - a), y - a]).filter(([, y]) => y > 0) : [...s];
-      const base3 = l.text.length > LONG3 ? [[l.text.slice(a, b), ""]] : l.pieces;
-      return over2(over2(over2(base3, cut3(l.words), "w"), cut3(p.hits), "f"), p.now ? cut3([p.now]) : [], "f-now");
-    });
-    const text3 = (a, b) => memo(() => {
-      return memo(() => {
-        return !!line().parts.length;
-      })() ? createComponent(Bits, {
-        get of() {
-          return part3(pieces(), a, b);
-        },
-        get parts() {
-          return line().parts;
-        },
-        get from() {
-          return from4() + a;
-        }
-      }) : createComponent(Pieces, { get of() {
-        return part3(pieces(), a, b);
-      } });
-    });
-    var _el$4 = _tmpl$414();
-    var _el$5 = _el$4.firstChild;
-    var _el$6 = _el$5.firstChild;
-    var _el$7 = _el$6.nextSibling;
-    var _el$8 = _el$7.nextSibling;
-    var _el$9 = _el$5.nextSibling;
-    var _el$10 = _el$9.firstChild;
-    insert(_el$6, (() => {
-      var _c$ = memo(() => {
-        return !!(line().kind === "add" || line().kind === "gap");
-      });
-      return () => {
-        return _c$() ? "" : line().old;
-      };
-    })());
-    insert(_el$7, (() => {
-      var _c$2 = memo(() => {
-        return !!(line().kind === "del" || line().kind === "gap");
-      });
-      return () => {
-        return _c$2() ? "" : line().now;
-      };
-    })());
-    insert(_el$9, (() => {
-      var _c$3 = memo(() => {
-        return !!p.breaks.length;
-      });
-      return () => {
-        return _c$3() ? createComponent(For, {
-          get each() {
-            return [0, ...p.breaks];
-          },
-          children: (a, n2) => (() => {
-            var _el$11 = _tmpl$80();
-            insert(_el$11, () => {
-              return text3(a, p.breaks[n2()] ?? Infinity);
-            });
-            effect2(() => readShallow(n2() ? { "padding-left": inset(line().text, p.fit) + "ch" } : {}), (_v$, _$p) => {
-              style(_el$11, _v$, _$p);
-            });
-            return _el$11;
-          })()
-        }) : text3(0, Infinity);
-      };
-    })(), _el$10);
-    effect2(() => {
-      return {
-        e: readShallow(["fv-l", line().kind]),
-        t: readShallow(p.breaks.length ? { height: (p.breaks.length + 1) * ROW4 + "px" } : {}),
-        a: SIGN2[line().kind] ? "img" : void 0,
-        o: SIGN2[line().kind],
-        i: !!(p.breaks.length > 0),
-        n: from4() + "ch"
-      };
-    }, ({ e, t, a, o, i, n: n2 }, _p$) => {
-      className(_el$4, e, _p$?.e);
-      style(_el$4, t, _p$?.t);
-      a !== _p$?.a && setAttribute(_el$8, "role", a);
-      o !== _p$?.o && setAttribute(_el$8, "aria-label", o);
-      i !== _p$?.i && _el$9.classList.toggle("wrap", i);
-      n2 !== _p$?.n && setStyleProperty(_el$9, "margin-left", n2);
-    });
-    return _el$4;
-  };
-  var FileText = (p) => {
-    let zeros;
-    const lies = createMemo2(() => lie(p.sheet));
-    const rows2 = createMemo2((last3) => {
-      const count3 = p.sheet.texts.length;
-      let from4 = Math.max(0, rowAt(lies(), Math.floor(top2() / ROW4)) - MORE), to = Math.min(count3, rowAt(lies(), Math.ceil((top2() + box2().h) / ROW4)) + 1 + MORE);
-      const chosen3 = getSelection();
-      const held4 = last3?.length && chosen3 && !chosen3.isCollapsed && area?.contains(chosen3.anchorNode) ? last3 : null;
-      if (held4 && Math.max(to, (held4.at(-1) ?? 0) + 1) - Math.min(from4, held4[0] ?? 0) < KEEP) {
-        from4 = Math.min(from4, held4[0] ?? 0);
-        to = Math.min(count3, Math.max(to, (held4.at(-1) ?? 0) + 1));
-      }
-      return Array.from({ length: Math.max(0, to - from4) }, (_, k) => from4 + k);
-    });
-    const hits = createMemo2(() => {
-      const q = query();
-      return q ? p.sheet.find(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), HITS) : [];
-    });
-    const byRow = createMemo2(() => {
-      const out = /* @__PURE__ */ new Map();
-      for (const h of hits()) {
-        const its3 = out.get(h.row);
-        if (its3) its3.push(h.span);
-        else out.set(h.row, [h.span]);
-      }
-      return out;
-    });
-    const now6 = () => hits()[picked2()];
-    function go2(to) {
-      const n2 = hits().length;
-      if (!n2) return;
-      setPicked((to + n2) % n2);
-      flush();
-      const h = now6();
-      if (!h) return;
-      const f = lies(), x = across(f, h.row, p.sheet.texts[h.row] ?? "", h.span[0]) * box2().ch, seen4 = x >= left3() && x < left3() + box2().w - 160;
-      scrollTo(inView(f, h.row) ? area?.scrollTop ?? 0 : yOf(f, h.row) - Math.round(box2().h / 3), seen4 ? void 0 : Math.max(0, x - box2().w / 3));
-    }
-    function typed5(q) {
-      setQuery(q);
-      flush();
-      const from4 = rowAt(lies(), Math.floor(top2() / ROW4)), i = hits().findIndex((h) => h.row >= from4);
-      go2(Math.max(0, i));
-    }
-    function key4(e) {
-      all = (e.ctrlKey || e.metaKey) && isKey(e, "a") || all && (e.ctrlKey || e.metaKey);
-      if (!all || !isKey(e, "a") || !area) return;
-      e.preventDefault();
-      getSelection()?.selectAllChildren(area);
-    }
-    function copy2(e) {
-      if (!all) return;
-      e.preventDefault();
-      e.clipboardData?.setData("text/plain", untrack(() => p.sheet).copy());
-    }
-    onSettled(() => {
-      const el = area;
-      if (!el) return;
-      const measure = () => {
-        const f = untrack(() => p.sheet), { row, past: past2 } = atTop(untrack(() => lie(f)));
-        setBox({
-          w: el.clientWidth,
-          h: el.clientHeight,
-          ch: (zeros?.offsetWidth ?? 800) / 100 || 8
-        });
-        flush();
-        const is = untrack(() => lie(f)), y = Math.min(yOf(is, row) + past2, yOf(is, row + 1) - 1);
-        if (y !== el.scrollTop) {
-          scrollTo(y);
-          flush();
-        }
-      };
-      const size3 = new ResizeObserver(measure);
-      size3.observe(el);
-      return () => size3.disconnect();
-    });
-    onCleanup(() => {
-      area = void 0;
-    });
-    return [(() => {
-      var _el$12 = _tmpl$511();
-      var _el$13 = _el$12.firstChild;
-      var _el$14 = _el$13.nextSibling;
-      var _el$15 = _el$14.firstChild;
-      _el$12.addEventListener("pointerdown", () => {
-        all = false;
-      });
-      _el$12.addEventListener("copy", copy2);
-      _el$12.addEventListener("keydown", key4);
-      _el$12.addEventListener("scroll", () => {
-        if (area) {
-          setTop(area.scrollTop);
-          setLeft(area.scrollLeft);
-        }
-      });
-      ref(() => {
-        return (el) => {
-          area = el;
-        };
-      }, _el$12);
-      ref(() => {
-        return (el) => {
-          zeros = el;
-        };
-      }, _el$13);
-      insert(_el$13, () => {
-        return "0".repeat(100);
-      });
-      insert(_el$15, createComponent(For, {
-        get each() {
-          return rows2();
-        },
-        children: (i) => createComponent(Row, {
-          i,
-          get breaks() {
-            return lies().breaks.get(i) ?? NONE;
-          },
-          get fit() {
-            return lies().fit;
-          },
-          get hits() {
-            return byRow().get(i) ?? [];
-          },
-          get now() {
-            return memo(() => {
-              return now6()?.row === i;
-            })() ? now6()?.span : void 0;
-          },
-          get sheet() {
-            return p.sheet;
-          },
-          get name() {
-            return p.name;
-          }
-        })
-      }));
-      effect2(() => {
-        return {
-          e: p.name,
-          t: p.sheet.digits + "ch",
-          a: Math.max(0, box2().w - GAP5 - 14) + "px",
-          o: yOf(lies(), Infinity) + "px",
-          i: `calc(${2 * p.sheet.digits + lies().wide}ch + ${GAP5 * 2 + 20}px)`,
-          n: yOf(lies(), rows2()[0] ?? 0) + "px"
-        };
-      }, ({ e, t, a, o, i, n: n2 }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$12, "aria-label", e);
-        t !== _p$?.t && setStyleProperty(_el$12, "--digits", t);
-        a !== _p$?.a && setStyleProperty(_el$12, "--text-w", a);
-        o !== _p$?.o && setStyleProperty(_el$14, "height", o);
-        i !== _p$?.i && setStyleProperty(_el$14, "width", i);
-        n2 !== _p$?.n && setStyleProperty(_el$15, "top", n2);
-      });
-      return _el$12;
-    })(), memo(() => {
-      return memo(() => {
-        return query() !== null;
-      })() ? (() => {
-        var _el$16 = _tmpl$611();
-        var _el$17 = _el$16.firstChild;
-        var _el$18 = _el$17.nextSibling;
-        _el$17.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            go2(picked2() + (e.shiftKey ? -1 : 1));
-          }
-        });
-        _el$17.addEventListener("input", (e) => typed5(e.currentTarget.value));
-        insert(_el$18, (() => {
-          var _c$4 = memo(() => {
-            return !!query();
-          });
-          return () => {
-            return _c$4() ? memo(() => {
-              return !!hits().length;
-            })() ? `${picked2() + 1} of ${hits().length}${hits().length >= HITS ? "+" : ""}` : "none" : "";
-          };
-        })());
-        effect2(() => query() ?? "", (_v$) => {
-          _el$17.value = _v$ ?? "";
-        });
-        return _el$16;
-      })() : void 0;
-    })];
-  };
-
-  // src/app/RunPage.tsx
-  var RunPage_exports = {};
-  __export(RunPage_exports, {
-    RunPage: () => RunPage,
-    closeRun: () => closeRun,
-    mountRun: () => mountRun,
-    runOpen: () => runOpen
-  });
-  var _tmpl$81 = /* @__PURE__ */ template(`<button type=button role=checkbox>`);
-  var _tmpl$228 = /* @__PURE__ */ template(`<span class=fv-stats><!><!>`);
-  var _tmpl$318 = /* @__PURE__ */ template(`<span class=stat-add>+`);
-  var _tmpl$415 = /* @__PURE__ */ template(`<span class=stat-del>−`);
-  var _tmpl$512 = /* @__PURE__ */ template(`<div class=pc-rows>`);
-  var _tmpl$612 = /* @__PURE__ */ template(`<div>`);
-  var _tmpl$711 = /* @__PURE__ */ template(`<div class=pc-file><button type=button class=pc-name><span></span><em><bdi></bdi></em><i class=pc-fold>`);
-  var _tmpl$810 = /* @__PURE__ */ template(`<span class=pc-says>`);
-  var _tmpl$99 = /* @__PURE__ */ template(`<section class=pc><div class=fv-head><div class=fv-tabs><h2 class=fv-tab aria-selected=true><span> run</span></h2></div><button type=button class="fv-btn pc-turn"></button><button type=button class=fv-btn aria-label=Close data-tip="Close (Esc)"></button></div><div class=pc-top></div><div class=pc-page tabindex=0 role=region aria-label="Changed files"><div class=pc-all><!><!></div></div><div class=pc-foot><span class=pc-why role=alert></span><span class=yns><!><!>`);
-  var _tmpl$108 = /* @__PURE__ */ template(`<span> <!> of <!>`);
-  var _tmpl$118 = /* @__PURE__ */ template(`<div class="pc-file stays"><span class=pc-says>Some changes by commands weren't kept`);
-  var FEW = 10;
-  var PIECE2 = 60;
-  var LINE2 = 19;
-  var [run, setRun] = createSignal2("");
-  var [again2, setAgain] = createSignal2(false);
-  var [files, setFiles] = createSignal2(null);
-  var [gap, setGap] = createSignal2(false);
-  var [why, setWhy] = createSignal2("");
-  var [off2, setOff] = createSignal2(/* @__PURE__ */ new Set());
-  var [turned2, setTurned] = createSignal2(/* @__PURE__ */ new Set());
-  var [waits2, setWaits] = createSignal2([]);
-  var box3;
-  var page2;
-  var before = null;
-  var moved4 = () => {
-  };
-  var column = () => {
-  };
-  var runOpen = () => Boolean(run());
-  var can = (f) => f.at === (again2() ? "was" : "now");
-  var ticked = (f) => can(f) && !off2().has(f.path);
-  var chosen = () => (files() ?? []).filter(ticked);
-  var either = () => {
-    const all3 = files() ?? [];
-    return all3.some((f) => f.at === "now") && all3.some((f) => f.at === "was");
-  };
-  var verb = () => again2() ? "Redo" : "Undo";
-  var count2 = (n2) => n2 === 1 ? "1 file" : n2 + " files";
-  var ask2 = () => post({
-    type: "run_changes",
-    mid: run()
-  });
-  function open(mid) {
-    if (!mid || mid === run()) {
-      closeRun();
-      return;
-    }
-    if (!run()) before = document.activeElement;
-    setRun(mid);
-    setFiles(null);
-    setGap(false);
-    setWhy("");
-    setOff(/* @__PURE__ */ new Set());
-    setTurned(/* @__PURE__ */ new Set());
-    setWaits([]);
-    flush();
-    column();
-    tell({
-      type: "run_shown",
-      mid
-    });
-    page2?.focus({ preventScroll: true });
-    ask2();
-  }
-  function closeRun(back3 = true) {
-    if (!run()) return;
-    setRun("");
-    setFiles(null);
-    flush();
-    column();
-    tell({
-      type: "run_shown",
-      mid: ""
-    });
-    if (back3) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
-  }
-  var str = (x) => typeof x === "string" ? x : "";
-  var num2 = (x) => typeof x === "number" ? x : 0;
-  var list2 = (x) => Array.isArray(x) ? x : [];
-  function fileOf(x) {
-    const f = Object.fromEntries(Object.entries(typeof x === "object" && x ? x : {})), at6 = str(f.at);
-    return {
-      path: str(f.path),
-      state: str(f.state),
-      at: at6 === "now" || at6 === "was" || at6 === "big" ? at6 : "other",
-      diff: str(f.diff),
-      added: num2(f.added),
-      removed: num2(f.removed),
-      sizes: list2(f.sizes).map(num2),
-      hidden: f.hidden === true
-    };
-  }
-  function answered(m) {
-    if (m.done) moved4();
-    if (!run() || m.mid !== run() || m.brief) return;
-    const is = list2(m.files).map(fileOf), asked5 = waits2(), first5 = !files();
-    if (asked5.length && !m.why && asked5.every((p) => list2(m.done).includes(p))) {
-      closeRun();
-      return;
-    }
-    if (asked5.length && !m.done && !m.why) return;
-    if (first5) setAgain(is.some((f) => f.at === "was"));
-    setFiles(is);
-    setGap(m.gap === true);
-    setWhy(str(m.why));
-    setWaits([]);
-    flush();
-  }
-  function move() {
-    const paths2 = chosen().map((f) => f.path);
-    if (!paths2.length || waits2().length) return;
-    setWaits(paths2);
-    setWhy("");
-    flush();
-    post({
-      type: "run_undo",
-      mid: run(),
-      paths: paths2,
-      forward: again2()
-    });
-  }
-  function turn() {
-    setAgain((x) => !x);
-    setOff(/* @__PURE__ */ new Set());
-    flush();
-  }
-  var flip = (all3, path) => {
-    const to = new Set(all3);
-    if (!to.delete(path)) to.add(path);
-    return to;
-  };
-  var nameOf3 = (path) => path.split("/").pop() || path;
-  var folderOf = (path) => path.split("/").slice(0, -1).join("/");
-  var size2 = (n2) => n2 < 1e3 ? n2 + " B" : n2 < 1e6 ? (n2 / 1e3).toFixed(1) + " KB" : (n2 / 1e6).toFixed(1) + " MB";
-  function says2(f) {
-    if (f.at === "big") return "Too big";
-    if (f.at === "other") return "Changed after the run";
-    if (!can(f)) return again2() ? "Not undone" : "Undone already";
-    if (f.hidden) return "Holds keys";
-    return f.diff || !f.sizes.some(Boolean) ? "" : f.state === "new" ? size2(f.sizes[1] ?? 0) : f.state === "deleted" ? size2(f.sizes[0] ?? 0) : f.sizes.map(size2).join(" → ");
-  }
-  var Tick = (p) => (() => {
-    var _el$ = _tmpl$81();
-    _el$.addEventListener("click", () => p.press());
-    insert(_el$, createComponent(FileIcon, { get name() {
-      return p.is === "some" ? "some" : "tick";
-    } }));
-    effect2(() => {
-      return {
-        e: readShallow([
-          "pc-tick",
-          p.is,
-          { none: !p.can }
-        ]),
-        t: p.is === "on" ? "true" : p.is === "some" ? "mixed" : "false",
-        a: p.name,
-        o: !p.can
-      };
-    }, ({ e, t, a, o }, _p$) => {
-      className(_el$, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$, "aria-checked", t);
-      a !== _p$?.a && setAttribute(_el$, "aria-label", a);
-      o !== _p$?.o && setAttribute(_el$, "disabled", o);
-    });
-    return _el$;
-  })();
-  var Stats = (p) => (() => {
-    var _el$2 = _tmpl$228();
-    var _el$3 = _el$2.firstChild;
-    var _el$4 = _el$3.nextSibling;
-    insert(_el$2, (() => {
-      var _c$ = memo(() => {
-        return !!p.added;
-      });
-      return () => {
-        return _c$() ? (() => {
-          var _el$5 = _tmpl$318();
-          insert(_el$5, () => {
-            return p.added;
-          }, null);
-          return _el$5;
-        })() : void 0;
-      };
-    })(), _el$3);
-    insert(_el$2, (() => {
-      var _c$2 = memo(() => {
-        return !!p.removed;
-      });
-      return () => {
-        return _c$2() ? (() => {
-          var _el$7 = _tmpl$415();
-          insert(_el$7, () => {
-            return p.removed;
-          }, null);
-          return _el$7;
-        })() : void 0;
-      };
-    })(), _el$4);
-    return _el$2;
-  })();
-  var Lines = (p) => {
-    const sheet = createMemo2(() => diffSheet(parseDiff(p.f.diff), p.f.path));
-    const pieces = createMemo2(() => Array.from({ length: Math.ceil(sheet().texts.length / PIECE2) }, (_, i) => i));
-    var _el$9 = _tmpl$512();
-    insert(_el$9, createComponent(For, {
-      get each() {
-        return pieces();
-      },
-      children: (i) => {
-        let el;
-        const [near2, setNear] = createSignal2(i === 0), from4 = i * PIECE2, to = () => Math.min(from4 + PIECE2, sheet().texts.length);
-        onSettled(() => {
-          if (!el || untrack(near2)) return void 0;
-          const seen4 = new IntersectionObserver((all3) => {
-            if (all3.some((e) => e.isIntersecting)) {
-              seen4.disconnect();
-              setNear(true);
-              flush();
-            }
-          }, {
-            root: page2 ?? null,
-            rootMargin: "800px"
-          });
-          seen4.observe(el);
-          return () => seen4.disconnect();
-        });
-        var _el$10 = _tmpl$612();
-        ref(() => {
-          return (e) => {
-            el = e;
-          };
-        }, _el$10);
-        insert(_el$10, (() => {
-          var _c$3 = memo(() => {
-            return !!near2();
-          });
-          return () => {
-            return _c$3() ? createComponent(For, {
-              get each() {
-                return Array.from({ length: to() - from4 }, (_, n2) => from4 + n2);
-              },
-              children: (n2) => createComponent(Row, {
-                i: n2,
-                hits: [],
-                now: void 0,
-                breaks: [],
-                fit: 0,
-                flat: true,
-                get sheet() {
-                  return sheet();
-                },
-                get name() {
-                  return p.f.path;
-                }
-              })
-            }) : void 0;
-          };
-        })());
-        effect2(() => (to() - from4) * LINE2 + "px", (_v$) => {
-          setStyleProperty(_el$10, "height", _v$);
-        });
-        return _el$10;
-      }
-    }));
-    effect2(() => {
-      return {
-        e: sheet().digits + "ch",
-        t: `calc(${2 * sheet().digits + Math.min(sheet().wide, SHORT2)}ch + 72px)`
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && setStyleProperty(_el$9, "--digits", e);
-      t !== _p$?.t && setStyleProperty(_el$9, "min-width", t);
-    });
-    return _el$9;
-  };
-  var File = (p) => {
-    const lines3 = () => Boolean(p.f.diff) && p.f.at !== "big" && p.f.added + p.f.removed > 0;
-    const shown6 = () => lines3() && (can(p.f) && (files()?.length ?? 0) <= FEW) !== turned2().has(p.f.path);
-    const fold = () => {
-      setTurned((x) => flip(x, p.f.path));
-      flush();
-    };
-    return [(() => {
-      var _el$11 = _tmpl$711();
-      var _el$12 = _el$11.firstChild;
-      var _el$13 = _el$12.firstChild;
-      var _el$14 = _el$13.nextSibling;
-      var _el$15 = _el$14.firstChild;
-      var _el$16 = _el$14.nextSibling;
-      insert(_el$11, createComponent(Tick, {
-        get is() {
-          return ticked(p.f) ? "on" : "off";
-        },
-        get can() {
-          return can(p.f);
-        },
-        get name() {
-          return p.f.path;
-        },
-        press: () => {
-          setOff((x) => flip(x, p.f.path));
-          flush();
-        }
-      }), _el$12);
-      _el$12.addEventListener("click", fold);
-      insert(_el$12, createComponent(TypeIcon, { get path() {
-        return p.f.path;
-      } }), _el$13);
-      insert(_el$13, () => {
-        return nameOf3(p.f.path);
-      });
-      insert(_el$15, () => {
-        return folderOf(p.f.path);
-      });
-      insert(_el$12, createComponent(Show, {
-        get when() {
-          return says2(p.f);
-        },
-        get fallback() {
-          return createComponent(Stats, {
-            get added() {
-              return p.f.added;
-            },
-            get removed() {
-              return p.f.removed;
-            }
-          });
-        },
-        children: (it) => (() => {
-          var _el$17 = _tmpl$810();
-          insert(_el$17, it);
-          return _el$17;
-        })()
-      }), _el$16);
-      insert(_el$16, (() => {
-        var _c$4 = memo(() => {
-          return !!lines3();
-        });
-        return () => {
-          return _c$4() ? createComponent(FileIcon, { get name() {
-            return shown6() ? "fold" : "folded";
-          } }) : void 0;
-        };
-      })());
-      effect2(() => {
-        return {
-          e: !can(p.f),
-          t: !lines3(),
-          a: lines3() ? shown6() ? "true" : "false" : void 0,
-          o: readShallow(["pc-file-name", p.f.state])
-        };
-      }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && _el$11.classList.toggle("stays", e);
-        t !== _p$?.t && setAttribute(_el$12, "disabled", t);
-        a !== _p$?.a && setAttribute(_el$12, "aria-expanded", a);
-        className(_el$13, o, _p$?.o);
-      });
-      return _el$11;
-    })(), memo(() => {
-      return memo(() => {
-        return !!shown6();
-      })() ? createComponent(Lines, { get f() {
-        return p.f;
-      } }) : void 0;
-    })];
-  };
-  var RunPage = (p) => memo(() => {
-    return memo(() => {
-      return !!run();
-    })() ? (() => {
-      var _el$18 = _tmpl$99();
-      var _el$19 = _el$18.firstChild;
-      var _el$20 = _el$19.firstChild;
-      var _el$21 = _el$20.firstChild;
-      var _el$22 = _el$21.firstChild;
-      var _el$23 = _el$22.firstChild;
-      var _el$24 = _el$20.nextSibling;
-      var _el$25 = _el$24.nextSibling;
-      var _el$26 = _el$19.nextSibling;
-      var _el$27 = _el$26.nextSibling;
-      var _el$28 = _el$27.firstChild;
-      var _el$29 = _el$28.firstChild;
-      var _el$30 = _el$29.nextSibling;
-      var _el$31 = _el$27.nextSibling;
-      var _el$32 = _el$31.firstChild;
-      var _el$33 = _el$32.nextSibling;
-      var _el$34 = _el$33.firstChild;
-      var _el$35 = _el$34.nextSibling;
-      ref(() => {
-        return (el) => {
-          box3 = el;
-        };
-      }, _el$18);
-      insert(_el$21, createComponent(FileIcon, { get name() {
-        return again2() ? "redo" : "undo";
-      } }), _el$22);
-      insert(_el$22, verb, _el$23);
-      _el$24.addEventListener("click", turn);
-      insert(_el$24, createComponent(FileIcon, { get name() {
-        return again2() ? "undo" : "redo";
-      } }));
-      insert(_el$19, () => {
-        return p.children;
-      }, _el$25);
-      _el$25.addEventListener("click", () => closeRun());
-      insert(_el$25, createComponent(FileIcon, { name: "close" }));
-      insert(_el$26, createComponent(Show, {
-        get when() {
-          return files();
-        },
-        children: (all3) => {
-          const some2 = () => all3().some(can), full = () => all3().filter(can).length === chosen().length;
-          return [
-            createComponent(Tick, {
-              get is() {
-                return memo(() => {
-                  return !chosen().length;
-                })() ? "off" : chosen().length === all3().length ? "on" : "some";
-              },
-              get can() {
-                return some2();
-              },
-              name: "All files",
-              press: () => {
-                setOff(full() ? new Set(all3().map((f) => f.path)) : /* @__PURE__ */ new Set());
-                flush();
-              }
-            }),
-            (() => {
-              var _el$36 = _tmpl$108();
-              var _el$37 = _el$36.firstChild;
-              var _el$38 = _el$37.nextSibling;
-              var _el$39 = _el$38.nextSibling;
-              var _el$40 = _el$39.nextSibling;
-              insert(_el$36, verb, _el$37);
-              insert(_el$36, () => {
-                return chosen().length;
-              }, _el$38);
-              insert(_el$36, () => {
-                return count2(all3().length);
-              }, _el$40);
-              return _el$36;
-            })(),
-            createComponent(Stats, {
-              get added() {
-                return chosen().reduce((n2, f) => n2 + f.added, 0);
-              },
-              get removed() {
-                return chosen().reduce((n2, f) => n2 + f.removed, 0);
-              }
-            })
-          ];
-        }
-      }));
-      ref(() => {
-        return (el) => {
-          page2 = el;
-        };
-      }, _el$27);
-      insert(_el$28, (() => {
-        var _c$5 = memo(() => {
-          return !!gap();
-        });
-        return () => {
-          return _c$5() ? _tmpl$118() : void 0;
-        };
-      })(), _el$29);
-      insert(_el$28, createComponent(For, {
-        get each() {
-          return files() ?? [];
-        },
-        keyed: (f) => f.path,
-        children: (f) => createComponent(File, { get f() {
-          return f();
-        } })
-      }), _el$30);
-      insert(_el$32, why);
-      insert(_el$33, createComponent(No, {
-        tip: "Close",
-        press: closeRun
-      }), _el$34);
-      insert(_el$33, createComponent(Yes, {
-        get tip() {
-          return `${verb()} the ticked files`;
-        },
-        get icon() {
-          return again2() ? "redo" : "undo";
-        },
-        chord: true,
-        get word() {
-          return count2(chosen().length);
-        },
-        get disabled() {
-          return !chosen().length || waits2().length > 0;
-        },
-        press: move
-      }), _el$35);
-      effect2(() => {
-        return {
-          e: verb() + " a run",
-          t: !either(),
-          a: !either(),
-          o: again2() ? "Undo instead" : "Redo instead",
-          i: again2() ? "Undo the others" : "Redo what is undone"
-        };
-      }, ({ e, t, a, o, i }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$18, "aria-label", e);
-        t !== _p$?.t && _el$24.classList.toggle("none", t);
-        a !== _p$?.a && setAttribute(_el$24, "disabled", a);
-        o !== _p$?.o && setAttribute(_el$24, "aria-label", o);
-        i !== _p$?.i && setAttribute(_el$24, "data-tip", i);
-      });
-      return _el$18;
-    })() : void 0;
-  });
-  function key(e) {
-    const mine2 = e.target instanceof Node && Boolean(box3?.isConnected && box3.contains(e.target)), css = document.body.classList;
-    if (!run() || e.defaultPrevented || css.contains("set-open") || !(mine2 || e.target === document.body)) return;
-    if (e.key === "Escape") closeRun();
-    else if (mine2 && isChord(e)) {
-      if (!e.repeat) move();
-    } else return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  }
-  function mountRun(on2) {
-    moved4 = on2.moved;
-    column = on2.column;
-    document.addEventListener("keydown", key, true);
-    local("open_run", (m) => open(str(m.mid)));
-    hear("run_changes", answered);
-    for (const type3 of [
-      "restored",
-      "cleared",
-      "rewound",
-      "project"
-    ]) hear(type3, () => closeRun(false));
-    const fresh3 = () => {
-      if (run() && files() && !waits2().length) ask2();
-    };
-    for (const type3 of [
-      "done",
-      "cancelled",
-      "file_saved"
-    ]) hear(type3, fresh3);
-    window.addEventListener("focus", fresh3);
-  }
-
   // src/app/Files.tsx
-  var _tmpl$90 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
-  var _tmpl$229 = /* @__PURE__ */ template(`<button type=button><!><!>`);
-  var _tmpl$319 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$416 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$81 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$227 = /* @__PURE__ */ template(`<button type=button><!><!>`);
+  var _tmpl$320 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$417 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$513 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b></b></span><!><!><!><!><!>`);
   var _tmpl$613 = /* @__PURE__ */ template(`<span><bdi> /`);
   var _tmpl$712 = /* @__PURE__ */ template(`<span class=fv-many>`);
   var _tmpl$811 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="How to show it"><!><!>`);
-  var _tmpl$910 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!><!><!><!>`);
-  var _tmpl$109 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
-  var _tmpl$119 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
-  var [at3, setAt2] = createSignal2(null);
+  var _tmpl$911 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!><!><!><!>`);
+  var _tmpl$1010 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
+  var _tmpl$1110 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
+  var [at2, setAt] = createSignal2(null);
   var [body, setBody] = createSignal2(null);
   var [texts, setTexts] = createSignal2(/* @__PURE__ */ new Set());
   var asText = (path, on2) => {
@@ -13966,7 +14087,7 @@
   var page3 = document.body.classList;
   var folder = "";
   var worktree = "";
-  var turn2 = 0;
+  var turn3 = 0;
   var before2 = null;
   var str2 = (x) => typeof x === "string" ? x : "";
   var card = (m) => m.id === void 0 ? "" : String(m.id);
@@ -13985,7 +14106,7 @@
     };
     if (coversFile()) hideTerminal();
     closeRun(false);
-    if (!at3()) {
+    if (!at2()) {
       before2 = document.activeElement;
       page3.add("fv-open");
       window.dispatchEvent(new Event("mentat-side"));
@@ -13995,18 +14116,18 @@
       act: "open",
       id: ""
     });
-    if ((at3()?.card ?? "") !== (next2.card ?? "")) tell({
+    if ((at2()?.card ?? "") !== (next2.card ?? "")) tell({
       type: "diff_shown",
       id: cards.get(next2.card ?? "")?.id ?? ""
     });
-    setAt2({
+    setAt({
       path: "",
       line: 0,
       near: 0,
       card: "",
       ...next2
     });
-    if (next2.path) show2(next2.path, next2.view, next2.card ?? "", Boolean(next2.chart) || next2.view === "copy" || typedIn(next2.path), next2.chart);
+    if (next2.path) show3(next2.path, next2.view, next2.card ?? "", Boolean(next2.chart) || next2.view === "copy" || typedIn(next2.path), next2.chart);
     onlyOpen(openTabs().map((t) => t.path));
     if (next2.view === "file" && (next2.line || typedIn(next2.path ?? ""))) asText(next2.path ?? "", true);
     flush();
@@ -14014,25 +14135,25 @@
     if (body()?.file && body()?.key === "file " + next2.path && (next2.line || next2.near)) editing()?.show(next2.line || next2.near || 0, Boolean(next2.line));
     if (!still2) focusView();
     if (next2.chart) {
-      turn2++;
+      turn3++;
       setBody(null);
       flush();
       return;
     }
     if (next2.view === "copy") {
-      turn2++;
+      turn3++;
       setBody(null);
       flush();
       return;
     }
-    void load3();
+    void load2();
     if (next2.path) tell({
       type: "file_shown",
       path: short3(next2.path)
     });
   }
   var focusView = () => {
-    const now6 = at3();
+    const now6 = at2();
     if (!now6 || body()?.key !== now6.view + " " + now6.path) root2.querySelector(".fv-body")?.focus();
     else focusBody();
   };
@@ -14047,43 +14168,43 @@
     return el === document.body || root2.contains(el) && !el?.closest(".fv-tabs");
   };
   function column2() {
-    page3.toggle("fv-open", Boolean(at3()) || terminalOn() || runOpen());
+    page3.toggle("fv-open", Boolean(at2()) || terminalOn() || runOpen());
     window.dispatchEvent(new Event("mentat-side"));
   }
   var focusFile = () => focusView();
   function close2(back3 = true) {
-    const path = at3()?.path;
+    const path = at2()?.path;
     if (path === void 0) return;
-    if (at3()?.card) tell({
+    if (at2()?.card) tell({
       type: "diff_shown",
       id: ""
     });
-    turn2++;
-    setAt2(null);
+    turn3++;
+    setAt(null);
     setBody(null);
     flush();
     column2();
     remember();
-    left(path);
+    left3(path);
     if (back3) (before2 instanceof HTMLElement && before2 !== document.body && before2.isConnected && before2.offsetParent ? before2 : document.getElementById("input"))?.focus({ preventScroll: true });
   }
   var toTab = (t, still2 = false) => {
-    if (t && t.path !== at3()?.path) go({
+    if (t && t.path !== at2()?.path) go({
       view: t.view,
       path: t.path,
-      card: its(t),
+      card: its2(t),
       ...t.chart ? { chart: t.chart } : {}
     }, still2);
   };
-  var its = (t) => waiting3.has(t.card) && short3(cards.get(t.card)?.path ?? "") === short3(t.path) ? t.card : "";
-  function closeTab(path = at3()?.path ?? "") {
+  var its2 = (t) => waiting3.has(t.card) && short3(cards.get(t.card)?.path ?? "") === short3(t.path) ? t.card : "";
+  function closeTab(path = at2()?.path ?? "") {
     if (!tabOf(path)) return;
     if (path.startsWith(COPY)) {
       copying()?.stop();
       return;
     }
-    const shown6 = at3()?.path === path, next2 = take2(path);
-    forget2(path);
+    const shown6 = at2()?.path === path, next2 = take(path);
+    forget(path);
     forgetTable(short3(path));
     asText(path, false);
     onlyOpen(openTabs().map((t) => t.path));
@@ -14091,7 +14212,7 @@
       if (next2) toTab(next2);
       else close2();
     } else focusView();
-    left(path);
+    left3(path);
     remember();
   }
   function showCopy(name) {
@@ -14101,7 +14222,7 @@
     }, true);
   }
   function endCopy(name, stays2 = false) {
-    const path = COPY + name, shown6 = at3()?.path === path, next2 = discard(path);
+    const path = COPY + name, shown6 = at2()?.path === path, next2 = discard(path);
     if (shown6 && !stays2) {
       if (next2) toTab(next2);
       else close2();
@@ -14109,8 +14230,8 @@
     return shown6;
   }
   function endTab(path) {
-    const shown6 = at3()?.path === path, next2 = discard(path);
-    forget2(path, true);
+    const shown6 = at2()?.path === path, next2 = discard(path);
+    forget(path, true);
     unsaved2.delete(path);
     if (shown6) {
       if (next2) toTab(next2);
@@ -14119,22 +14240,22 @@
     remember();
   }
   var nextTab = (step2) => {
-    const now6 = at3();
+    const now6 = at2();
     if (now6) toTab(beside2(now6.path, step2));
   };
   var tabAt = (n2) => {
-    if (at3()) toTab(openTabs()[n2]);
+    if (at2()) toTab(openTabs()[n2]);
   };
   var tabBefore = () => {
-    if (at3()) toTab(usedBefore());
+    if (at2()) toTab(usedBefore());
   };
   var tabBack = () => toTab(takeBack());
   var keepTab = () => {
-    keep(at3()?.path ?? "");
+    keep(at2()?.path ?? "");
     remember();
   };
   function turnColumn() {
-    if (at3() || terminalOn() || runOpen()) {
+    if (at2() || terminalOn() || runOpen()) {
       closeRun();
       hideTerminal();
       close2();
@@ -14147,8 +14268,8 @@
   function setGhost(on2) {
     ghost = on2;
     if (!on2) for (const path of unsaved2) {
-      const shown6 = at3()?.path === path, next2 = discard(path);
-      forget2(path, true);
+      const shown6 = at2()?.path === path, next2 = discard(path);
+      forget(path, true);
       if (shown6) {
         if (next2) toTab(next2);
         else close2();
@@ -14163,7 +14284,7 @@
   function remember() {
     if (folder) sessionStorage.setItem(TABS, JSON.stringify({
       folder,
-      on: unsaved2.has(at3()?.path ?? "") ? "" : at3()?.path ?? "",
+      on: unsaved2.has(at2()?.path ?? "") ? "" : at2()?.path ?? "",
       tabs: openTabs().filter((t) => !unsaved2.has(t.path) && t.view !== "copy")
     }));
   }
@@ -14193,7 +14314,7 @@
     }));
     const shown6 = tabOf(str2(was.on));
     if (!shown6 || page3.contains("side-open") && !terminalOn()) return;
-    if (shown6.card && !its(shown6)) owed = shown6;
+    if (shown6.card && !its2(shown6)) owed = shown6;
     else toTab(shown6, true);
   }
   function openFile(path, line = 0) {
@@ -14211,12 +14332,12 @@
     });
   }
   var openPath = () => {
-    const now6 = at3();
+    const now6 = at2();
     return now6 && !now6.chart ? short3(now6.path) : "";
   };
-  var columnUsed = () => Boolean(at3());
+  var columnUsed = () => Boolean(at2());
   function turnTo(view2, line = 0) {
-    const now6 = at3(), sheet = body()?.sheet;
+    const now6 = at2(), sheet = body()?.sheet;
     if (now6 && now6.view !== view2) go({
       ...now6,
       view: view2,
@@ -14225,18 +14346,18 @@
     });
   }
   function toEditor() {
-    const now6 = at3();
+    const now6 = at2();
     if (now6) post({
       type: "editor_open",
       path: now6.path
     });
   }
-  async function load3() {
-    const now6 = at3(), mine2 = ++turn2;
+  async function load2() {
+    const now6 = at2(), mine2 = ++turn3;
     if (!now6 || now6.chart || now6.view === "copy") return;
     const key4 = now6.view + " " + now6.path;
     const show5 = (b) => {
-      if (mine2 !== turn2) return;
+      if (mine2 !== turn3) return;
       const was = body(), same2 = was?.key === key4 ? was : void 0, held4 = holds();
       if (same2 && tabled()) {
         setBody({
@@ -14272,15 +14393,15 @@
       if (held4 && !same2) focusView();
     };
     if (now6.view === "file") {
-      await calm2(now6.path);
+      await calm3(now6.path);
       const saves = savesOf(now6.path), wait2 = ask({
         type: "file",
         path: now6.path
       }), list5 = loadChanges(), got2 = await wait2;
-      await calm2(now6.path);
-      if (mine2 !== turn2) return;
+      await calm3(now6.path);
+      if (mine2 !== turn3) return;
       if (saves !== savesOf(now6.path)) {
-        void load3();
+        void load2();
         return;
       }
       if (got2.text !== void 0) show5({
@@ -14299,7 +14420,7 @@
       else {
         const kept5 = gone(now6.path, got2.why ?? "");
         await list5;
-        if (mine2 !== turn2) return;
+        if (mine2 !== turn3) return;
         if (kept5 && kept5 !== "open") show5({ file: {
           path: now6.path,
           got: kept5
@@ -14329,15 +14450,15 @@
     }
   }
   async function loadMarks() {
-    const now6 = at3(), mine2 = turn2;
+    const now6 = at2(), mine2 = turn3;
     if (now6?.view !== "file") return;
     const diff = changeOf(now6.path) ? (await ask({
       type: "change",
       path: now6.path
     })).diff : "";
-    if (mine2 === turn2) {
+    if (mine2 === turn3) {
       lines2 = marksOf(parseDiff(diff ?? ""));
-      mark(now6.path, lines2);
+      mark2(now6.path, lines2);
     }
   }
   var lines2 = /* @__PURE__ */ new Map();
@@ -14368,7 +14489,7 @@
   function turnText(path, on2) {
     asText(path, on2);
     pressed = on2 ? "" : path;
-    if (on2) void load3();
+    if (on2) void load2();
     focusView();
   }
   var pressed = "";
@@ -14389,7 +14510,7 @@
   var nameOf4 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf2 = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats2 = (p) => (() => {
-    var _el$ = _tmpl$90();
+    var _el$ = _tmpl$81();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -14410,8 +14531,8 @@
     })());
     return _el$;
   })();
-  var Button = (p) => (() => {
-    var _el$4 = _tmpl$229();
+  var Button2 = (p) => (() => {
+    var _el$4 = _tmpl$227();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     _el$4.addEventListener("click", () => p.press());
@@ -14424,7 +14545,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$7 = _tmpl$319();
+          var _el$7 = _tmpl$320();
           insert(_el$7, () => {
             return p.word;
           });
@@ -14462,10 +14583,10 @@
       const c = change(p.at);
       return Boolean(c && c.state !== "deleted" && !(p.at.card && c.state === "new"));
     });
-    var _el$8 = _tmpl$416();
+    var _el$8 = _tmpl$417();
     var _el$9 = _el$8.firstChild;
     var _el$10 = _el$9.nextSibling;
-    insert(_el$8, createComponent(Button, {
+    insert(_el$8, createComponent(Button2, {
       icon: "change",
       tip: "Change",
       get on() {
@@ -14473,7 +14594,7 @@
       },
       press: () => turnTo("change")
     }), _el$9);
-    insert(_el$8, createComponent(Button, {
+    insert(_el$8, createComponent(Button2, {
       icon: "whole",
       tip: "Whole file",
       get on() {
@@ -14573,7 +14694,7 @@
           var _el$23 = _tmpl$811();
           var _el$24 = _el$23.firstChild;
           var _el$25 = _el$24.nextSibling;
-          insert(_el$23, createComponent(Button, {
+          insert(_el$23, createComponent(Button2, {
             get icon() {
               return body()?.analysis ? "histogram" : "table";
             },
@@ -14585,7 +14706,7 @@
             },
             press: () => turnText(p.at.path, false)
           }), _el$24);
-          insert(_el$23, createComponent(Button, {
+          insert(_el$23, createComponent(Button2, {
             icon: "text",
             tip: "Text",
             get on() {
@@ -14602,7 +14723,7 @@
         return !!(body()?.chart && body()?.key === "file " + p.at.path);
       });
       return () => {
-        return _c$7() ? createComponent(Button, {
+        return _c$7() ? createComponent(Button2, {
           icon: "chart",
           tip: "Chart this file",
           press: () => post({
@@ -14618,7 +14739,7 @@
     })(), _el$18);
     return _el$11;
   }
-  var Large = (p) => createComponent(Button, {
+  var Large = (p) => createComponent(Button2, {
     icon: "large",
     get tip() {
       return p.tip;
@@ -14632,10 +14753,10 @@
   var Page = () => [
     memo(() => {
       return memo(() => {
-        return !!at3();
+        return !!at2();
       })() ? [createComponent(Tabs, {
         get on() {
-          return at3().path;
+          return at2().path;
         },
         gone: (path) => changeOf(path)?.state === "deleted",
         tip: (path) => path.startsWith(COPY) ? nameOf4(path) : short3(path),
@@ -14648,13 +14769,13 @@
               lit: true
             }),
             createComponent(Turn, { get at() {
-              return at3();
+              return at2();
             } }),
             createComponent(Large, { tip: "More room for the file" }),
-            createComponent(Button, {
+            createComponent(Button2, {
               icon: "close",
               get tip() {
-                return at3().view === "file" ? "Close" : "Close (Esc)";
+                return at2().view === "file" ? "Close" : "Close (Esc)";
               },
               press: close2
             })
@@ -14662,18 +14783,18 @@
         }
       }), memo(() => {
         return memo(() => {
-          return at3().view !== "copy";
+          return at2().view !== "copy";
         })() ? [createComponent(Show, {
           get when() {
-            return !at3().chart;
+            return !at2().chart;
           },
           get children() {
             return createComponent(PathRow, { get at() {
-              return at3();
+              return at2();
             } });
           }
         }), (() => {
-          var _el$26 = _tmpl$910();
+          var _el$26 = _tmpl$911();
           var _el$27 = _el$26.firstChild;
           var _el$28 = _el$27.nextSibling;
           var _el$29 = _el$28.nextSibling;
@@ -14683,7 +14804,7 @@
           var _el$33 = _el$32.nextSibling;
           insert(_el$26, createComponent(Show, {
             get when() {
-              return at3().chart;
+              return at2().chart;
             },
             keyed: true,
             children: (c) => createComponent(ChartTab, {
@@ -14741,17 +14862,17 @@
                 return file.got;
               },
               get line() {
-                return at3().line;
+                return at2().line;
               },
               get near() {
-                return at3().near;
+                return at2().near;
               },
               get more() {
                 return body()?.more ?? false;
               },
               onType: keepTab,
               ready: () => {
-                mark(file.path, lines2);
+                mark2(file.path, lines2);
                 hold();
                 if (holds()) focusView();
               },
@@ -14767,7 +14888,7 @@
                 return sheet();
               },
               get name() {
-                return nameOf4(at3().path);
+                return nameOf4(at2().path);
               }
             })
           }), _el$31);
@@ -14776,12 +14897,12 @@
               return body()?.picture;
             },
             children: (src) => (() => {
-              var _el$34 = _tmpl$109();
+              var _el$34 = _tmpl$1010();
               var _el$35 = _el$34.firstChild;
               effect2(() => {
                 return {
                   e: src(),
-                  t: nameOf4(at3().path)
+                  t: nameOf4(at2().path)
                 };
               }, ({ e, t }, _p$) => {
                 e !== _p$?.e && setAttribute(_el$35, "src", e);
@@ -14797,7 +14918,7 @@
               })() && body()?.why;
             },
             children: (why3) => (() => {
-              var _el$36 = _tmpl$119();
+              var _el$36 = _tmpl$1110();
               var _el$37 = _el$36.firstChild;
               insert(_el$37, why3);
               insert(_el$36, (() => {
@@ -14805,7 +14926,7 @@
                   return !body()?.sheet;
                 });
                 return () => {
-                  return _c$8() ? createComponent(Button, {
+                  return _c$8() ? createComponent(Button2, {
                     icon: "editor",
                     tip: "Opens this file there",
                     word: "Open in my editor",
@@ -14824,7 +14945,7 @@
     createComponent(TerminalPane, { get children() {
       return [createComponent(Show, {
         get when() {
-          return !at3();
+          return !at2();
         },
         get children() {
           return createComponent(Large, { tip: "More room" });
@@ -14842,7 +14963,7 @@
     } })
   ];
   function key2(e) {
-    const now6 = at3(), mine2 = e.target instanceof Node && root2.contains(e.target);
+    const now6 = at2(), mine2 = e.target instanceof Node && root2.contains(e.target);
     if (!now6 || e.defaultPrevented || inTerminal() || runOpen() || page3.contains("set-open") || !(mine2 || e.target === document.body)) return;
     let used3 = true;
     if (e.key === "Escape") {
@@ -14861,7 +14982,7 @@
     }
   }
   function overCard() {
-    const path = at3()?.path ?? "";
+    const path = at2()?.path ?? "";
     if (tabOf(path)?.keep) {
       go({
         view: "file",
@@ -14869,18 +14990,18 @@
       }, true);
       return;
     }
-    const next2 = take2(path);
+    const next2 = take(path);
     if (next2) toTab(next2, true);
     else close2(false);
   }
   var hold = () => {
     const its3 = new Set([...waiting3].map((id) => short3(cards.get(id)?.path ?? "")));
-    asked2((path) => its3.has(short3(path)));
+    asked3((path) => its3.has(short3(path)));
   };
   var soon = 0;
   var again3 = () => {
     clearTimeout(soon);
-    if (at3()) soon = window.setTimeout(() => void load3(), 120);
+    if (at2()) soon = window.setTimeout(() => void load2(), 120);
   };
   function leave() {
     forgetAll();
@@ -14919,7 +15040,7 @@
     });
     if (sessionStorage.getItem(LARGE) === "1") setSize2(true);
     new MutationObserver(() => {
-      if (!page3.contains("fv-open") && (at3() || terminalOn() || runOpen())) {
+      if (!page3.contains("fv-open") && (at2() || terminalOn() || runOpen())) {
         closeRun(false);
         hideTerminal();
         close2(false);
@@ -14949,8 +15070,8 @@
     local("approval", (m) => {
       waiting3.delete(card(m));
       hold();
-      if (at3()?.card && at3()?.card === card(m)) {
-        if (m.approved) setAt2((x) => x && {
+      if (at2()?.card && at2()?.card === card(m)) {
+        if (m.approved) setAt((x) => x && {
           ...x,
           card: ""
         });
@@ -14989,7 +15110,7 @@
         type: str2(e.type)
       });
       again3();
-      if (owed && !at3()) toTab(owed, true);
+      if (owed && !at2()) toTab(owed, true);
       owed = null;
     });
     for (const type3 of [
@@ -15004,7 +15125,7 @@
       "skipped",
       "card_answered"
     ]) hear(type3, (m) => {
-      if (at3()?.card && (m.id === void 0 || card(m) === at3()?.card)) overCard();
+      if (at2()?.card && (m.id === void 0 || card(m) === at2()?.card)) overCard();
     });
     for (const type3 of [
       "open_path",
@@ -15031,647 +15152,534 @@
     });
   }
 
-  // src/app/Terminal.tsx
-  var _tmpl$91 = /* @__PURE__ */ template(`<button type=button>`);
-  var _tmpl$230 = /* @__PURE__ */ template(`<div class=tm-next role=listbox aria-label=Suggestions>`);
-  var _tmpl$320 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
-  var _tmpl$417 = /* @__PURE__ */ template(`<kbd>Tab`);
-  var _tmpl$514 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$614 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!>`);
-  var _tmpl$713 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder="Find in terminal"aria-label="Find in the terminal"><span data-tip="Enter: older, Shift+Enter: newer"aria-live=polite>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<i class=tm-run>`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<div class=tm-copy>`);
-  var _tmpl$1010 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
-  var _tmpl$1110 = /* @__PURE__ */ template(`<p class=fv-foot role=status>`);
-  var PIECE3 = 64e3;
-  var UNSEEN = 64e3;
-  var SHOWN = "mentat-terminal";
-  var MAC2 = navigator.platform.startsWith("Mac");
-  var covers = matchMedia("(max-width: 599px), (max-height: 460px)");
-  var [shown4, setShown] = createSignal2(false);
-  var [runs2, setRuns] = createSignal2(false);
-  var [says3, setSays] = createSignal2({
-    folder: "",
-    own: false,
-    push: false,
-    note: "",
-    why: ""
+  // src/app/Left.tsx
+  var Left_exports = {};
+  __export(Left_exports, {
+    act: () => act,
+    focusLeft: () => focusLeft,
+    leftBusy: () => leftBusy,
+    mountLeft: () => mountLeft
   });
-  var [mark2, setMark] = createSignal2(null);
-  var [copied, setCopied] = createSignal2(false);
-  var [sought, setSought] = createSignal2(null);
-  var [list3, setList] = createSignal2(null);
-  var [found2, setFound] = createSignal2("");
-  var pane;
-  var box4;
-  var screen = null;
-  var typed3 = 0;
-  var seen2 = 0;
-  var asking = false;
-  var ticks = 0;
-  var its2 = 0;
-  var early = "";
-  var terminalOn = shown4;
-  var terminalRuns = runs2;
-  var coversFile = () => shown4() && covers.matches;
-  var inTerminal = () => Boolean(pane?.contains(document.activeElement));
-  function focusTerminal() {
-    if (says3().why) pane?.querySelector(".fv-why button")?.focus();
-    else screen?.focus();
-  }
-  var say = (now6) => {
-    setSays((was) => ({
-      ...was,
-      ...now6
-    }));
-    flush();
+
+  // src/app/look.ts
+  var LONG3 = 3e4;
+  var looking = true;
+  var running = false;
+  var began = 0;
+  var title = document.title;
+  var fresh2 = false;
+  var away = () => document.hidden || !document.hasFocus();
+  var draw2 = () => {
+    document.title = (fresh2 ? "(1) " : "") + title;
   };
-  function turn3(on2) {
-    const had = inTerminal();
-    if (on2) closeRun(false);
-    setShown(on2);
-    flush();
-    sessionStorage.setItem(SHOWN, on2 ? "1" : "0");
-    column2();
-    if (!on2 && had) document.getElementById("input")?.focus({ preventScroll: true });
+  function setTitle(t) {
+    title = t;
+    draw2();
   }
-  function hideTerminal() {
-    if (shown4()) turn3(false);
-  }
-  function turnTerminal(away4 = false) {
-    if (shown4() && (away4 || inTerminal())) {
-      hideTerminal();
-      return;
+  function news() {
+    if (away()) {
+      fresh2 = true;
+      draw2();
     }
-    openTerminal();
   }
-  function openTerminal(keys2 = true) {
-    if (!shown4()) turn3(true);
-    void open2().then(() => {
-      if (keys2) focusTerminal();
+  function look() {
+    if (looking === !away()) return;
+    looking = !looking;
+    tell({ type: "looking", on: looking });
+    if (looking) {
+      fresh2 = false;
+      draw2();
+    }
+  }
+  function runs2() {
+    if (!running) began = Date.now();
+    running = true;
+  }
+  function mountLook() {
+    for (const type3 of ["steered", "run_start"]) hear(type3, runs2);
+    for (const type3 of ["approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "ssh_job_end"]) hear(type3, news);
+    for (const type3 of ["done", "error", "cancelled"]) hear(type3, () => {
+      if (running && Date.now() - began >= LONG3) news();
+      running = false;
+    });
+    for (const type3 of ["focus", "blur", "load"]) window.addEventListener(type3, look);
+  }
+
+  // src/app/leftProjects.tsx
+  var leftProjects_exports = {};
+  __export(leftProjects_exports, {
+    BUSY: () => BUSY,
+    ProjectRow: () => ProjectRow,
+    TrustBox: () => TrustBox,
+    closePopup: () => closePopup,
+    mountProjects: () => mountProjects,
+    openProject: () => openProject,
+    openProjects: () => openProjects,
+    popupOpen: () => popupOpen,
+    projectKey: () => projectKey,
+    projectName: () => projectName,
+    step: () => step
+  });
+  var _tmpl$90 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
+  var _tmpl$321 = /* @__PURE__ */ template(`<i class=l-none>`);
+  var _tmpl$418 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
+  var _tmpl$514 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
+  var _tmpl$614 = /* @__PURE__ */ template(`<button aria-haspopup=menu><span>`);
+  var _tmpl$713 = /* @__PURE__ */ template(`<div class=l-project>`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
+  var BUSY = "Stop the run first";
+  var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
+  var CROSS2 = "M4 4l8 8M12 4l-8 8";
+  var ROW4 = 30;
+  var PAD2 = 13;
+  var MOST7 = 8;
+  var LEAST4 = 4 * ROW4 + 2 * PAD2;
+  var last2 = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
+  var [now4, setNow2] = createSignal2({
+    path: "",
+    name: ""
+  });
+  var [items, setItems] = createSignal2([]);
+  var [known2, setKnown] = createSignal2(false);
+  var [at3, setAt2] = createSignal2("");
+  var [room2, setRoom] = createSignal2(0);
+  var [up, setUp] = createSignal2(false);
+  var [trust, setTrust] = createSignal2(null);
+  var openers = {};
+  var popup;
+  var box4;
+  var opening = false;
+  var asked4 = 0;
+  var projectName = () => now4().name;
+  function take2(got2) {
+    if (got2.items) {
+      setItems(got2.items);
+      setKnown(true);
+    }
+    if (got2.now) setNow2({
+      path: got2.now,
+      name: got2.items?.find((p) => p.path === got2.now)?.name || last2(got2.now)
     });
   }
-  async function open2() {
-    if (!screen) {
-      await packed("term");
-      if (!box4 || !shown4()) return;
-      if (!window.mentatTerm) {
-        say({ why: "The terminal didn't load." });
-        return;
-      }
-      screen ??= new window.mentatTerm.Screen(box4, {
-        onKeys: type,
-        onSize: (rows2, cols) => {
-          if (runs2()) post({
-            type: "term_size",
-            turn: its2,
-            rows: rows2,
-            cols
+  var load3 = () => {
+    void ask({ type: "projects" }).then(take2);
+  };
+  async function openProject(path) {
+    if (path === now4().path) return "same";
+    if (opening) return "";
+    opening = true;
+    try {
+      if (!await mayLeave()) return "";
+      let got2 = await ask({
+        type: "project_open",
+        path
+      });
+      if (got2.type === "project_ask") {
+        const at6 = got2.path ?? path, yes = await question2(at6, got2.name || last2(at6));
+        if (!yes) {
+          post({
+            type: "project_trust",
+            path: at6,
+            yes
           });
-        },
-        onLink: link2,
-        onMark: (now6) => {
-          setMark(now6);
+          return "";
+        }
+        got2 = await ask({
+          type: "project_trust",
+          path: at6,
+          yes
+        });
+      }
+      if (got2.why) {
+        notice({
+          text: got2.why,
+          level: "warn"
+        });
+        return "";
+      }
+      if (got2.path === now4().path) return "same";
+      tell({
+        type: "project",
+        path: got2.path ?? path,
+        name: got2.name || last2(got2.path ?? path)
+      });
+      return "opened";
+    } finally {
+      opening = false;
+    }
+  }
+  async function openFolder() {
+    const path = await pickFolder({
+      title: "Open a folder",
+      yes: "Open"
+    });
+    if (path) await openProject(path);
+  }
+  async function openOther() {
+    const got2 = await pick2({
+      title: "Open a project",
+      items: [...items().map((p) => ({
+        value: p.path,
+        icon: "project",
+        label: p.name,
+        about: p.at,
+        on: p.path === now4().path
+      })), {
+        value: "",
+        icon: "folder",
+        label: "Open a folder"
+      }]
+    });
+    if (got2?.[0]) await openProject(got2[0]);
+    else if (got2) await openFolder();
+  }
+  function question2(path, name) {
+    return new Promise((done) => {
+      asked4 = performance.now();
+      setTrust({
+        path,
+        name,
+        answer: (yes) => {
+          setTrust(null);
           flush();
-        },
-        onFound: (now6) => {
-          setFound(now6);
-          flush();
-        },
-        onAsk: (line) => post({
-          type: "term_ask",
-          turn: its2,
-          line
-        }),
-        onList: (now6) => {
-          setList(now6);
-          flush();
-        },
-        onCopied: () => {
-          tick(true);
-          clearTimeout(ticks);
-          ticks = window.setTimeout(() => tick(false), 1200);
+          tell({ type: "keyboard" });
+          done(yes);
         }
       });
-    } else if (runs2()) {
-      screen.fit();
-      return;
-    }
-    say({ why: "" });
-    screen.fit();
-    post({
-      type: "term_open",
-      rows: screen.rows,
-      cols: screen.cols
+      flush();
+      box4?.focus();
     });
   }
-  function link2(url, meant2) {
-    if (meant2) window.mentatLink?.(url);
-    else say({ note: `${MAC2 ? "Cmd" : "Ctrl"}+click opens the address.` });
-  }
-  var tick = (on2) => {
-    setCopied(on2);
+  var popupOpen = () => at3() !== "";
+  function closePopup(back3 = false) {
+    const was = at3();
+    if (!was) return;
+    setAt2("");
     flush();
+    if (back3) openers[was]?.focus();
+  }
+  function openPopup(where2) {
+    const from4 = openers[where2]?.getBoundingClientRect(), under2 = innerHeight - (from4?.bottom ?? 0), over6 = from4?.top ?? 0;
+    const rises = where2 === "line" && under2 < LEAST4 && over6 > under2;
+    setUp(rises);
+    setRoom(Math.max(2, Math.min(MOST7, Math.floor(((rises ? over6 : under2) - 2 * PAD2) / ROW4) - 2)));
+    setAt2(where2);
+    flush();
+    (popup?.querySelector("[aria-current]") ?? popup?.querySelector("[role=menuitem]"))?.focus();
+  }
+  var openProjects = () => {
+    closePopup();
+    openPopup("line");
   };
-  function seek(text3) {
-    setSought(text3);
+  var shown4 = () => {
+    const all3 = items(), some2 = all3.slice(0, room2()), on2 = all3.find((p) => p.path === now4().path);
+    return !on2 || some2.includes(on2) ? some2 : [...some2.slice(0, -1), on2];
+  };
+  var more = () => items().length - shown4().length;
+  async function forget2(path) {
+    take2(await ask({
+      type: "project_forget",
+      path
+    }));
     flush();
-    screen?.find(text3);
+    if (popupOpen() && !popup?.contains(document.activeElement)) popup?.querySelector("[role=menuitem]")?.focus();
   }
-  function openFind2() {
-    if (!runs2() || !screen) return;
-    if (sought() === null) seek(screen.chosen);
-    const input2 = pane?.querySelector(".fv-find input");
-    input2?.focus();
-    input2?.select();
-  }
-  function closeFind2() {
-    if (sought() === null) return;
-    setSought(null);
-    setFound("");
-    flush();
-    screen?.stopFind();
-    screen?.focus();
-  }
-  function findKeys(e) {
-    if (e.isComposing) return;
-    if (e.key === "Enter") screen?.find(sought() ?? "", e.shiftKey ? 1 : -1);
-    else if (e.key === "Escape") closeFind2();
-    else return;
-    e.preventDefault();
-  }
-  function type(text3) {
-    if (says3().why) return;
-    if (says3().note) say({ note: "" });
-    if (!runs2()) {
-      early = (early + text3).slice(0, PIECE3);
+  function press(e, p, busy2, go2) {
+    if (closest(e, ".l-x")) {
+      void forget2(p.path);
       return;
     }
-    for (let at6 = 0; at6 < text3.length; at6 += PIECE3) post({
-      type: "term_keys",
-      turn: its2,
-      n: ++typed3,
-      text: text3.slice(at6, at6 + PIECE3)
-    });
+    if (busy2 && p.path !== now4().path) return;
+    go2();
+    void openProject(p.path);
   }
-  async function paste(e) {
-    if (e.target instanceof HTMLInputElement) return;
-    const text3 = e.clipboardData?.getData("text/plain") ?? "";
-    e.preventDefault();
-    e.stopPropagation();
-    if (!text3 || !screen || !runs2()) return;
-    const lines3 = text3.replace(/(\r\n?|\n)$/, "").split(/\r\n?|\n/).length;
-    if (/[\r\n]/.test(text3) && !screen.holds && !await confirm(lines3 > 1 ? `Paste ${lines3} lines? This shell runs each one at once.` : "Paste this line? This shell runs it at once.", "Paste", "tick")) return;
-    screen.paste(text3);
-  }
-  function drawn2(n2) {
-    if (n2 - seen2 < UNSEEN) return;
-    seen2 = n2;
-    post({
-      type: "term_seen",
-      turn: its2,
-      n: n2
-    });
-  }
-  function started(text3, n2) {
-    setRuns(true);
-    seen2 = n2;
-    if (!screen) {
-      if (shown4()) void open2();
-      return;
-    }
-    screen.clear();
-    if (!text3) return;
-    const { rows: rows2, cols } = screen;
-    screen.write(text3, () => {
-      post({
-        type: "term_size",
-        turn: its2,
-        rows: rows2 - 1,
-        cols
-      });
-      post({
-        type: "term_size",
-        turn: its2,
-        rows: rows2,
-        cols
-      });
-    }, true);
-  }
-  function ended2(said3) {
-    const why3 = said3.replace(/[^.!?]$/, "$&.");
-    early = "";
-    if (!why3 && !runs2()) return;
-    setRuns(false);
-    setSought(null);
-    setFound("");
-    screen?.stopFind();
-    if (why3) say({
-      why: why3,
-      note: ""
-    });
-    else {
-      say({ note: "" });
-      hideTerminal();
-    }
-  }
-  async function end() {
-    if (runs2()) post({
-      type: "term_close",
-      turn: its2
-    });
-    else hideTerminal();
-  }
-  var onCopy = (e) => e.target instanceof Element && e.target.closest(".tm-copy") !== null;
-  function moved5(e) {
-    if (e.pointerType === "touch") return;
-    if (onCopy(e)) screen?.stay();
-    else screen?.over(e.buttons ? null : e.clientY);
-  }
-  var Button2 = (p) => (() => {
-    var _el$ = _tmpl$91();
-    _el$.addEventListener("click", () => p.press());
-    insert(_el$, createComponent(FileIcon, { get name() {
-      return p.icon;
-    } }));
-    effect2(() => {
-      return {
-        e: readShallow(["fv-btn", p.cls]),
-        t: p.tip,
-        a: p.tip
+  var Popup = (p) => {
+    const off3 = () => p.busy ? "true" : void 0, why3 = () => p.busy ? BUSY : void 0;
+    var _el$ = _tmpl$90();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    var _el$4 = _el$3.firstChild;
+    ref(() => {
+      return (e) => {
+        popup = e;
       };
-    }, ({ e, t, a }, _p$) => {
-      className(_el$, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$, "aria-label", t);
-      a !== _p$?.a && setAttribute(_el$, "data-tip", a);
-    });
-    return _el$;
-  })();
-  var isRow = (r) => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === "string");
-  var Next = (p) => (() => {
-    var _el$2 = _tmpl$230();
-    _el$2.addEventListener("pointerdown", (e) => e.preventDefault());
-    insert(_el$2, createComponent(For, {
+    }, _el$);
+    insert(_el$, createComponent(For, {
       get each() {
-        return p.its.rows;
+        return shown4();
       },
-      children: (row, i) => (() => {
-        var _el$3 = _tmpl$320();
-        var _el$4 = _el$3.firstChild;
-        var _el$5 = _el$4.nextSibling;
-        _el$3.addEventListener("click", () => {
-          screen?.press(i());
-          screen?.focus();
-        });
-        insert(_el$4, createComponent(Name, {
-          get name() {
-            return row[1];
-          },
-          get word() {
-            return p.its.word;
+      keyed: (x) => x.path,
+      children: (x) => {
+        const on2 = () => x().path === now4().path;
+        var _el$5 = _tmpl$228();
+        var _el$6 = _el$5.firstChild;
+        var _el$7 = _el$6.nextSibling;
+        var _el$8 = _el$7.nextSibling;
+        _el$5.addEventListener("keydown", (e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (!e.repeat) press(e, x(), p.busy, p.go);
+          } else if (e.key === "Delete" && !on2()) {
+            e.preventDefault();
+            void forget2(x().path);
           }
-        }));
-        insert(_el$5, () => {
-          return row[2];
         });
-        insert(_el$3, (() => {
-          var _c$ = memo(() => {
-            return i() === p.its.lit;
+        _el$5.addEventListener("click", (e) => press(e, x(), p.busy, p.go));
+        insert(_el$5, (() => {
+          var _c$2 = memo(() => {
+            return !!on2();
           });
           return () => {
-            return _c$() ? _tmpl$417() : void 0;
+            return _c$2() ? createComponent(LineIcon, {
+              d: TICK,
+              w: 1.4
+            }) : _tmpl$321();
           };
-        })(), null);
-        effect2(() => i() === p.its.lit ? "true" : "false", (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$3, "aria-selected", _v$);
+        })(), _el$6);
+        insert(_el$6, () => {
+          return x().name;
         });
-        return _el$3;
-      })()
-    }));
-    effect2(() => {
-      return {
-        e: p.its.top + "px",
-        t: `max(8px, min(${p.its.left - 1}px, 100% - 408px))`
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && setStyleProperty(_el$2, "top", e);
-      t !== _p$?.t && setStyleProperty(_el$2, "left", t);
-    });
-    return _el$2;
-  })();
-  var Name = (p) => {
-    const at6 = () => p.word ? p.name.indexOf(p.word) : -1;
-    return memo(() => {
-      return memo(() => {
-        return at6() >= 0;
-      })() ? [
-        memo(() => {
-          return p.name.slice(0, at6());
-        }),
-        (() => {
-          var _el$7 = _tmpl$514();
-          insert(_el$7, () => {
-            return p.word;
+        insert(_el$7, () => {
+          return x().at;
+        });
+        insert(_el$5, (() => {
+          var _c$3 = memo(() => {
+            return !on2();
           });
-          return _el$7;
-        })(),
-        memo(() => {
-          return p.name.slice(at6() + p.word.length);
-        })
-      ] : p.name;
-    });
-  };
-  var TerminalPane = (p) => {
-    onSettled(() => {
-      pane?.addEventListener("paste", (e) => void paste(e), true);
-      pane?.addEventListener("keydown", (e) => {
-        if (!isKey(e, "f") || e.altKey || (MAC2 ? !e.metaKey || e.ctrlKey || e.shiftKey : !e.ctrlKey || !e.shiftKey || e.metaKey)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        openFind2();
-      }, true);
-      pane?.addEventListener("keydown", (e) => e.stopPropagation());
-    });
-    var _el$8 = _tmpl$614();
-    var _el$9 = _el$8.firstChild;
-    var _el$10 = _el$9.firstChild;
-    var _el$11 = _el$10.nextSibling;
-    var _el$12 = _el$11.nextSibling;
-    var _el$13 = _el$12.nextSibling;
-    var _el$14 = _el$13.nextSibling;
-    var _el$15 = _el$14.nextSibling;
-    var _el$16 = _el$15.nextSibling;
-    var _el$17 = _el$16.nextSibling;
-    var _el$18 = _el$9.nextSibling;
-    var _el$19 = _el$18.firstChild;
-    var _el$20 = _el$19.nextSibling;
-    var _el$21 = _el$20.nextSibling;
-    var _el$22 = _el$21.nextSibling;
-    var _el$23 = _el$22.nextSibling;
-    ref(() => {
-      return (el) => {
-        pane = el;
-      };
-    }, _el$8);
-    insert(_el$9, createComponent(FileIcon, { name: "terminal" }), _el$10);
-    insert(_el$10, () => {
-      return says3().folder;
-    });
-    insert(_el$9, () => {
-      return p.children;
-    }, _el$11);
-    insert(_el$9, (() => {
-      var _c$2 = memo(() => {
-        return sought() !== null;
+          return () => {
+            return _c$3() ? (() => {
+              var _el$10 = _tmpl$418();
+              insert(_el$10, createComponent(LineIcon, {
+                d: CROSS2,
+                w: 1.8
+              }));
+              effect2(() => "Forget " + x().name, (_v$, _$p) => {
+                _v$ !== _$p && setAttribute(_el$10, "aria-label", _v$);
+              });
+              return _el$10;
+            })() : void 0;
+          };
+        })(), _el$8);
+        effect2(() => {
+          return {
+            e: on2() ? "true" : void 0,
+            t: on2() ? void 0 : off3(),
+            a: on2() ? x().path : why3() ?? x().path
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$5, "aria-current", e);
+          t !== _p$?.t && setAttribute(_el$5, "aria-disabled", t);
+          a !== _p$?.a && setAttribute(_el$5, "data-tip", a);
+        });
+        return _el$5;
+      }
+    }), _el$2);
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!more();
       });
       return () => {
-        return _c$2() ? (() => {
-          var _el$24 = _tmpl$713();
-          var _el$25 = _el$24.firstChild;
-          var _el$26 = _el$25.nextSibling;
-          _el$25.addEventListener("keydown", findKeys);
-          _el$25.addEventListener("input", (e) => seek(e.currentTarget.value));
-          insert(_el$26, found2);
-          effect2(() => sought() ?? "", (_v$) => {
-            _el$25.value = _v$ ?? "";
+        return _c$() ? (() => {
+          var _el$11 = _tmpl$514();
+          var _el$12 = _el$11.firstChild;
+          _el$11.addEventListener("click", () => {
+            if (!p.busy) {
+              p.go();
+              void openOther();
+            }
           });
-          return _el$24;
-        })() : void 0;
-      };
-    })(), _el$12);
-    insert(_el$9, (() => {
-      var _c$3 = memo(() => {
-        return !!runs2();
-      });
-      return () => {
-        return _c$3() ? createComponent(Button2, {
-          icon: "find",
-          tip: `Find (${MAC2 ? "⌘F" : "Ctrl+Shift+F"})`,
-          press: openFind2
-        }) : void 0;
-      };
-    })(), _el$13);
-    insert(_el$9, (() => {
-      var _c$4 = memo(() => {
-        return !!(runs2() && says3().push);
-      });
-      return () => {
-        return _c$4() ? createComponent(Button2, {
-          icon: "push",
-          tip: "Push commits",
-          press: () => post({
-            type: "term_push",
-            turn: its2
-          })
-        }) : void 0;
-      };
-    })(), _el$14);
-    insert(_el$9, (() => {
-      var _c$5 = memo(() => {
-        return !!says3().own;
-      });
-      return () => {
-        return _c$5() ? createComponent(Button2, {
-          icon: "out",
-          tip: "Own terminal, outside Sietch",
-          press: () => post({ type: "term_own" })
-        }) : void 0;
-      };
-    })(), _el$15);
-    insert(_el$9, createComponent(Button2, {
-      icon: "hide",
-      tip: "Hide",
-      cls: "tm-hide",
-      press: hideTerminal
-    }), _el$16);
-    insert(_el$9, createComponent(Button2, {
-      icon: "close",
-      get tip() {
-        return runs2() ? "End shell" : "Close";
-      },
-      press: () => void end()
-    }), _el$17);
-    _el$18.addEventListener("pointerup", (e) => {
-      if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true);
-    });
-    _el$18.addEventListener("pointerleave", (e) => {
-      if (e.pointerType !== "touch") screen?.over(null);
-    });
-    _el$18.addEventListener("pointermove", moved5);
-    ref(() => {
-      return (el) => {
-        box4 = el;
-      };
-    }, _el$19);
-    insert(_el$18, (() => {
-      var _c$6 = memo(() => {
-        return !!mark2();
-      });
-      return () => {
-        return _c$6() ? [(() => {
-          var _el$27 = _tmpl$812();
+          insert(_el$11, createComponent(LineIcon, {
+            d: "M4 8h.01M8 8h.01M12 8h.01",
+            w: 1.8
+          }), _el$12);
+          insert(_el$12, () => {
+            return more() + " more";
+          });
           effect2(() => {
             return {
-              e: mark2().top + "px",
-              t: mark2().height + "px"
+              e: off3(),
+              t: why3()
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setStyleProperty(_el$27, "top", e);
-            t !== _p$?.t && setStyleProperty(_el$27, "height", t);
+            e !== _p$?.e && setAttribute(_el$11, "aria-disabled", e);
+            t !== _p$?.t && setAttribute(_el$11, "data-tip", t);
           });
-          return _el$27;
-        })(), memo(() => {
-          return memo(() => {
-            return !!mark2().copies;
-          })() ? (() => {
-            var _el$28 = _tmpl$911();
-            insert(_el$28, createComponent(Button2, {
-              get icon() {
-                return copied() ? "done" : "copy";
-              },
-              get tip() {
-                return copied() ? "Copied" : "Copy output";
-              },
-              press: () => {
-                screen?.copy();
-                screen?.focus();
-              }
-            }));
-            effect2(() => mark2().top + "px", (_v$) => {
-              setStyleProperty(_el$28, "top", _v$);
-            });
-            return _el$28;
-          })() : void 0;
-        })] : void 0;
+          return _el$11;
+        })() : void 0;
       };
-    })(), _el$20);
-    insert(_el$18, (() => {
-      var _c$7 = memo(() => {
-        return !!list3();
-      });
-      return () => {
-        return _c$7() ? createComponent(Next, { get its() {
-          return list3();
-        } }) : void 0;
-      };
-    })(), _el$21);
-    insert(_el$18, createComponent(Show, {
-      get when() {
-        return says3().why;
-      },
-      children: (why3) => (() => {
-        var _el$29 = _tmpl$1010();
-        var _el$30 = _el$29.firstChild;
-        insert(_el$30, why3);
-        insert(_el$29, createComponent(Button2, {
-          icon: "again",
-          tip: "New shell",
-          press: () => void open2().then(focusTerminal)
-        }), null);
-        return _el$29;
-      })()
-    }), _el$22);
-    insert(_el$18, createComponent(Show, {
-      get when() {
-        return says3().note;
-      },
-      children: (note2) => (() => {
-        var _el$31 = _tmpl$1110();
-        insert(_el$31, note2);
-        return _el$31;
-      })()
-    }), _el$23);
-    effect2(() => !!shown4(), (_v$, _$p) => {
-      _v$ !== _$p && _el$8.classList.toggle("on", _v$);
+    })(), _el$3);
+    _el$3.addEventListener("click", () => {
+      if (!p.busy) {
+        p.go();
+        void openFolder();
+      }
     });
-    return _el$8;
+    insert(_el$3, createComponent(FolderIcon, { add: true }), _el$4);
+    effect2(() => {
+      return {
+        e: !!up(),
+        t: off3(),
+        a: why3()
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("up", e);
+      t !== _p$?.t && setAttribute(_el$3, "aria-disabled", t);
+      a !== _p$?.a && setAttribute(_el$3, "data-tip", a);
+    });
+    return _el$;
   };
-  function mountTerminal() {
-    hear("term", (m) => {
-      if (m.on !== true) {
-        ended2(typeof m.why === "string" ? m.why : "");
-        return;
+  var Named = (p) => [(() => {
+    var _el$13 = _tmpl$614();
+    var _el$14 = _el$13.firstChild;
+    _el$13.addEventListener("click", () => {
+      const was = at3();
+      closePopup();
+      if (was !== p.where) openPopup(p.where);
+    });
+    ref(() => {
+      return (e) => {
+        openers[p.where] = e;
+      };
+    }, _el$13);
+    insert(_el$13, () => {
+      return p.children;
+    }, _el$14);
+    insert(_el$14, () => {
+      return now4().name || (known2() ? "Open a project" : "");
+    });
+    effect2(() => {
+      return {
+        e: readShallow([p.cls, { open: at3() === p.where }]),
+        t: at3() === p.where ? "true" : "false",
+        a: "Project: " + now4().name,
+        o: popupOpen() ? void 0 : now4().path || void 0
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      className(_el$13, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$13, "aria-expanded", t);
+      a !== _p$?.a && setAttribute(_el$13, "aria-label", a);
+      o !== _p$?.o && setAttribute(_el$13, "data-tip", o);
+    });
+    return _el$13;
+  })(), memo(() => {
+    return memo(() => {
+      return at3() === p.where;
+    })() ? createComponent(Popup, {
+      get busy() {
+        return p.busy;
+      },
+      get go() {
+        return p.go;
       }
-      say({
-        folder: typeof m.folder === "string" ? m.folder : "",
-        own: m.own === true,
-        push: m.push === true,
-        why: ""
-      });
-      if (!runs2() && !shown4() && sessionStorage.getItem(SHOWN) === "1") turn3(true);
-      its2 = typeof m.turn === "number" ? m.turn : 0;
-      started(typeof m.text === "string" ? m.text : "", typeof m.n === "number" ? m.n : 0);
-      flush();
-      if (early) {
-        const text3 = early;
-        early = "";
-        type(text3);
+    }) : void 0;
+  })];
+  var ProjectRow = (p) => (() => {
+    var _el$15 = _tmpl$713();
+    insert(_el$15, createComponent(Named, {
+      where: "left",
+      cls: "row",
+      get busy() {
+        return p.busy;
+      },
+      get go() {
+        return p.go;
+      },
+      get children() {
+        return createComponent(FolderIcon, { get open() {
+          return p.open;
+        } });
       }
-    });
-    hear("term_out", (m) => {
-      const n2 = typeof m.n === "number" ? m.n : 0;
-      if (screen && typeof m.text === "string") screen.write(m.text, () => drawn2(n2));
-      else drawn2(n2);
-    });
-    hear("term_rows", (m) => {
-      if (typeof m.line === "string" && Array.isArray(m.rows)) screen?.next(m.line, m.rows.filter(isRow));
-    });
-    hear("term_note", (m) => {
-      if (typeof m.text === "string") say({ note: m.text });
-    });
-    hear("term_push", (m) => {
-      const answer = (yes) => post({
-        type: "term_push",
-        turn: its2,
-        yes: yes ? m.id : ""
+    }));
+    return _el$15;
+  })();
+  var TrustBox = () => memo(() => {
+    return memo(() => {
+      return !!trust();
+    })() ? (() => {
+      var _el$16 = _tmpl$812();
+      var _el$17 = _el$16.firstChild;
+      var _el$18 = _el$17.firstChild;
+      var _el$19 = _el$18.nextSibling;
+      var _el$20 = _el$19.nextSibling;
+      var _el$21 = _el$20.nextSibling;
+      _el$16.addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) trust().answer(false);
       });
-      if (asking || typeof m.text !== "string") {
-        answer(false);
-        return;
-      }
-      asking = true;
-      void confirm(m.text, "Push", "tick", m.calm === true).then((yes) => {
-        asking = false;
-        answer(yes);
-        focusTerminal();
+      ref(() => {
+        return (e) => {
+          box4 = e;
+        };
+      }, _el$17);
+      insert(_el$19, () => {
+        return trust().path;
       });
+      insert(_el$21, createComponent(YesNo, {
+        yes: "Yes, open it",
+        no: "No",
+        answer: (yes) => trust().answer(yes)
+      }));
+      return _el$16;
+    })() : void 0;
+  });
+  function projectKey(e) {
+    const open3 = trust();
+    if (open3) {
+      const buttons = [...box4?.querySelectorAll("button") ?? []], at6 = buttons.findIndex((b) => b === document.activeElement);
+      if (e.key === "Escape") open3.answer(false);
+      else if (e.key === "Enter" || e.key === " " && at6 === 1) {
+        if (at6 === 0 && !e.repeat) open3.answer(false);
+        else if (keySays(e, box4, asked4)) open3.answer(true);
+      } else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at6 < 0 ? 1 : 1 - at6]?.focus();
+      else return false;
+      return true;
+    }
+    if (!popupOpen()) return false;
+    if (e.key === "Escape" || e.key === "Tab") closePopup(true);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") step(popup, e.key === "ArrowDown" ? 1 : -1);
+    else return false;
+    return true;
+  }
+  function step(where2, by) {
+    const rows2 = [...where2?.querySelectorAll(".row:not(.roof)") ?? []].filter((r) => r.checkVisibility());
+    const at6 = rows2.findIndex((r) => r === document.activeElement);
+    rows2[(at6 < 0 ? by > 0 ? 0 : -1 : at6 + by + rows2.length) % rows2.length]?.focus();
+  }
+  function mountProjects(onNew, busy2) {
+    const toBox2 = () => {
+      closePopup();
+      tell({ type: "keyboard" });
+    };
+    window.addEventListener("DOMContentLoaded", () => {
+      render(() => createComponent(Named, {
+        where: "line",
+        cls: "p-name",
+        get busy() {
+          return busy2();
+        },
+        go: toBox2,
+        get children() {
+          return createComponent(FolderIcon, {});
+        }
+      }), byId("projectLine"));
     });
-    hear("term_gh", (m) => {
-      if (asking || !isGhCard(m)) {
-        post({
-          type: "term_push",
-          turn: its2,
-          yes: ""
-        });
-        return;
-      }
-      asking = true;
-      void show3((done) => createComponent(GhBox, {
-        o: m,
-        done
-      })).then((yes) => {
-        asking = false;
-        post({
-          type: "term_push",
-          turn: its2,
-          yes: yes ? m.id : ""
-        });
-        focusTerminal();
+    load3();
+    hear("project_needed", () => {
+      void (items().length ? openOther() : openFolder());
+    });
+    hear("project", (m) => {
+      if (typeof m.path === "string") setNow2({
+        path: m.path,
+        name: typeof m.name === "string" ? m.name : last2(m.path)
       });
+      onNew();
+      load3();
     });
-    hear("term_runs", (m) => {
-      if (asking || typeof m.text !== "string") return;
-      asking = true;
-      void confirm(`${m.text} End the shell with it?`, "End it", "trash").then((yes) => {
-        asking = false;
-        if (yes) post({
-          type: "term_close",
-          turn: its2,
-          sure: true
-        });
-        else focusTerminal();
-      });
-    });
+    window.addEventListener("pointerdown", (e) => {
+      if (popupOpen() && !closest(e, ".l-project, #projectLine")) closePopup();
+    }, true);
+    window.addEventListener("resize", () => closePopup());
   }
 
   // src/app/Tree.tsx
@@ -15739,10 +15747,10 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$100 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
-  var _tmpl$321 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
-  var _tmpl$418 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$91 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$229 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
+  var _tmpl$322 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
+  var _tmpl$419 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$515 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
   var ROW5 = matchMedia("(pointer: coarse)").matches ? 30 : 24;
   var DEEP = 5;
@@ -16046,7 +16054,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + (f.depth + 1) * STEP2 : -9;
     };
-    var _el$ = _tmpl$100();
+    var _el$ = _tmpl$91();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -16157,7 +16165,7 @@
       size3.observe(el);
       return () => size3.disconnect();
     });
-    var _el$5 = _tmpl$231();
+    var _el$5 = _tmpl$229();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
@@ -16183,7 +16191,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$15 = _tmpl$321();
+          var _el$15 = _tmpl$322();
           insert(_el$15, where);
           return _el$15;
         })() : void 0;
@@ -16249,7 +16257,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$16 = _tmpl$418();
+          var _el$16 = _tmpl$419();
           insert(_el$16, empty2);
           return _el$16;
         })() : void 0;
@@ -16335,10 +16343,10 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$101 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
-  var _tmpl$233 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
-  var _tmpl$322 = /* @__PURE__ */ template(`<b class=state><!><!>`);
-  var _tmpl$419 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
+  var _tmpl$100 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$230 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$323 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$420 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$516 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$615 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$714 = /* @__PURE__ */ template(`<div class=l-back>`);
@@ -16412,11 +16420,6 @@
       id
     });
   }
-  function showFiles() {
-    if (treeMode() !== "files") showTree("files");
-    tell({ type: "left_open" });
-    focusTree();
-  }
   var focusLeft = () => (side?.querySelector(".chat.on") ?? side?.querySelector(".row"))?.focus();
   function remove(id) {
     dropped = [...list4?.querySelectorAll(".row") ?? []].findIndex((r) => r.contains(document.activeElement));
@@ -16434,7 +16437,7 @@
   }
   var Act = (p) => {
     const off3 = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$101();
+    var _el$ = _tmpl$100();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -16450,21 +16453,23 @@
     effect2(() => {
       return {
         e: !!p.on,
-        t: p.on === void 0 ? void 0 : p.on ? "true" : "false",
-        a: off3() ? "true" : void 0,
-        o: off3() ? BUSY : p.tip
+        t: p.act,
+        a: p.on === void 0 ? void 0 : p.on ? "true" : "false",
+        o: off3() ? "true" : void 0,
+        i: off3() ? BUSY : p.tip
       };
-    }, ({ e, t, a, o }, _p$) => {
+    }, ({ e, t, a, o, i }, _p$) => {
       e !== _p$?.e && _el$.classList.toggle("on", e);
-      t !== _p$?.t && setAttribute(_el$, "aria-pressed", t);
-      a !== _p$?.a && setAttribute(_el$, "aria-disabled", a);
-      o !== _p$?.o && setAttribute(_el$, "data-tip", o);
+      t !== _p$?.t && setAttribute(_el$, "data-act", t);
+      a !== _p$?.a && setAttribute(_el$, "aria-pressed", a);
+      o !== _p$?.o && setAttribute(_el$, "aria-disabled", o);
+      i !== _p$?.i && setAttribute(_el$, "data-tip", i);
     });
     return _el$;
   };
   var Chat = (p) => {
     const off3 = () => got().busy && !p.c.on;
-    var _el$4 = _tmpl$233();
+    var _el$4 = _tmpl$230();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     var _el$7 = _el$6.nextSibling;
@@ -16482,7 +16487,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$322();
+          var _el$8 = _tmpl$323();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, (() => {
@@ -16490,7 +16495,7 @@
               return !!got().waiting;
             });
             return () => {
-              return _c$3() ? _tmpl$419() : void 0;
+              return _c$3() ? _tmpl$420() : void 0;
             };
           })(), _el$9);
           insert(_el$8, (() => {
@@ -16811,6 +16816,260 @@
     }, { once: true });
   }
 
+  // src/app/Drop.tsx
+  var _tmpl$101 = /* @__PURE__ */ template(`<div><p><b></b><span>`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<div>`);
+  var PIECE4 = 4 * 1024 * 1024;
+  var SOON = 400;
+  var GONE2 = 700;
+  var FADE = 150;
+  var [hangs, setHangs] = createSignal2(false);
+  var [over5, setOver] = createSignal2("");
+  var [look2, setLook] = createSignal2("");
+  var away2 = 0;
+  var own2 = false;
+  var hide2 = () => {
+    clearTimeout(away2);
+    setHangs(false);
+    setOver("");
+    setLook("");
+    flush();
+  };
+  function showPlaces(on2) {
+    if (!on2 && look2() !== "look") return;
+    clearTimeout(away2);
+    if (on2) setHangs(true);
+    else away2 = window.setTimeout(hide2, FADE);
+    setOver("");
+    setLook(on2 ? "look" : "leave");
+    flush();
+  }
+  var placeAt = (e) => {
+    if (!projectName()) return "new";
+    const at6 = e.target instanceof Element ? e.target.closest("[data-place]")?.dataset.place : void 0;
+    return at6 === "new" ? leftBusy() ? "" : "new" : at6 === "here" ? "here" : "";
+  };
+  var mine = (e) => !own2 && Boolean(e.dataTransfer?.types.includes("Files")) && !document.querySelector("#dialogs:not(.aside) .dl-over, .l-trust") && !document.body.inert;
+  function dragover(e) {
+    if (!mine(e) || !e.dataTransfer) return;
+    clearTimeout(away2);
+    away2 = window.setTimeout(hide2, GONE2);
+    setHangs(true);
+    setLook("");
+    setOver(placeAt(e));
+    flush();
+    e.dataTransfer.dropEffect = over5() ? "copy" : "none";
+  }
+  function drop3(e) {
+    const place2 = mine(e) && hangs() ? placeAt(e) : "", items2 = [...e.dataTransfer?.items ?? []].filter((i) => i.kind === "file");
+    const folder2 = items2.some((i) => i.webkitGetAsEntry()?.isDirectory), files3 = items2.flatMap((i) => i.getAsFile() ?? []);
+    hide2();
+    if (!place2) return;
+    if (folder2) notice({
+      text: "Drop files, not folders. A folder opens as a project on the left.",
+      level: "warn"
+    });
+    else if (files3.length) void add2(files3, place2 === "new");
+  }
+  var isData = (name) => /\.(csv|tsv|parquet|jmp)$/i.test(name);
+  var cleared = () => {
+  };
+  async function add2(files3, fresh3) {
+    const warn = (text3) => notice({
+      text: text3,
+      level: "warn"
+    });
+    if (copying()) {
+      warn("Wait until the files before are added.");
+      return;
+    }
+    const first5 = Math.max(0, files3.findIndex((f) => isData(f.name))), name = files3[first5]?.name ?? "", size3 = files3.reduce((n2, f) => n2 + f.size, 0);
+    let stopped = false, drop4 = "", shown6 = false, late3 = false;
+    const show5 = () => {
+      if (late3 && drop4) {
+        shown6 = true;
+        showCopy(name);
+      }
+    };
+    const stop4 = () => {
+      stopped = true;
+      post({
+        type: "drop_stop",
+        drop: drop4
+      });
+      end2();
+    };
+    const end2 = () => {
+      clearTimeout(soon3);
+      setCopying(null);
+      if (shown6) shown6 = endCopy(name);
+    };
+    setCopying({
+      name,
+      files: files3.length,
+      size: size3,
+      done: 0,
+      stop: stop4
+    });
+    const soon3 = window.setTimeout(() => {
+      late3 = true;
+      show5();
+    }, SOON);
+    const began2 = await ask({
+      type: "drop_begin",
+      new: fresh3,
+      files: files3.map((f) => ({
+        name: f.name,
+        size: f.size
+      }))
+    });
+    if (!began2.drop) {
+      end2();
+      warn(began2.why ?? "The files couldn't be added.");
+      return;
+    }
+    drop4 = began2.drop;
+    show5();
+    let done = 0;
+    for (const [n2, f] of files3.entries()) for (let at6 = 0; at6 < f.size && !stopped; at6 += PIECE4) {
+      let data;
+      try {
+        data = await f.slice(at6, at6 + PIECE4).arrayBuffer();
+      } catch {
+        stop4();
+        warn(`${f.name} can't be read, or it changed meanwhile. Nothing was added.`);
+        return;
+      }
+      if (stopped) return;
+      if (!await piece(`${drop4} ${n2} ${at6}`, data)) break;
+      done += data.byteLength;
+      const now6 = copying();
+      if (now6 && !stopped) setCopying({
+        ...now6,
+        done
+      });
+    }
+    if (stopped) return;
+    const got2 = await ask({
+      type: "drop_end",
+      drop: drop4
+    });
+    if (stopped) return;
+    const path = got2.paths?.[first5];
+    if (got2.why || !path || !got2.folder) {
+      end2();
+      warn(got2.why ?? "The files couldn't be added.");
+      return;
+    }
+    const looked = !shown6 || endCopy(name, true);
+    shown6 = false;
+    end2();
+    if (got2.cleaned?.length) warn(`Password removed from ${got2.cleaned.join(", ")}. Have it changed.`);
+    if (fresh3 || !projectName()) {
+      const ready = new Promise((ok) => {
+        cleared = ok;
+      }), how = await openProject(got2.folder);
+      if (!how) {
+        warn(`${name} is in ${got2.folder}.`);
+        return;
+      }
+      if (how === "opened") await ready;
+    } else {
+      tell({ type: "files_added" });
+      if (got2.apart) warn("This chat works in its own copy, without the new files.");
+    }
+    if (files3.length > 1 && treeMode() !== "files") showTree("files");
+    if (looked) openFile(path);
+    else notice({ text: `${name} is added.` });
+  }
+  var Spot = (p) => (() => {
+    var _el$ = _tmpl$101();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    insert(_el$2, createComponent(FileIcon, { get name() {
+      return p.icon;
+    } }), _el$3);
+    insert(_el$3, () => {
+      return p.head;
+    });
+    insert(_el$4, () => {
+      return p.say;
+    });
+    effect2(() => {
+      return {
+        e: !!(over5() === p.place),
+        t: p.place
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$, "data-place", t);
+    });
+    return _el$;
+  })();
+  var Places = () => memo(() => {
+    return memo(() => {
+      return !!hangs();
+    })() ? (() => {
+      var _el$5 = _tmpl$231();
+      insert(_el$5, (() => {
+        var _c$ = memo(() => {
+          return !!projectName();
+        });
+        return () => {
+          return _c$() ? [createComponent(Spot, {
+            place: "here",
+            icon: "into",
+            get head() {
+              return "Add to " + projectName();
+            }
+          }), createComponent(Spot, {
+            place: "new",
+            icon: "fresh",
+            head: "New project",
+            get say() {
+              return leftBusy() ? BUSY : "";
+            }
+          })] : createComponent(Spot, {
+            place: "new",
+            icon: "fresh",
+            head: "Drop data files or scripts",
+            say: "They become a new project"
+          });
+        };
+      })());
+      effect2(() => readShallow([
+        "drop-all",
+        look2(),
+        { two: Boolean(projectName()) }
+      ]), (_v$, _$p) => {
+        className(_el$5, _v$, _$p);
+      });
+      return _el$5;
+    })() : void 0;
+  });
+  function mountDrop() {
+    const root5 = document.createElement("div");
+    root5.id = "drop";
+    document.body.append(root5);
+    render(Places, root5);
+    window.addEventListener("dragstart", () => {
+      own2 = true;
+    }, true);
+    for (const type3 of ["dragend", "pointerdown"]) window.addEventListener(type3, () => {
+      own2 = false;
+    }, true);
+    window.addEventListener("dragover", dragover, true);
+    window.addEventListener("drop", drop3, true);
+    hear("cleared", (m) => {
+      if (!m.fresh) {
+        cleared();
+        cleared = () => {
+        };
+      }
+    });
+  }
+
   // src/app/places.ts
   var inSettings = () => document.body.classList.contains("set-open");
   var leaveSettings = () => tell({ type: "close_settings" });
@@ -16841,31 +17100,33 @@
     }, 1250);
   }
   var setting = (key4) => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key: key4 }), spot: `[id="set-${key4}"]`, area: "#settingsPage .wrap", rest: `[id="set-${key4}"]`, on: inSettings, shut: leaveSettings });
-  var files2 = { name: "Files", icon: "file", open: showFiles, act: "files" };
+  var inTerminal2 = (button) => ({ name: "Terminal", icon: "prompt", open: () => openTerminal(false), spot: `#term .tm-head [aria-label^="${button}"]`, area: "#term", on: terminalOn, shut: hideTerminal, hidden: () => runOpen() && !terminalOn(), act: "terminal" });
+  var onLeft = (sel, name, icon) => ({ name, icon, verb: "Show", open: () => {
+  }, spot: "#left " + sel, hidden: () => !seen3("#left " + sel) });
   var PLACES3 = {
-    "terminal": { name: "Terminal", icon: "prompt", open: () => openTerminal(false), area: "#term", on: terminalOn, shut: hideTerminal, hidden: () => runOpen() && !terminalOn(), act: "terminal" },
-    "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => gilb(true), calm: () => gilb(false), area: ".composer-card, #gilb", rest: "#gilb" },
-    "project-files": files2,
     "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine", on: popupOpen, shut: () => closePopup() },
     "approved-from-cards": setting("action:rules"),
     "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]', rest: '[id^="set-otherAgents."]' },
     // the first one that is on this computer
-    "run-file": files2,
     "sietch": setting("info:sandbox"),
     "terminal-suggestions": setting("suggest"),
     "try-pr": setting("action:try_pr"),
     "update-back": setting("info:version"),
     "update-check": setting("updateCheck")
   };
-  var NOWHERE = { "approvals": "tick", "chart": "chart", "hands-off-mode": "rocket", "undo-run": "undo" };
-  var EXACT = {
-    "gilb": "#gilb > i",
-    "terminal-find": '#term .tm-head [aria-label^="Find"]',
-    "terminal-push": '#term .tm-head [aria-label="Push commits"]'
+  var SPOTS = {
+    "drop-area": { name: "drop area", icon: "file", verb: "Show", open: () => showPlaces(true), calm: () => showPlaces(false), spot: ".drop-all", whole: true },
+    "files": onLeft('[data-act="files"]', "Files button", "file"),
+    "folder": onLeft(".l-project", "folder", "project"),
+    "gilb": { name: "message box", icon: "gilb", verb: "Show", open: () => gilb(true), calm: () => gilb(false), spot: "#gilb > i", area: ".composer-card, #gilb", rest: "#gilb" },
+    "terminal": onLeft('[data-act="terminal"]', "Terminal button", "prompt"),
+    "terminal-find": inTerminal2("Find"),
+    "terminal-push": inTerminal2("Push commits")
   };
+  var NOWHERE = { "approvals": "tick", "chart": "chart", "chat": "gilb", "hands-off-mode": "rocket", "project-files": "file", "run-file": "file", "terminal": "prompt", "undo-run": "undo" };
   var WAIT2 = 2e3;
   var STAY2 = 2500;
-  var FADE = 400;
+  var FADE2 = 400;
   var AGAIN = 800;
   var TWICE = 400;
   var MOST8 = 320 * 120;
@@ -16906,26 +17167,26 @@
     const box6 = el.getBoundingClientRect();
     return box6.width && box6.bottom > 0 && box6.right > 0 && box6.top < innerHeight && box6.left < innerWidth ? box6 : null;
   };
-  function glow(sel, hold3, done) {
+  function glow(sel, hold3, done, whole = false) {
     const ring = document.createElement("div"), began2 = performance.now();
     ring.className = "nw-glow";
-    let left4 = STAY2 + FADE, last3 = 0, frame2 = 0;
+    let left4 = STAY2 + FADE2, last3 = 0, frame2 = 0;
     const end2 = () => {
       cancelAnimationFrame(frame2);
       ring.remove();
     };
     const draw3 = () => {
       const now6 = performance.now(), box6 = seen3(sel), el = document.querySelector(sel);
-      if (box6 && el && box6.width * box6.height <= MOST8) {
+      if (box6 && el && (whole || box6.width * box6.height <= MOST8)) {
         if (!last3) {
           last3 = now6;
           ring.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px";
-          document.body.append(ring);
-        } else ring.classList.toggle("on", left4 > FADE);
+          if (!whole) document.body.append(ring);
+        } else ring.classList.toggle("on", left4 > FADE2);
         document.querySelector("#settingsPage .flash")?.classList.remove("flash");
         const x = Math.max(box6.left - 2, 1), y = Math.max(box6.top - 2, 1);
         Object.assign(ring.style, { left: x + "px", top: y + "px", width: Math.min(box6.right + 2, innerWidth - 1) - x + "px", height: Math.min(box6.bottom + 2, innerHeight - 1) - y + "px" });
-        left4 = hold3() ? Math.max(left4, AGAIN + FADE) : left4 - (now6 - last3);
+        left4 = hold3() ? Math.max(left4, AGAIN + FADE2) : left4 - (now6 - last3);
         last3 = now6;
       } else if (last3 || now6 - began2 > WAIT2) left4 = 0;
       if (left4 > 0) frame2 = requestAnimationFrame(draw3);
@@ -16952,9 +17213,9 @@
       }
     }
   }
-  function look2(place2, exact2, back3) {
-    const sel = exact2 ?? place2.spot ?? "", area2 = place2.area ?? sel, rest = place2.rest ?? area2, began2 = performance.now(), was = place2.on?.() === true;
-    const within = (at6, of = area2) => at6 instanceof Element && at6.closest(of) !== null;
+  function look3(place2, back3) {
+    const sel = place2.spot, area2 = place2.area ?? sel, rest = place2.rest ?? area2, began2 = performance.now(), was = place2.on?.() === true;
+    const within = (at6, of = area2) => !place2.whole && at6 instanceof Element && at6.closest(of) !== null;
     let inside4 = false, tabbed = false;
     const typing = () => tabbed && within(document.activeElement);
     const over6 = (e) => {
@@ -16962,12 +17223,16 @@
     }, out = (e) => {
       if (!e.relatedTarget) inside4 = false;
     };
+    const drag = (e) => {
+      if (e.dataTransfer?.types.includes("Files")) end2("stays");
+    };
     const quit = () => {
       looks2 = null;
       unglow();
       place2.calm?.();
       window.removeEventListener("pointermove", over6, true);
       window.removeEventListener("pointerout", out, true);
+      window.removeEventListener("dragover", drag, true);
     };
     const end2 = (how) => {
       quit();
@@ -16981,9 +17246,10 @@
     held3 = true;
     if (place2.name !== "Settings" && inSettings()) leaveSettings();
     place2.open();
-    const unglow = glow(sel, () => inside4 || typing(), (shown6) => end2(shown6 ? "back" : "lost"));
+    const unglow = glow(sel, () => inside4 || typing(), (shown6) => end2(shown6 ? "back" : "lost"), place2.whole);
     window.addEventListener("pointermove", over6, true);
     window.addEventListener("pointerout", out, true);
+    window.addEventListener("dragover", drag, true);
     looks2 = (e) => {
       const key4 = e instanceof KeyboardEvent ? e.key : "";
       if (/^(Shift|Control|Alt|Meta|AltGraph)$/.test(key4)) return;
@@ -16997,7 +17263,7 @@
       e.stopImmediatePropagation();
       dead = !key4;
       if (early2) return;
-      if (key4 !== "Tab") {
+      if (key4 !== "Tab" || place2.whole) {
         end2("back");
         return;
       }
@@ -17018,9 +17284,9 @@
     useVersions: () => useVersions
   });
   var _tmpl$110 = /* @__PURE__ */ template(`<mark>`);
-  var _tmpl$234 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
-  var _tmpl$323 = /* @__PURE__ */ template(`<div class=dl-none>Nothing found`);
-  var _tmpl$420 = /* @__PURE__ */ template(`<div class=nw-ver role=option><em></em><em></em><span>`);
+  var _tmpl$233 = /* @__PURE__ */ template(`<div class=nw-vers id=dlRows role=listbox aria-label="All versions">`);
+  var _tmpl$324 = /* @__PURE__ */ template(`<div class=dl-none>Nothing found`);
+  var _tmpl$421 = /* @__PURE__ */ template(`<div class=nw-ver role=option><em></em><em></em><span>`);
   var CODE = /(?<![^\s(])`([^`]+)`/;
   var split2 = (text3) => text3.split(CODE);
   var plain2 = (text3) => split2(text3).join("");
@@ -17105,18 +17371,18 @@
         name: "Search all versions"
       }),
       (() => {
-        var _el$2 = _tmpl$234();
+        var _el$2 = _tmpl$233();
         insert(_el$2, createComponent(For, {
           get each() {
             return rows2.shown();
           },
           keyed: (i) => i.value,
           get fallback() {
-            return _tmpl$323();
+            return _tmpl$324();
           },
           children: (i, n2) => {
             const at6 = () => rows2.first() + n2(), on2 = () => at6() === rows2.at(), r = () => p.its.of(i().value);
-            var _el$4 = _tmpl$420();
+            var _el$4 = _tmpl$421();
             var _el$5 = _el$4.firstChild;
             var _el$6 = _el$5.nextSibling;
             var _el$7 = _el$6.nextSibling;
@@ -17180,9 +17446,9 @@
 
   // src/app/News.tsx
   var _tmpl$111 = /* @__PURE__ */ template(`<code>`);
-  var _tmpl$235 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
-  var _tmpl$324 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
-  var _tmpl$421 = /* @__PURE__ */ template(`<button class="nw-go wide">Update`);
+  var _tmpl$234 = /* @__PURE__ */ template(`<div class=nw-head><b></b><span class=nw-soft></span><button class="dl-ib nw-ib"data-tip=Close aria-label=Close>`);
+  var _tmpl$325 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib"data-tip="Web page, for sharing"aria-label="Web page, for sharing">`);
+  var _tmpl$422 = /* @__PURE__ */ template(`<button class="nw-go wide">Update`);
   var _tmpl$517 = /* @__PURE__ */ template(`<span class=nw-day> yet`);
   var _tmpl$616 = /* @__PURE__ */ template(`<button class=nw-row><span></span><!>`);
   var _tmpl$715 = /* @__PURE__ */ template(`<button class=nw-more>–<!> of <!><!>`);
@@ -17199,9 +17465,9 @@
   var _tmpl$184 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
   var _tmpl$194 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
   var _tmpl$204 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><!><div id=nwWords>`);
-  var _tmpl$2110 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords><!> <!><!>`);
+  var _tmpl$2111 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords><!> <!><!>`);
   var _tmpl$2210 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
-  var _tmpl$236 = /* @__PURE__ */ template(`<p>`);
+  var _tmpl$235 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$242 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1 autofocus><div class=nw-list></div><div class=nw-main><div class=nw-text><h3>mentat </h3><div id=nwWords role=status>`);
   var _tmpl$252 = /* @__PURE__ */ template(`<i class="nw-ib nw-ph">`);
   var _tmpl$262 = /* @__PURE__ */ template(`<span class=nw-wait>Getting its notes`);
@@ -17235,9 +17501,9 @@
     return press3 !== null;
   };
   var placeOf = (n2) => {
-    const at6 = n2 && !lost().includes(n2.topic) && Object.hasOwn(PLACES3, n2.where) ? PLACES3[n2.where] : void 0;
-    if (at6?.hidden?.()) return void 0;
-    return at6?.spot || n2 && Object.hasOwn(EXACT, n2.topic) ? at6 : void 0;
+    const from4 = n2?.spot ? SPOTS : PLACES3, id = n2?.spot || n2?.where || "";
+    const at6 = n2 && !lost().includes(n2.topic) && Object.hasOwn(from4, id) ? from4[id] : void 0;
+    return at6?.hidden?.() ? void 0 : at6;
   };
   var commandOf = (n2) => placeOf(n2) ? "" : /(?<![^\s(])`(mentat [^`]+)`/.exec([n2.text, ...n2.points].join(" "))?.[1] ?? "";
   var Words = (p) => createComponent(For, {
@@ -17262,7 +17528,7 @@
     ...(its3.versions?.length ?? 0) > 1 ? [ALL2] : []
   ];
   var Head = (p) => (() => {
-    var _el$2 = _tmpl$235();
+    var _el$2 = _tmpl$234();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     var _el$5 = _el$4.nextSibling;
@@ -17281,7 +17547,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$6 = _tmpl$324();
+          var _el$6 = _tmpl$325();
           _el$6.addEventListener("click", () => window.mentatLink?.(p.page));
           insert(_el$6, createComponent(Icon2, { name: "out" }));
           return _el$6;
@@ -17293,7 +17559,7 @@
     return _el$2;
   })();
   var Update = (p) => (() => {
-    var _el$7 = _tmpl$421();
+    var _el$7 = _tmpl$422();
     var _el$8 = _el$7.firstChild;
     _el$7.addEventListener("click", () => p.done(() => post({ type: "update" })));
     insert(_el$7, createComponent(Icon2, { name: "download" }), _el$8);
@@ -17388,7 +17654,7 @@
       }
       aside2(true);
       said2.textContent = `Showing ${place2.name}. What's new comes back.`;
-      away4 = look2(place2, EXACT[n2.topic], (how) => {
+      away4 = look3(place2, (how) => {
         away4 = null;
         said2.textContent = "";
         if (how === "stays") {
@@ -17836,7 +18102,7 @@
             })() ? void 0 : placeOf(n2());
           },
           children: (at6) => (() => {
-            var _el$53 = _tmpl$2110();
+            var _el$53 = _tmpl$2111();
             var _el$54 = _el$53.firstChild;
             var _el$55 = _el$54.nextSibling;
             var _el$56 = _el$55.nextSibling;
@@ -17896,7 +18162,7 @@
             return shown6();
           },
           children: (line) => (() => {
-            var _el$60 = _tmpl$236();
+            var _el$60 = _tmpl$235();
             insert(_el$60, createComponent(Words, { get of() {
               return line.words;
             } }));
@@ -18043,7 +18309,7 @@
       view("");
       choose("");
       flush();
-      const go3 = await show3((done) => createComponent(Ahead, {
+      const go3 = await show((done) => createComponent(Ahead, {
         version: out,
         done
       }));
@@ -18070,7 +18336,7 @@
     setLost([]);
     if (!rowsOf2(got2).includes(chosen2())) choose(rowsOf2(got2)[0] ?? "");
     flush();
-    const go2 = await show3((done) => createComponent(Box, {
+    const go2 = await show((done) => createComponent(Box, {
       its: got2,
       done
     }));
@@ -18092,16 +18358,16 @@
   var news2 = document.createElement("div");
   var [now5, setNow3] = createSignal2(null);
   var from3 = null;
-  var away2 = false;
+  var away3 = false;
   function aside2(on2) {
-    away2 = on2;
+    away3 = on2;
     root3.classList.toggle("aside", on2);
     behind();
   }
   function behind() {
     const settings = document.body.classList.contains("set-open");
-    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root3 && el.id !== "mTip") el.inert = now5() !== null && !away2 || settings && el.id !== "settingsPage" && el !== news2;
-    root3.inert = away2;
+    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root3 && el.id !== "mTip") el.inert = now5() !== null && !away3 || settings && el.id !== "settingsPage" && el !== news2;
+    root3.inert = away3;
   }
   function back2() {
     if (from3 instanceof HTMLElement && from3.isConnected && from3.checkVisibility()) from3.focus();
@@ -18111,7 +18377,7 @@
   var land2 = () => {
     (root3.querySelector("[autofocus]") ?? root3.querySelector("input") ?? root3.querySelector("button"))?.focus();
   };
-  function show3(box6) {
+  function show(box6) {
     now5()?.end();
     return new Promise((ok) => {
       const done = (v) => {
@@ -18133,11 +18399,11 @@
       land2();
     });
   }
-  var pick2 = (o) => show3((done) => createComponent(PickBox, {
+  var pick2 = (o) => show((done) => createComponent(PickBox, {
     o,
     done
   }));
-  var confirm = async (text3, yes, icon, calm4 = false) => await show3((done) => createComponent(ConfirmBox, {
+  var confirm = async (text3, yes, icon, calm4 = false) => await show((done) => createComponent(ConfirmBox, {
     o: {
       text: text3,
       yes,
@@ -18146,11 +18412,11 @@
     },
     done
   })) === true;
-  var askText = (o) => show3((done) => createComponent(AskBox, {
+  var askText = (o) => show((done) => createComponent(AskBox, {
     o,
     done
   }));
-  var pickFolder = (o) => show3((done) => createComponent(FolderBox, {
+  var pickFolder = (o) => show((done) => createComponent(FolderBox, {
     o,
     done
   }));
@@ -18182,7 +18448,7 @@
     watchChat();
     window.addEventListener("keydown", (e) => {
       const open3 = now5();
-      if (!open3 || away2) return;
+      if (!open3 || away3) return;
       if (e.key === "Escape" && !e.isComposing) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -18207,7 +18473,7 @@
     });
     for (const type3 of ["click", "keydown"]) for (const el of [root3, news2]) el.addEventListener(type3, (e) => e.stopPropagation());
     new MutationObserver(() => {
-      if (news2.inert && (away2 || !now5())) news2.inert = false;
+      if (news2.inert && (away3 || !now5())) news2.inert = false;
     }).observe(news2, {
       attributes: true,
       attributeFilter: ["inert"]
@@ -18386,9 +18652,9 @@
     ListBox: () => ListBox
   });
   var _tmpl$121 = /* @__PURE__ */ template(`<span class="an-ask an-list-ask"><span></span><span class=lb><input type=text spellcheck=false autocomplete=off role=combobox aria-haspopup=dialog><!><!><!>`);
-  var _tmpl$237 = /* @__PURE__ */ template(`<i class=lb-warn>`);
-  var _tmpl$325 = /* @__PURE__ */ template(`<div class=lb-pop role=group><!><!><!><!>`);
-  var _tmpl$422 = /* @__PURE__ */ template(`<header><span role=status></span><button type=button aria-label="Remove all"data-tip="Remove all">`);
+  var _tmpl$236 = /* @__PURE__ */ template(`<i class=lb-warn>`);
+  var _tmpl$326 = /* @__PURE__ */ template(`<div class=lb-pop role=group><!><!><!><!>`);
+  var _tmpl$423 = /* @__PURE__ */ template(`<header><span role=status></span><button type=button aria-label="Remove all"data-tip="Remove all">`);
   var _tmpl$518 = /* @__PURE__ */ template(`<div class=lb-row><span></span><button type=button>`);
   var _tmpl$617 = /* @__PURE__ */ template(`<em>no rows`);
   var _tmpl$716 = /* @__PURE__ */ template(`<p>and <!> more`);
@@ -18565,7 +18831,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$8 = _tmpl$237();
+          var _el$8 = _tmpl$236();
           insert(_el$8, createComponent(FileIcon, { name: "warn" }));
           effect2(() => over6() ? tooMany() : `${n2(none().length)} gave no rows`, (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$8, "data-tip", _v$);
@@ -18588,7 +18854,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$9 = _tmpl$325();
+          var _el$9 = _tmpl$326();
           var _el$10 = _el$9.firstChild;
           var _el$11 = _el$10.nextSibling;
           var _el$12 = _el$11.nextSibling;
@@ -18600,7 +18866,7 @@
             });
             return () => {
               return _c$5() ? (() => {
-                var _el$14 = _tmpl$422();
+                var _el$14 = _tmpl$423();
                 var _el$15 = _el$14.firstChild;
                 var _el$16 = _el$15.nextSibling;
                 insert(_el$14, (() => {
@@ -18721,9 +18987,9 @@
     SignIn: () => SignIn
   });
   var _tmpl$129 = /* @__PURE__ */ template(`<span><bdi>`);
-  var _tmpl$238 = /* @__PURE__ */ template(`<div class=an-query tabindex=0 role=group><!><!>`);
-  var _tmpl$326 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$423 = /* @__PURE__ */ template(`<pre>`);
+  var _tmpl$237 = /* @__PURE__ */ template(`<div class=an-query tabindex=0 role=group><!><!>`);
+  var _tmpl$327 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$424 = /* @__PURE__ */ template(`<pre>`);
   var _tmpl$519 = /* @__PURE__ */ template(`<button type=button class=an-more><!> more <!>`);
   var _tmpl$618 = /* @__PURE__ */ template(`<section class="an-sign an-script"><div class=an-to><h2><bdi></bdi></h2><button type=button class=fv-btn aria-label="The script"data-tip="The script"></button></div><p class=an-facts><!><!></p><div class=an-way><button type=button class=yn aria-label="Don't run it"data-tip="Don't run it"></button><button type=button class="yn yes"><span class=yn-word>Run script`);
   var _tmpl$717 = /* @__PURE__ */ template(`<button type=button class=fv-btn>`);
@@ -18759,7 +19025,7 @@
       if (box6) size3.observe(box6);
       return () => size3.disconnect();
     });
-    var _el$3 = _tmpl$238();
+    var _el$3 = _tmpl$237();
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
     _el$3.addEventListener("scroll", below);
@@ -18776,7 +19042,7 @@
         return memo(() => {
           return !!one3.name;
         })() ? (() => {
-          var _el$6 = _tmpl$326();
+          var _el$6 = _tmpl$327();
           insert(_el$6, () => {
             return one3.name;
           });
@@ -18787,7 +19053,7 @@
           return one3.lines;
         },
         children: (line) => (() => {
-          var _el$7 = _tmpl$423();
+          var _el$7 = _tmpl$424();
           insert(_el$7, line);
           return _el$7;
         })()
@@ -19118,9 +19384,9 @@
 
   // src/app/Analysis.tsx
   var _tmpl$130 = /* @__PURE__ */ template(`<span role=status aria-label=Running><b></b><span>`);
-  var _tmpl$239 = /* @__PURE__ */ template(`<button type=button class="fv-btn an-run">`);
-  var _tmpl$327 = /* @__PURE__ */ template(`<span class=an-ask><span></span><button type=button class=an-box><span>`);
-  var _tmpl$424 = /* @__PURE__ */ template(`<label><span></span><input type=text spellcheck=false autocomplete=off>`);
+  var _tmpl$238 = /* @__PURE__ */ template(`<button type=button class="fv-btn an-run">`);
+  var _tmpl$328 = /* @__PURE__ */ template(`<span class=an-ask><span></span><button type=button class=an-box><span>`);
+  var _tmpl$425 = /* @__PURE__ */ template(`<label><span></span><input type=text spellcheck=false autocomplete=off>`);
   var _tmpl$520 = /* @__PURE__ */ template(`<section class="ch an-text"><h2>`);
   var _tmpl$619 = /* @__PURE__ */ template(`<b>`);
   var _tmpl$718 = /* @__PURE__ */ template(`<p>`);
@@ -19167,7 +19433,7 @@
         return !!(now6().late && now6().ran);
       })() ? createComponent(Far, { of: a }) : void 0;
     }), (() => {
-      var _el$4 = _tmpl$239();
+      var _el$4 = _tmpl$238();
       _el$4.addEventListener("click", () => {
         if (now6().late) stop3(a);
         else {
@@ -19219,7 +19485,7 @@
       return memo(() => {
         return !!input2.choices.length;
       })() ? (() => {
-        var _el$5 = _tmpl$327();
+        var _el$5 = _tmpl$328();
         var _el$6 = _el$5.firstChild;
         var _el$7 = _el$6.nextSibling;
         var _el$8 = _el$7.firstChild;
@@ -19240,7 +19506,7 @@
         });
         return _el$5;
       })() : (() => {
-        var _el$9 = _tmpl$424();
+        var _el$9 = _tmpl$425();
         var _el$10 = _el$9.firstChild;
         var _el$11 = _el$10.nextSibling;
         insert(_el$10, () => {
@@ -19356,7 +19622,7 @@
     }, { equals: (x, y) => JSON.stringify(x) === JSON.stringify(y) });
     const at6 = createMemo2(() => Math.max(0, pages().findIndex((s) => s.rows.flat().includes(now6().first)))), page5 = createMemo2(() => pages()[at6()]), shown6 = createMemo2(() => page5()?.rows.flat() ?? []);
     const old2 = () => now6().late || others(now6()).length > 0, empty2 = () => !now6().ran;
-    const look3 = () => {
+    const look4 = () => {
       void run2(a, untrack(shown6), false);
     };
     const open3 = () => {
@@ -19366,7 +19632,7 @@
       const s = now6();
       return Boolean(holds2() && !s.busy && !s.waits && !s.why && lacking(s, shown6()).length);
     }, (need) => {
-      if (need) queueMicrotask(look3);
+      if (need) queueMicrotask(look4);
     });
     createEffect2(() => now6().busy, (busy2) => {
       if (!busy2) queueMicrotask(open3);
@@ -19449,7 +19715,7 @@
             children: (i) => isList(i) ? createComponent(ListBox, {
               input: i,
               of: a,
-              look: look3,
+              look: look4,
               run: () => {
                 p.keep();
                 void run2(a, [], true);
@@ -19457,7 +19723,7 @@
             }) : createComponent(Box2, {
               input: i,
               of: a,
-              look: look3,
+              look: look4,
               keep: () => p.keep()
             })
           }));
@@ -19684,247 +19950,6 @@
     return _el$18;
   }
 
-  // src/app/Drop.tsx
-  var Drop_exports = {};
-  __export(Drop_exports, {
-    mountDrop: () => mountDrop
-  });
-  var _tmpl$131 = /* @__PURE__ */ template(`<div><p><b></b><span>`);
-  var _tmpl$240 = /* @__PURE__ */ template(`<div class=drop-all>`);
-  var PIECE4 = 4 * 1024 * 1024;
-  var SOON = 400;
-  var GONE2 = 700;
-  var [hangs, setHangs] = createSignal2(false);
-  var [over5, setOver] = createSignal2("");
-  var away3 = 0;
-  var own2 = false;
-  var hide2 = () => {
-    clearTimeout(away3);
-    setHangs(false);
-    setOver("");
-    flush();
-  };
-  var placeAt = (e) => {
-    if (!projectName()) return "new";
-    const at6 = e.target instanceof Element ? e.target.closest("[data-place]")?.dataset.place : void 0;
-    return at6 === "new" ? leftBusy() ? "" : "new" : at6 === "here" ? "here" : "";
-  };
-  var mine = (e) => !own2 && Boolean(e.dataTransfer?.types.includes("Files")) && !document.querySelector("#dialogs .dl-over, .l-trust") && !document.body.inert;
-  function dragover(e) {
-    if (!mine(e) || !e.dataTransfer) return;
-    clearTimeout(away3);
-    away3 = window.setTimeout(hide2, GONE2);
-    setHangs(true);
-    setOver(placeAt(e));
-    flush();
-    e.dataTransfer.dropEffect = over5() ? "copy" : "none";
-  }
-  function drop3(e) {
-    const place2 = mine(e) && hangs() ? placeAt(e) : "", items2 = [...e.dataTransfer?.items ?? []].filter((i) => i.kind === "file");
-    const folder2 = items2.some((i) => i.webkitGetAsEntry()?.isDirectory), files4 = items2.flatMap((i) => i.getAsFile() ?? []);
-    hide2();
-    if (!place2) return;
-    if (folder2) notice({
-      text: "Drop files, not folders. A folder opens as a project on the left.",
-      level: "warn"
-    });
-    else if (files4.length) void add2(files4, place2 === "new");
-  }
-  var isData = (name) => /\.(csv|tsv|parquet|jmp)$/i.test(name);
-  var cleared = () => {
-  };
-  async function add2(files4, fresh3) {
-    const warn = (text3) => notice({
-      text: text3,
-      level: "warn"
-    });
-    if (copying()) {
-      warn("Wait until the files before are added.");
-      return;
-    }
-    const first5 = Math.max(0, files4.findIndex((f) => isData(f.name))), name = files4[first5]?.name ?? "", size3 = files4.reduce((n2, f) => n2 + f.size, 0);
-    let stopped = false, drop4 = "", shown6 = false, late3 = false;
-    const show5 = () => {
-      if (late3 && drop4) {
-        shown6 = true;
-        showCopy(name);
-      }
-    };
-    const stop4 = () => {
-      stopped = true;
-      post({
-        type: "drop_stop",
-        drop: drop4
-      });
-      end2();
-    };
-    const end2 = () => {
-      clearTimeout(soon3);
-      setCopying(null);
-      if (shown6) shown6 = endCopy(name);
-    };
-    setCopying({
-      name,
-      files: files4.length,
-      size: size3,
-      done: 0,
-      stop: stop4
-    });
-    const soon3 = window.setTimeout(() => {
-      late3 = true;
-      show5();
-    }, SOON);
-    const began2 = await ask({
-      type: "drop_begin",
-      new: fresh3,
-      files: files4.map((f) => ({
-        name: f.name,
-        size: f.size
-      }))
-    });
-    if (!began2.drop) {
-      end2();
-      warn(began2.why ?? "The files couldn't be added.");
-      return;
-    }
-    drop4 = began2.drop;
-    show5();
-    let done = 0;
-    for (const [n2, f] of files4.entries()) for (let at6 = 0; at6 < f.size && !stopped; at6 += PIECE4) {
-      let data;
-      try {
-        data = await f.slice(at6, at6 + PIECE4).arrayBuffer();
-      } catch {
-        stop4();
-        warn(`${f.name} can't be read, or it changed meanwhile. Nothing was added.`);
-        return;
-      }
-      if (stopped) return;
-      if (!await piece(`${drop4} ${n2} ${at6}`, data)) break;
-      done += data.byteLength;
-      const now6 = copying();
-      if (now6 && !stopped) setCopying({
-        ...now6,
-        done
-      });
-    }
-    if (stopped) return;
-    const got2 = await ask({
-      type: "drop_end",
-      drop: drop4
-    });
-    if (stopped) return;
-    const path = got2.paths?.[first5];
-    if (got2.why || !path || !got2.folder) {
-      end2();
-      warn(got2.why ?? "The files couldn't be added.");
-      return;
-    }
-    const looked = !shown6 || endCopy(name, true);
-    shown6 = false;
-    end2();
-    if (got2.cleaned?.length) warn(`Password removed from ${got2.cleaned.join(", ")}. Have it changed.`);
-    if (fresh3 || !projectName()) {
-      const ready = new Promise((ok) => {
-        cleared = ok;
-      }), how = await openProject(got2.folder);
-      if (!how) {
-        warn(`${name} is in ${got2.folder}.`);
-        return;
-      }
-      if (how === "opened") await ready;
-    } else {
-      tell({ type: "files_added" });
-      if (got2.apart) warn("This chat works in its own copy, without the new files.");
-    }
-    if (files4.length > 1 && treeMode() !== "files") showTree("files");
-    if (looked) openFile(path);
-    else notice({ text: `${name} is added.` });
-  }
-  var Spot = (p) => (() => {
-    var _el$ = _tmpl$131();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.firstChild;
-    var _el$4 = _el$3.nextSibling;
-    insert(_el$2, createComponent(FileIcon, { get name() {
-      return p.icon;
-    } }), _el$3);
-    insert(_el$3, () => {
-      return p.head;
-    });
-    insert(_el$4, () => {
-      return p.say;
-    });
-    effect2(() => {
-      return {
-        e: !!(over5() === p.place),
-        t: p.place
-      };
-    }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$.classList.toggle("on", e);
-      t !== _p$?.t && setAttribute(_el$, "data-place", t);
-    });
-    return _el$;
-  })();
-  var Places = () => memo(() => {
-    return memo(() => {
-      return !!hangs();
-    })() ? (() => {
-      var _el$5 = _tmpl$240();
-      insert(_el$5, (() => {
-        var _c$ = memo(() => {
-          return !!projectName();
-        });
-        return () => {
-          return _c$() ? [createComponent(Spot, {
-            place: "here",
-            icon: "into",
-            get head() {
-              return "Add to " + projectName();
-            }
-          }), createComponent(Spot, {
-            place: "new",
-            icon: "fresh",
-            head: "New project",
-            get say() {
-              return leftBusy() ? BUSY : "";
-            }
-          })] : createComponent(Spot, {
-            place: "new",
-            icon: "fresh",
-            head: "Drop data files or scripts",
-            say: "They become a new project"
-          });
-        };
-      })());
-      effect2(() => !!Boolean(projectName()), (_v$, _$p) => {
-        _v$ !== _$p && _el$5.classList.toggle("two", _v$);
-      });
-      return _el$5;
-    })() : void 0;
-  });
-  function mountDrop() {
-    const root5 = document.createElement("div");
-    root5.id = "drop";
-    document.body.append(root5);
-    render(Places, root5);
-    window.addEventListener("dragstart", () => {
-      own2 = true;
-    }, true);
-    for (const type3 of ["dragend", "pointerdown"]) window.addEventListener(type3, () => {
-      own2 = false;
-    }, true);
-    window.addEventListener("dragover", dragover, true);
-    window.addEventListener("drop", drop3, true);
-    hear("cleared", (m) => {
-      if (!m.fresh) {
-        cleared();
-        cleared = () => {
-        };
-      }
-    });
-  }
-
   // src/app/main.tsx
   var main_exports = {};
 
@@ -20140,7 +20165,7 @@
     post({ type: "editor_open", path });
   };
   async function startersMenu(all3) {
-    const files4 = new Map(all3.map((c) => [str3(c.id), str3(c.file)]));
+    const files3 = new Map(all3.map((c) => [str3(c.id), str3(c.file)]));
     const items2 = () => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all3.map((c) => {
       const id = str3(c.id), file = str3(c.file), pin2 = c.pin === true || pinned().includes(id), off3 = hidden().includes(id);
       const set2 = (what, on2) => async () => {
@@ -20161,7 +20186,7 @@
     const got2 = await pick2({ title: "Starters", hint: "Pin, hide or edit · 8 show, pinned first", items: items2 });
     if (got2?.[0] === "") void addStarter();
     else if (got2) {
-      const file = files4.get(got2[0] ?? "");
+      const file = files3.get(got2[0] ?? "");
       if (file) editFile(file);
     }
   }
@@ -20176,7 +20201,7 @@
     editing2 = true;
     post({ type: "starter_add", where: where2, name });
   }
-  async function files3() {
+  async function files2() {
     const got2 = await ask({ type: "files" });
     if (got2.why) {
       notice({ level: "error", text: got2.why });
@@ -20187,13 +20212,13 @@
   }
   var first4 = (more2) => more2 ? " · the first 5,000" : "";
   async function pickFile() {
-    const got2 = await files3();
+    const got2 = await files2();
     if (!got2) return;
     const path = await one2({ title: "Attach a file", hint: "Find a file" + first4(got2.more), items: got2.items, empty: "No files in this project yet." });
     if (path) tell({ type: "insert_input", text: `In ${path}: ` });
   }
   async function viewFile() {
-    const got2 = await files3();
+    const got2 = await files2();
     if (!got2) return;
     const changed = new Set(recs((await ask({ type: "changes" })).files).map((c) => str3(c.path)));
     const items2 = [...got2.items.filter((i) => changed.has(i.value)), ...got2.items.filter((i) => !changed.has(i.value))];
@@ -20230,7 +20255,7 @@
     if (path) go2(path);
   }
   async function pin() {
-    const got2 = await files3(), send = (path2) => post({ type: "context", op: "pin", path: path2 });
+    const got2 = await files2(), send = (path2) => post({ type: "context", op: "pin", path: path2 });
     if (!got2) return;
     const path = (await pick2({ title: "Pin for mentat", hint: "Find a file" + first4(got2.more), items: [{ value: "", icon: "folder", label: "Choose a folder…", about: "one of this project" }, ...got2.items] }))?.[0];
     if (path) send(path);
@@ -20303,7 +20328,7 @@
   function mountMenus() {
     mountLook();
     local("task", (m) => {
-      if (!m.queued) runs();
+      if (!m.queued) runs2();
       return false;
     });
     window.addEventListener("DOMContentLoaded", menuButton);

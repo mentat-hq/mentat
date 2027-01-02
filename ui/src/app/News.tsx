@@ -11,7 +11,7 @@ import { newsRead, newsUsed } from "./dialogNotices";
 import { Icon } from "./dialogIcons";
 import { Film, fitFilm } from "./Film";
 import { ask, local, post } from "./host";
-import { EXACT, goHome, home, look, mark, NOWHERE, type Place, PLACES } from "./places";
+import { goHome, home, look, mark, NOWHERE, type Place, PLACES, SPOTS } from "./places";
 import { day, type Note, plain, type Release, split, useVersions, Versions } from "./Versions";
 
 /** since: the version before, if releases were skipped: notes then has theirs too. versions: every one, this one first. */
@@ -32,7 +32,11 @@ let byKey: ((what: string) => void) | null = null;
 export const newsKey = (what: string): boolean => { const press = byKey; press?.(what); return press !== null; };
 
 /** With an exact thing to show there, else no button: an area that lights up says nothing. */
-const placeOf = (n: Note | undefined): Place | undefined => { const at = n && !lost().includes(n.topic) && Object.hasOwn(PLACES, n.where) ? PLACES[n.where] : undefined; if (at?.hidden?.()) return undefined; return at?.spot || (n && Object.hasOwn(EXACT, n.topic)) ? at : undefined; };
+const placeOf = (n: Note | undefined): Place | undefined => {
+  const from = n?.spot ? SPOTS : PLACES, id = n?.spot || n?.where || "";
+  const at = n && !lost().includes(n.topic) && Object.hasOwn(from, id) ? from[id] : undefined;
+  return at?.hidden?.() ? undefined : at;
+};
 /** `mentat chart FILE ...`, where the note names one and the feature has no place. */
 const commandOf = (n: Note): string => (placeOf(n) ? "" : /(?<![^\s(])`(mentat [^`]+)`/.exec([n.text, ...n.points].join(" "))?.[1] ?? "");
 const Words = (p: { of: string }): JSX.Element => <For each={split(p.of)} keyed={false}>{(part, i) => <>{i % 2 ? <code>{part()}</code> : part()}</>}</For>;
@@ -102,7 +106,7 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
     if (!opened().includes(n.topic)) { setOpened((all) => [...all, n.topic]); post({ type: "news", used: n.topic }); }
     aside(true);
     said.textContent = `Showing ${place.name}. What's new comes back.`;
-    away = look(place, EXACT[n.topic], (how) => {
+    away = look(place, (how) => {
       away = null;
       said.textContent = "";
       if (how === "stays") {

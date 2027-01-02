@@ -1,5 +1,6 @@
 kind: new
 where: terminal
+spot: terminal-find
 
 Find text and copy one command's output in the terminal
 Ctrl+Shift+F, or the lens, finds text in all of the terminal's output. On a Mac: Cmd+F.
