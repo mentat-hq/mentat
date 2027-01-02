@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import analysispage, chartchip, chartfilter, chartpage, chartsplit, longtable, tablepage
+from . import chartchip, chartfilter, chartpage, chartsplit, longtable, tablepage
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
@@ -38,6 +38,7 @@ def start(ui, agent, conductor, msg: dict) -> None:
         tablepage.start(ui, agent, conductor, msg)
         return
     if str(msg.get("type")).startswith("analysis_"):
+        from . import analysispage  # not at the start: it needs what Windows' own Python, which runs the setup, doesn't have
         analysispage.start(ui, agent, conductor, msg)
         return
     answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
