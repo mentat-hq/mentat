@@ -15,6 +15,7 @@ Part 2: the 16 other questions of seeds 7 and 8, only as it is now.
 "No" as soon as 5 can't be reached any more, or with the 4th miss in part 2: the lines go out again, and nothing switched off stays behind.
 "Yes": they stay. Seeds 42 and up are never touched.
 The chart's verdict (erg/why.py) is told beside it and counts alone: "chart no" takes that change out, whatever the notes did. With fewer than 8 answers it is open.
+Result (Jan 2 2027, evals run 53219494226, commit 7a7c946f, $0.17): yes. 18 of 24 pairs right now, 10 before (+8); 31 of the 32 others; the first chart shows the named machine in 8 of 8, 2 of 3 before. Both stay.
 What it can't say: the four questions were picked because they failed, so their gain isn't the score's gain. By Fable's simulation a useless change passes in 3 to 8%,
 one that lifts them from 67% to 92% right in 72%, a smaller gain in under half: a "No" can end a change that helps a little.
 """
