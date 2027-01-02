@@ -96,24 +96,27 @@ def _without_rows(f: dict, name: str, out: Result, stopped: Callable[[], bool]) 
             return None
         plain = "lower(ltrim(trim(CAST({} AS VARCHAR)), '0'))".format  # a server may take l0102 and 102 for L0102 and 0102
         file, has = out.tables[n].files[0], duck.name(column)
+        both = f"WITH l AS (SELECT unnest([{', '.join(map(duck.text, out.values[name]))}]) AS v), h AS (SELECT DISTINCT {has} AS v FROM read_parquet({duck.file(file)}) WHERE {has} IS NOT NULL) SELECT v FROM {{}} WHERE {plain('v')} NOT IN (SELECT {plain('v')} FROM {{}}){{}};"
         try:
-            [found] = duck.query(f"SELECT v FROM (SELECT unnest([{', '.join(map(duck.text, out.values[name]))}]) AS v) WHERE {plain('v')} NOT IN (SELECT {plain(has)} FROM read_parquet({duck.file(file)}) WHERE {has} IS NOT NULL)", [file], stopped=stopped)
+            others, none = duck.query(both.format("h", "l", " LIMIT 1") + both.format("l", "h", ""), [file], stopped=stopped)
         except duck.DataError:
             return None
-        none = {row["v"] for row in found}
-        if out.tables[n].rows and len(none) == len(out.values[name]):
-            return None  # rows, and none for any value: the column holds something else than what the list was compared with
+        if others:
+            return None  # the column holds something else than what the list was compared with, or the server compares in another way
+        none = {row["v"] for row in none}
         left = [v for v in left if v in none]
     return left if uses else None
 
 
 def _picked(t: dict, name: str) -> str:
-    """The column of a table that its query compares with a list. "" if the list is used in another way, or a step could change what the column holds."""
-    if "sql" not in t["from"] or any(s["step"] not in ("keep", "leave_out", "add") for s in t.get("steps", [])):
+    """The column of a table that its query compares with a list. "" if the list is used in another way, or rows can be missing for another reason."""
+    if "sql" not in t["from"] or any(s["step"] != "add" for s in t.get("steps", [])):
         return ""
     sql, found = MARK.sub(r"@\1", "\n".join(t["from"]["sql"])), set()
     parts = list(pieces(sql))
     words = [w for *_, w in parts]
+    if {"group", "top", "limit", "offset", "fetch", "having", "qualify", "sample", "tablesample", "row_number"} & {*words}:
+        return ""
     for i in (i for i, w in enumerate(words) if w == f"@{name}"):
         before = words[:i - 3]  # of lot IN (, which analysis.py made sure of
         if before[-1:] == ["."]:

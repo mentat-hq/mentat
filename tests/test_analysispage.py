@@ -124,9 +124,9 @@ def test_a_list_says_which_of_its_values_gave_no_rows(place, monkeypatch):  # no
     f |= {"mentat": 4, "inputs": [{"name": "presses", "ask": "Presses", "type": "list", "start": ["P1"]}]}
     f["tables"]["tablets"]["steps"] = []
     yes = lambda: {"database": MINE, "mark": asked(place, "run", f, asked=True)["sign"]["mark"]}
-    got = asked(place, "run", f, asked=True, given={"presses": "P9\nP1, p2"}, sign=[yes()])
-    assert got["values"] == {"presses": "P9, P1, p2"} and got["empty"] == {"presses": ["P9"]}
-    assert asked(place, "run", f, asked=True, given={"presses": "x, y"})["empty"] == {}  # there are rows, and none for any: nothing is claimed
+    got = asked(place, "run", f, asked=True, given={"presses": "P9\nP1, p2, P3; P4"}, sign=[yes()])
+    assert got["values"] == {"presses": "P9, P1, p2, P3, P4"} and got["empty"] == {"presses": ["P9"]}
+    assert asked(place, "run", f, asked=True, given={"presses": "P1, P9"})["empty"] == {}  # the result has others too: it isn't the column that the server compared
 
 
 def _folder(p):

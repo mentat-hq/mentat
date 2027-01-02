@@ -18080,12 +18080,12 @@
       window.removeEventListener("resize", fit2);
       window.removeEventListener("keydown", leave3, true);
     };
-    const shut2 = (keep3) => {
+    const shut2 = (left4) => {
       if (!untrack(open3)) return;
       off3();
-      if (keep3 && !untrack(found3).length && untrack(fresh3).length) add3(untrack(fresh3));
+      if (left4 && !untrack(all3).length && untrack(fresh3).length) add3(untrack(fresh3));
       setOpen(false);
-      setFind("");
+      if (!left4) setFind("");
       flush();
       if (untrack(text3) !== was) p.look();
     };
@@ -18112,6 +18112,14 @@
           shut2(false);
           p.run();
         }
+      } else if (inField && !untrack(open3) && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || [
+        "Backspace",
+        "Delete",
+        "Process",
+        "Unidentified"
+      ].includes(e.key))) {
+        show5();
+        return;
       } else if (e.key === "ArrowDown" && inField && !untrack(open3)) show5();
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !untrack(find2) && back2 !== null) {
         const old2 = back2;
@@ -18122,9 +18130,9 @@
       e.preventDefault();
       e.stopPropagation();
     };
-    const drop4 = (v) => {
-      put3(untrack(all3).filter((x) => x !== v));
+    const keep3 = (next2) => {
       field?.focus({ preventScroll: true });
+      put3(next2);
       flush();
     };
     onSettled(() => off3);
@@ -18141,6 +18149,13 @@
     _el$3.addEventListener("focusout", (e) => {
       if (document.hasFocus() && !(e.relatedTarget instanceof Node && root5?.contains(e.relatedTarget))) shut2(true);
     });
+    _el$3.addEventListener("pointerdown", (e) => {
+      if (!untrack(open3) && e.target !== field) {
+        e.preventDefault();
+        field?.focus({ preventScroll: true });
+        show5();
+      }
+    });
     _el$3.addEventListener("keydown", key4);
     ref(() => {
       return (el) => {
@@ -18149,18 +18164,16 @@
     }, _el$3);
     insert(_el$3, (() => {
       var _c$ = memo(() => {
-        return !!open3();
+        return !!(open3() || find2());
       });
       return () => {
         return _c$() ? createComponent(FileIcon, { name: "find" }) : void 0;
       };
     })(), _el$4);
     _el$4.addEventListener("paste", (e) => {
+      show5();
       const list5 = pasted(e);
-      if (list5.length) {
-        show5();
-        add3(list5);
-      }
+      if (list5.length) add3(list5);
     });
     _el$4.addEventListener("input", (e) => {
       const typed5 = e.currentTarget.value;
@@ -18228,11 +18241,7 @@
                   };
                 })(), _el$15);
                 insert(_el$15, head);
-                _el$16.addEventListener("click", () => {
-                  put3([]);
-                  field?.focus({ preventScroll: true });
-                  flush();
-                });
+                _el$16.addEventListener("click", () => keep3([]));
                 insert(_el$16, createComponent(FileIcon, { name: "trash" }));
                 return _el$14;
               })() : void 0;
@@ -18264,7 +18273,7 @@
                   return _c$10() ? _tmpl$617() : void 0;
                 };
               })(), _el$19);
-              _el$19.addEventListener("click", () => drop4(v));
+              _el$19.addEventListener("click", () => keep3(untrack(all3).filter((x) => x !== v)));
               setAttribute(_el$19, "aria-label", `Remove ${v}`);
               insert(_el$19, createComponent(FileIcon, { name: "close" }));
               return _el$17;
@@ -18321,7 +18330,7 @@
         t: open3() ? "true" : "false",
         a: input2.ask,
         o: open3() && all3().length ? "Find, or paste a list" : "Type or paste a list",
-        i: open3() ? find2() : brief2(text3()),
+        i: open3() || find2() ? find2() : brief2(text3()),
         n: heldRead2()
       };
     }, ({ e, t, a, o, i, n: n3 }, _p$) => {

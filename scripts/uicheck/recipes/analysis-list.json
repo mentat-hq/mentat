@@ -190,7 +190,7 @@
    "js": "window.__n = __sentRuns().length; __box().blur()"
   },
   {
-   "wait": "!__pop() && __box().value === 'B1002 and 38 more'"
+   "wait": "!__pop() && __box().value === 'B1051'"
   },
   {
    "wait": "__sentRuns().length > __n"
@@ -202,13 +202,75 @@
    "wait": "!__q('.an-page.old')"
   },
   {
+   "assert": "__sentRuns().at(-1).given.batches.split(', ').length === 38",
+   "msg": "what wasn't added stays in sight and isn't run"
+  },
+  {
+   "mouse": ".lb input"
+  },
+  {
+   "wait": "__box().value === 'B1051' && __head() === '0 of 38 values'"
+  },
+  {
+   "js": "__key('Escape')"
+  },
+  {
+   "wait": "!__pop() && __box().value === 'B1002 and 37 more'"
+  },
+  {
+   "js": "__key('B'); document.execCommand('insertText', false, 'B'); __key('2'); document.execCommand('insertText', false, '2')"
+  },
+  {
+   "wait": "__box().value === 'B2' && __q('.lb-add').textContent === 'Add B2'"
+  },
+  {
+   "js": "__key('Escape')"
+  },
+  {
+   "wait": "!__pop()"
+  },
+  {
+   "js": "__box().blur()"
+  },
+  {
+   "mouse": ".lb > svg"
+  },
+  {
+   "wait": "!!__pop() && document.activeElement === __box()"
+  },
+  {
+   "js": "window.__n = __sentRuns().length; __q('.lb-row button').focus()"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "__head().startsWith('37 ') && document.activeElement === __box()"
+  },
+  {
+   "assert": "__sentRuns().length === __n",
+   "msg": "removing by key keeps the list open and runs nothing"
+  },
+  {
+   "js": "__key('z', { ctrlKey: true })"
+  },
+  {
+   "wait": "__head().startsWith('38 ') || __head().includes('of 38')"
+  },
+  {
+   "js": "__key('Escape')"
+  },
+  {
+   "wait": "!__q('.an-page.old')"
+  },
+  {
    "mouse": ".lb input"
   },
   {
    "js": "__paste(Array.from({ length: 2400 }, (_, i) => 'W' + i).join('\\n'))"
   },
   {
-   "wait": "__head() === '2,439 given, 2,000 fit'"
+   "wait": "__head() === '2,438 given, 2,000 fit'"
   },
   {
    "assert": "__q('.an-run').disabled",
@@ -227,7 +289,7 @@
    "key": "Enter"
   },
   {
-   "wait": "!__pop() && __q('.lb-warn').dataset.tip === '2,439 given, 2,000 fit'"
+   "wait": "!__pop() && __q('.lb-warn').dataset.tip === '2,438 given, 2,000 fit'"
   },
   {
    "assert": "__sentRuns().length === __n",

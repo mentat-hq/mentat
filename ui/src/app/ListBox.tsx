@@ -27,12 +27,12 @@ export function ListBox(p: { input: Input; of: Analysis; look: () => void; run: 
   const fit = (): void => { const end = root?.closest(".an")?.getBoundingClientRect().bottom, from = field?.getBoundingClientRect().bottom; if (end && from) setRoom(Math.max(1, Math.floor((end - from - AROUND) / ROW))); flush(); };
   const show = (): void => { if (untrack(open)) return; was = untrack(text); setOpen(true); fit(); window.addEventListener("resize", fit); window.addEventListener("keydown", leave, true); };
   const off = (): void => { window.removeEventListener("resize", fit); window.removeEventListener("keydown", leave, true); };
-  /** What was typed and is no part of a value that is there was meant to be added. */
-  const shut = (keep: boolean): void => {
+  /** What was typed stays in sight if it isn't added. In an empty list there was nothing to find, so it is. */
+  const shut = (left: boolean): void => {
     if (!untrack(open)) return;
     off();
-    if (keep && !untrack(found).length && untrack(fresh).length) add(untrack(fresh));
-    setOpen(false); setFind(""); flush();
+    if (left && !untrack(all).length && untrack(fresh).length) add(untrack(fresh));
+    setOpen(false); if (!left) setFind(""); flush();
     if (untrack(text) !== was) p.look();
   };
   /** Before the file view takes Escape (Files.tsx). */
@@ -41,23 +41,25 @@ export function ListBox(p: { input: Input; of: Analysis; look: () => void; run: 
     if (e.isComposing) return;
     const inField = e.target === field;
     if (e.key === "Enter" && inField) { const more = untrack(fresh); if (more.length) { show(); add(more); } else if (untrack(find).trim()) { setFind(""); flush(); } else { was = untrack(text); shut(false); p.run(); } }
+    else if (inField && !untrack(open) && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || ["Backspace", "Delete", "Process", "Unidentified"].includes(e.key))) { show(); return; }  // before the sign lands in "L0102 and 36 more"
     else if (e.key === "ArrowDown" && inField && !untrack(open)) show();
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !untrack(find) && back !== null) { const old = back; put(valuesOf(old)); back = null; flush(); }
     else return;
     e.preventDefault(); e.stopPropagation();
   };
-  const drop = (v: string): void => { put(untrack(all).filter((x) => x !== v)); field?.focus({ preventScroll: true }); flush(); };
+  /** The button that was pressed may go: a focus that is lost would close the list. */
+  const keep = (next: readonly string[]): void => { field?.focus({ preventScroll: true }); put(next); flush(); };
   onSettled(() => off);
-  return <span class="an-ask an-list-ask"><span>{input.ask}</span><span class={["lb", { open: open() }]} ref={(el) => { root = el; }} onKeyDown={key} onFocusOut={(e) => { if (document.hasFocus() && !(e.relatedTarget instanceof Node && root?.contains(e.relatedTarget))) shut(true); }}>
-    <Show when={open()}><FileIcon name="find" /></Show>
-    <input ref={(el) => { field = el; }} type="text" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-label={input.ask} placeholder={open() && all().length ? "Find, or paste a list" : "Type or paste a list"} value={open() ? find() : brief(text())}
+  return <span class="an-ask an-list-ask"><span>{input.ask}</span><span class={["lb", { open: open() }]} ref={(el) => { root = el; }} onKeyDown={key} onPointerDown={(e) => { if (!untrack(open) && e.target !== field) { e.preventDefault(); field?.focus({ preventScroll: true }); show(); } }} onFocusOut={(e) => { if (document.hasFocus() && !(e.relatedTarget instanceof Node && root?.contains(e.relatedTarget))) shut(true); }}>
+    <Show when={open() || find()}><FileIcon name="find" /></Show>
+    <input ref={(el) => { field = el; }} type="text" spellcheck="false" autocomplete="off" role="combobox" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-label={input.ask} placeholder={open() && all().length ? "Find, or paste a list" : "Type or paste a list"} value={open() || find() ? find() : brief(text())}
       onFocus={show} onPointerDown={show} onInput={(e) => { const typed = e.currentTarget.value; show(); setFind(typed); flush(); }}
-      onPaste={(e) => { const list = pasted(e); if (list.length) { show(); add(list); } }} />
+      onPaste={(e) => { show(); const list = pasted(e); if (list.length) add(list); }} />
     <Show when={!open() && (over() || none().length)}><i class="lb-warn" data-tip={over() ? tooMany() : `${n(none().length)} gave no rows`}><FileIcon name="warn" /></i></Show>
     <Show when={!open() && all().length}><FileIcon name="fold" /></Show>
     <Show when={open() && (all().length || fresh().length)}><div class="lb-pop" role="group" aria-label={`${input.ask}: ${head()}`} onMouseDown={(e) => e.preventDefault()}>
-      <Show when={all().length}><header><Show when={over()}><FileIcon name="warn" /></Show><span role="status">{head()}</span><button type="button" aria-label="Remove all" data-tip="Remove all" onClick={() => { put([]); field?.focus({ preventScroll: true }); flush(); }}><FileIcon name="trash" /></button></header></Show>
-      <For each={shown()} keyed>{(v) => <div class="lb-row"><Show when={none().includes(v)}><FileIcon name="warn" /></Show><span>{v}</span><Show when={none().includes(v)}><em>no rows</em></Show><button type="button" aria-label={`Remove ${v}`} onClick={() => drop(v)}><FileIcon name="close" /></button></div>}</For>
+      <Show when={all().length}><header><Show when={over()}><FileIcon name="warn" /></Show><span role="status">{head()}</span><button type="button" aria-label="Remove all" data-tip="Remove all" onClick={() => keep([])}><FileIcon name="trash" /></button></header></Show>
+      <For each={shown()} keyed>{(v) => <div class="lb-row"><Show when={none().includes(v)}><FileIcon name="warn" /></Show><span>{v}</span><Show when={none().includes(v)}><em>no rows</em></Show><button type="button" aria-label={`Remove ${v}`} onClick={() => keep(untrack(all).filter((x) => x !== v))}><FileIcon name="close" /></button></div>}</For>
       <Show when={found().length > shown().length}><p>and {n(found().length - shown().length)} more</p></Show>
       <Show when={fresh().length}><button type="button" class="lb-add" onClick={() => add(untrack(fresh))}><span>Add {fresh().length > 1 ? values(fresh().length) : fresh()[0]}</span><FileIcon name="typed" /></button></Show></div></Show></span></span>;
 }
