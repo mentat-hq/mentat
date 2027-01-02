@@ -149,7 +149,7 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
     each other, so they count once. Numbers that may be names have no say in it, since a tablet's number differs inside a batch.
     Only where all tools are numbers they are asked, and then fewer than half of them may differ. A week isn't a lot.
     A whole number whose name doesn't say that it names something may be a sensor: only columns that chance wouldn't keep the same have a say in it,
-    and where all tools are numbers its rows have to stand together."""
+    and its rows have to stand together. Where some tools are text, they may also lie apart if the tools don't go by its size."""
     ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
            and about.different >= 20 and table.rows / about.different >= UNIT]
     told, part = (steps, 1 / 5) if steps else ([c for c in coded if not _CALENDAR & set(words(c))], 0.49)
@@ -173,7 +173,7 @@ def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tu
               FROM (SELECT {", ".join(f"min({s}) lo{j}, max({s}) hi{j}" for j, s in enumerate(some))} FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY {duck.name(c)})""")[0][0]
             units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
         if few and len(set(differ) & set(few)) <= len(few) * part:
-            if bare and not steps and not _together(table, c, ask):
+            if bare and not (_together(table, c, ask) or steps and not _by_size(table, c, [s for s in few if s not in differ], ask)):
                 some_stay = some_stay or c
                 continue
             return c, units, differ, ""
@@ -194,3 +194,11 @@ def _together(table: Table, c: str, ask: Callable) -> bool:
     sql = f"SELECT {duck.name(c)} c, lag({duck.name(c)}) OVER (ORDER BY {duck.name(table.row)}) before FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL"
     about = table.columns[c]
     return ask(f"SELECT avg((c <> before)::INT) jumps FROM ({sql})")[0][0]["jumps"] < (1 + about.different / (table.rows - about.empty)) / 2  # small lots change often too
+
+
+def _by_size(table: Table, c: str, steps: list[str], ask: Callable) -> bool:
+    """Whether the tools change only where the numbers make their widest jumps: a pressure around the set point of each recipe does that. Lots don't, also when a tool keeps
+    several in a row, and taking such a lot for a sensor would make each of its rows evidence of its own."""
+    sql = f"SELECT {duck.name(c)} c, [{', '.join(f'min({duck.name(s)})' for s in steps)}] s FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY 1"
+    sql = f"SELECT c - lag(c) OVER (ORDER BY c) jump, s IS DISTINCT FROM lag(s) OVER (ORDER BY c) moved FROM ({sql})"
+    return bool(ask(f"SELECT min(jump) FILTER (moved) > max(jump) FILTER (NOT moved) wide FROM ({sql}) WHERE jump IS NOT NULL")[0][0]["wide"])

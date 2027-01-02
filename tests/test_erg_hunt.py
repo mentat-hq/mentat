@@ -170,6 +170,30 @@ def test_a_lot_whose_name_does_not_say_so_is_the_unit_where_its_rows_stand_toget
     assert _whole(tmp_path, "heat,press,coater,hardness", [row for row in small for _ in range(1 + (row[0] % 10 < 7))]).unit == "heat"
 
 
+@pytest.mark.parametrize("more", [False, True], ids=["recipe", "recipe and gas"])
+def test_a_pressure_around_the_set_point_of_each_recipe_is_no_lot(tmp_path, duckdb, more):
+    """Found by Fable: the recipe stays the same inside each pressure, so the pressure passed for the lot and was never searched."""
+    r, lines = random.Random(10), ["recipe,gas,pressure_mbar,hardness"]
+    for _ in range(600):
+        recipe = r.randrange(5)
+        mbar = 100 * recipe + 500 + r.randint(-4, 4)
+        lines.append(f"R{recipe},{'AB'[recipe % 2 * more]},{mbar},{50 - 0.01 * mbar + r.gauss(0, 0.5):.3f}")
+    said = _why(tmp_path, lines).split("\n")[0]
+    assert "hardness falls" in said and "pressure_mbar" in said
+
+
+@pytest.mark.parametrize("streak", [1, 2, 5, 40])
+def test_lots_in_any_order_stay_lots_when_a_tool_keeps_several_in_a_row(tmp_path, duckdb, streak):
+    """Found by Fable: taken for a sensor, the five rows of such a heat passed for independent, and an innocent press was blamed in 29 of 40 files."""
+    r, rows = random.Random(11), []
+    for i in range(200):
+        if i % streak == 0:
+            press, coater = r.randint(1, 4), r.randint(1, 3)
+        rows += [(1000 + i, f"P{press}", f"C{coater}", round(r.gauss(500, 10), 2)) for _ in range(5)]
+    r.shuffle(rows)
+    assert _whole(tmp_path, "heat,press,coater,hardness", rows).unit == "heat"
+
+
 def test_a_press_without_a_date_is_found(tmp_path, duckdb):
     r = random.Random(2)
     rows = [f"P{(p := r.randint(1, 4))},C{r.randint(1, 2)},{day(i) if p != 4 else ''},{100 - 1.5 * (p == 4) + r.gauss(0, 1):.2f}" for i in range(400)]
