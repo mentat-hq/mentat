@@ -27,6 +27,9 @@ GROUP_BYTES, GROUP_ROWS = 48 << 20, 122_880  # the rows that go into the file to
 IDLE = 4 * 3600  # seconds without a question, after which Snowflake has ended the sign-in anyway
 DIFFERS = 390309  # Snowflake's number for a kept sign-in that is another user's
 OTHER, FAILED = 1_000_001, 1_000_002  # mentat's own, beside Snowflake's and the system's: somebody else signed in, and the page or what follows it failed
+# An administrator of the account can turn this sign-in off, and then only the page says so, in words of its own
+OFF = ("If the page showed an error, this account may not allow this sign-in. Then sign in once through your company, in a terminal: mentat run FILE --company --user NAME. "
+       "A key file works too.")
 CLIENT = "LOCAL_APPLICATION"  # Snowflake's built-in one for programs on a person's computer. Its secret is its name
 questions, answers, one_line, one_ask = queue.Queue(), queue.Queue(), threading.Lock(), threading.Lock()
 
@@ -209,7 +212,7 @@ def sign_in_page(connect: dict) -> tuple[str, dict]:
         finally:
             server.shutdown()
     if "code" not in got:
-        raise Failed(f"The sign-in on Snowflake's page ended with {safe(got.get('error'))}.")
+        raise Failed(f"The sign-in on Snowflake's page ended with {safe(got.get('error'))}. {OFF}")
     tell("came")  # the time for the person ends here
     body = urllib.parse.urlencode({"grant_type": "authorization_code", "code": got["code"], "redirect_uri": asks["redirect_uri"], "code_verifier": proof}).encode()
     headers = {"Authorization": f"Basic {base64.b64encode(f'{CLIENT}:{CLIENT}'.encode()).decode()}", "Accept": "application/json"}

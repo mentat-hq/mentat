@@ -21,6 +21,7 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   scatter    one number against another. Needs x and y. group looks at each group by itself.
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
+  heatmap    a colored cell for each pair of two categories, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat. A time on x takes per.
   line       a number over time. Needs x and y. group gives one line each.
   control    a control chart (SPC): is a process steady, and which points fall out? Needs x (a time) and y. group gives each its own limits.
              For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
@@ -35,8 +36,8 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group", "fit"), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "heatmap": ("x", "group"), "line": ("x", "y"), "why": (), "control": ("x", "y")}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group", "fit"), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "heatmap": ("y", "stat", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd"), "fit": ("least squares", "orthogonal")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 HAND = ("within", "last")  # of dates, and only by hand in the Chart Builder: in one of several [from, to], and the last n days of the file
@@ -70,13 +71,16 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
     for f, v in d.items():
         if v is not None and f not in ("chart", "where") and (wrong := _field(chart, f, v, columns)):
             return wrong
-    counts = chart == "bar" and d.get("stat") == "count"  # a count needs no number
+    counting = chart in ("bar", "heatmap")
+    counts = counting and d.get("stat") == "count"  # a count needs no number
     if (y := d.get("y")) and columns[y].kind != "number" and not counts:
-        return f'"y" has to be a number, {y} is {_a(columns[y])}.' + (' To count rows leave "y" out.' if chart == "bar" else "")
-    if chart == "bar" and not y and d.get("stat") not in (None, "count"):
+        return f'"y" has to be a number, {y} is {_a(columns[y])}.' + (' To count rows leave "y" out.' if counting else "")
+    if counting and not y and d.get("stat") not in (None, "count"):
         return f'"stat": {d["stat"]} needs "y", a number. To count rows leave "stat" out.'
     if chart == "scatter" and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
+    if chart == "heatmap" and columns[d["group"]].kind == "time":
+        return f'"group" of a heatmap has to be a category, {d["group"]} is a time. Put it on "x".'
     if chart == "control" and not d.get("within") and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a control chart has to be a number or a time, which puts the points in order, {d["x"]} is {_a(columns[d["x"]])}.'
     if chart == "control" and "fixed" in d and (wrong := fixed_wrong(d["fixed"], d.get("within"), d.get("phase"))):
@@ -96,7 +100,7 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"phase": {d["phase"]} already is another part of this chart. A phase is a stretch with control limits of its own, such as before and after a change.'
     for f in ("group", "phase", "x"):
         col = d.get(f)
-        if col and (f != "x" or chart in ("compare", "bar") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
+        if col and (f != "x" or chart in ("compare", "bar", "heatmap") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
             return f'"{f}": {col} has about {columns[col].different:,} different values, at most {MANY} fit. Take another column, or keep some of them with "where".'
     return ""
 
@@ -196,13 +200,13 @@ def _where(where: object, columns: Columns) -> str:
                 return f'"where": write {json.dumps(x)} without a zone. The times of {col} are {c.zone or "as the file shows them, without a zone"}.'
             if c.kind == "number" and _number(x) is None or c.kind == "time" and _time(x) is None:
                 return f'"where": {col} is {_a(c)}, {json.dumps(x)} isn\'t. Write it like {"2026-01-31" if c.kind == "time" else "12.5"}.'
-            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in c.values and not (_text(x) == "" and (c.empty or op in ("!=", "in"))):
+            if c.values is not None and c.kind == "category" and op in ("=", "!=", "in") and _text(x) not in (*c.values, *c.elsewhere) and not (_text(x) == "" and (c.empty or op in ("!=", "in"))):
                 return f'"where": {col} never is {json.dumps(x)}.{_near(x, c.values)}'
         if c.kind == "time" and len({len(str(x)) == 10 for x in values}) > 1:
             return f'"where": {json.dumps(values)} mixes days and times. Give only days, such as 2026-01-31, or only times.'
     for col, _, _ in where:  # once every filter is known to be right
         c = columns[col]
-        if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c):
+        if c.values is not None and not _left(where, col, columns) and not _empties(where, col, c) and not (c.elsewhere and (c.kind == "time" or any(_passes(where, col, x, c) for x in c.elsewhere))):
             return f'"where": no row is left, every filter has to hold at once. For several values of {col} use "in".'
     return ""
 

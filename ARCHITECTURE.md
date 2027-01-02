@@ -22,7 +22,7 @@ An arrow starts at the side that acts. Two heads mean a conversation: requests o
 | The terminal chat, `mentat` | you | the same agent, with `termchat.py` and `tui.py` instead of the page |
 | llama.cpp's server | the first of them that needs it | `src/mentat/engine.py` |
 
-Python uses its standard library and `prompt-toolkit` for the terminal. The drivers of SQL Server and Snowflake are fetched when they are first needed. The page is built with Solid and
+Python uses its standard library, `prompt-toolkit` for the terminal and `jeepney` for the desktop's password store. The drivers of SQL Server and Snowflake are fetched when they are first needed. The page is built with Solid and
 CodeMirror. Its compiled files are committed, so nobody needs Node to run mentat.
 
 ## The page's door

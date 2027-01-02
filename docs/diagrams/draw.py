@@ -1,4 +1,4 @@
-"""Draws mentat's four diagrams, each for dark and light pages: privacy, architecture, command, states.
+"""Draws mentat's diagrams, each for dark and light pages: privacy, architecture, command, states, safer, goal.
 
   python3 docs/diagrams/draw.py           write the SVG files next to this script
   python3 docs/diagrams/draw.py --check   exit 1 if a file differs from what the script draws
@@ -17,6 +17,9 @@ SURFACES = {
     "dark": {"page": "#1f1e1c", "box": "#2b2926", "line": "#57524a", "text": "#e6e1d8", "quiet": "#b3aca0", "arrow": "#a39c90"},
     "light": {"page": "#fbf7ee", "box": "#fffdf8", "line": "#cdbf9f", "text": "#3d2810", "quiet": "#6a5434", "arrow": "#7d6a4a"},
 }
+
+# Sietch's own sign, a rock shelter, as in mentat's settings.
+SIGN = "M1.8 13.3H5.8C5.8 10.8 6.6 9.2 8 9.2S10.2 10.8 10.2 13.3H14.2L12.4 4.2Q12.1 2.7 10.8 2.7H9Q7.9 2.7 7.4 3.7L6.9 4.9Q6.5 5.8 5.7 6.1L4.4 6.6Q3.4 7 3.1 8.1z"
 
 
 def colours(theme: str) -> dict:
@@ -73,6 +76,23 @@ class Picture:
 
     def label(self, x, y, *lines, anchor="middle", colour="quiet"):
         self.labels += [self.text(x, y + 15 * i, s, anchor=anchor, colour=colour, halo=True) for i, s in enumerate(lines)]
+
+    def write(self, *a, **k):
+        self.labels.append(self.text(*a, **k))
+
+    def card(self, x, y, w, h, name, sub, colour="line", dashed=False, size=16, top=None):
+        fill = "none" if dashed else self.c["box"]
+        dash = ' stroke-dasharray="6 6"' if dashed else ""
+        self.boxes.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{fill}" stroke="{self.c[colour]}" stroke-width="{1.3 if colour == "line" else 2}"{dash}/>')
+        top = top or y + h / 2 - len(sub) * 9 + 5
+        self.boxes.append(self.text(x + w / 2, top, name, size, "text", 600))
+        for i, s in enumerate(sub):
+            self.boxes.append(self.text(x + w / 2, top + 20 + 18 * i, s, 13.5))
+
+    def sign(self, x, y, s=1.0):
+        """Sietch's own sign, as in mentat's settings."""
+        self.labels.append(f'<path transform="translate({x - 15 * s:g} {y - 15 * s:g}) scale({1.9 * s:g})" d="{SIGN}" fill="none" '
+                           f'stroke="{self.c["you"]}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>')
 
     def svg(self) -> str:
         body = [*self.frames, *self.lines, *self.labels, *self.boxes]
@@ -281,9 +301,65 @@ def states(theme: str) -> Picture:
     return p
 
 
+def safer(theme: str) -> Picture:
+    p = Picture(theme, 1080, 590, "Safer AI on your company's own data",
+          "The AI model, mentat and the data are on the employee's computer. Sietch, the protection layer, runs unapproved commands in a closed box, "
+          "waits for a person's yes before risky steps, stops likely keys and passwords, and in Hands-off keeps exact private values out of searches. "
+          "A network limit is built but off, so commands can still use the network.")
+    p.frame(16, 50, 812, 440)
+    p.write(40, 78, "the employee's computer", 15, "text", 600, "start")
+    p.card(40, 96, 200, 92, "your data", ["files, query results, code"])
+    p.card(40, 226, 200, 92, "mentat", ["analyses and writes code"])
+    p.card(40, 356, 200, 104, "AI model", ["its requests never", "leave this computer"], "model")
+    p.arrow((140, 226), (140, 188), both=True)
+    p.arrow((140, 318), (140, 356), both=True)
+    p.arrow((240, 272), (304, 272))
+    p.label(272, 260, "acts")
+    p.frames.append(f'<rect x="304" y="76" width="500" height="394" rx="16" fill="{p.c["you"]}" fill-opacity=".10" stroke="{p.c["you"]}" stroke-width="3"/>')
+    p.sign(334, 110, 1.15)
+    p.write(358, 117, "Sietch, the protection layer", 20, "text", 700, "start")
+    p.card(324, 146, 222, 146, "closed box", ["unapproved commands", "can't see other projects", "or saved sign-ins"], top=197)
+    p.card(562, 146, 222, 146, "a person decides", ["risky steps wait", "for a yes"], top=197)
+    p.card(324, 306, 222, 146, "keys and passwords", ["likely ones stopped", "at commit and push"], top=357)
+    p.card(562, 306, 222, 146, "private values", ["exact figures, emails and", "cards kept out of web", "searches, in hands-off mode"], top=357)
+    p.arrow((804, 272), (908, 272), dashed=True, colour="out")
+    p.card(908, 206, 156, 132, "outside", ["web, GitHub,", "company servers"])
+    p.card(842, 76, 222, 100, "network limit", ["built but off,", "yes or no by January 9"], "out", dashed=True)
+    p.lines.append(f'<path d="M856 176V262" stroke="{p.c["out"]}" stroke-width="2" stroke-dasharray="6 6" fill="none"/>')
+    p.arrow((40, 522), (74, 522), dashed=True, colour="out")
+    p.write(84, 527, "Commands can still use the network. An approved command runs outside the closed box.", 13.5, anchor="start")
+    p.write(40, 557, "Needs Linux, or Windows with WSL. A safety net, not a guarantee.", 13.5, anchor="start")
+    return p
+
+
+def goal(theme: str) -> Picture:
+    p = Picture(theme, 1080, 420, "Sietch: where we are, and the goal",
+          "On today: AI model on the computer, closed box, a person's yes, keys stopped. Deciding in January: network limit, no network after outside text. "
+          "Next: private values by column, own word list, commits, a log without values. Then a public test against Bedrock.")
+    cols = [("On today", ["AI on the computer", "closed box", "a person's yes", "likely keys stopped", "private values, hands-off"], "model", 2),
+            ("Deciding now", ["network limit,", "by January 9", "network off after reading", "outside text, by January 10"], "out", 1),
+            ("Next", ["private values by column", "your own word list", "private values in commits", "log of what was stopped"], "line", 0),
+            ("Then", ["a public test", "against Bedrock"], "line", 0)]
+    for i, (name, items, colour, m) in enumerate(cols):
+        x = 24 + 264 * i
+        if i < 3:
+            p.arrow((x + 240, 166), (x + 264, 166))
+        dash = ' stroke-dasharray="6 6"' if m == 1 else ""
+        p.boxes.append(f'<rect x="{x}" y="60" width="240" height="212" rx="12" fill="{p.c["box"]}" stroke="{p.c[colour]}" stroke-width="2"{dash}/>')
+        p.boxes.append(p.text(x + 20, 96, name, 18, "text", 700, "start"))
+        for j, s in enumerate(items):
+            p.boxes.append(p.text(x + 20, 132 + 29 * j if m != 1 else 134 + 22 * j + 20 * (j // 2), s, 15, "text", anchor="start"))
+    p.frames.append(f'<rect x="24" y="296" width="1032" height="76" rx="14" fill="{p.c["you"]}" fill-opacity=".10" stroke="{p.c["you"]}" stroke-width="3"/>')
+    p.sign(60, 333, 1.3)
+    p.write(90, 328, "The goal: protect company data better than Bedrock, and prove it", 19, "text", 700, "start")
+    p.write(90, 352, "A test that anyone can run again. Until it is won, this is a goal and not a claim.", 14, anchor="start")
+    p.write(24, 400, "Company-wide rules come when a company asks for them.", 13, anchor="start")
+    return p
+
+
 def main() -> int:
     stale = []
-    for draw in (privacy, architecture, command, states):
+    for draw in (privacy, architecture, command, states, safer, goal):
         for theme in SURFACES:
             file, svg = HERE / f"{draw.__name__}-{theme}.svg", draw(theme).svg()
             if "--check" not in sys.argv:

@@ -2,6 +2,7 @@
 // the parts, the headings, and what the charts share: the numbers of an axis stand once. A mark keeps its name when its chart is made large, so it grows.
 import { add, beside, cut, FOOT, LEFT, TOP } from "./paint";
 import { NOTE } from "./note";
+import { named } from "./heat";
 import type { Cell, Painted, Rect, Tip } from "./paint";
 import type { Scale, Sheet } from "./glide";
 import type { Its } from "./view";
@@ -41,8 +42,8 @@ export function one(all: Sheet, s: Split, t: Tile, paint: (on: Sheet) => Painted
 
 export function many(on: Sheet, s: Split, page: number, paint: (on: Sheet, t: Tile) => Painted): Painted {
   const { tiles } = s, [first] = tiles, { cols, rows } = layout(s, on.w, on.h), room = cols * rows, of = Math.max(1, Math.ceil(tiles.length / room)), now = Math.max(0, Math.min(page, of - 1)), shown = tiles.slice(now * room, (now + 1) * room);
-  const marksOf = (t: Tile | undefined): readonly number[] | undefined => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf(first), plain = Boolean(first?.histogram ?? first?.bars ?? first?.scatter), apart = Boolean(s.own && (first?.histogram || tiles.some((t) => String(t.scatter?.across) !== String(first?.scatter?.across)))), own = Boolean(first?.control || s.own) || tiles.some((t) => String(marksOf(t)) !== String(marks));  // a control chart has limits of its own, so each says them
-  const leftOf = (t: Tile): number => { const its = marksOf(t); return its ? beside(its) : LEFT; }, left = Math.max(...shown.map(leftOf), LEFT), foot = plain ? NAMED : FOOT, deep = apart && rows > 1 ? 24 : 0, gap = own ? OWN : plain ? WORDS : GAP, rest = plain || own || first?.line && !first.compare ? 4 : 0, wide = Math.max(1, (on.w - left - rest - gap * (cols - 1)) / cols), high = (on.h - TOP - foot) / rows;
+  const marksOf = (t: Tile | undefined): readonly number[] | undefined => t?.compare?.marks ?? t?.line?.marks ?? t?.scatter?.marks, marks = marksOf(first), plain = Boolean(first?.histogram ?? first?.bars ?? first?.scatter ?? first?.heat), apart = Boolean(s.own && (first?.histogram || tiles.some((t) => String(t.scatter?.across) !== String(first?.scatter?.across)))), own = Boolean(first?.control || s.own) || tiles.some((t) => String(marksOf(t)) !== String(marks));  // a control chart has limits of its own, so each says them
+  const leftOf = (t: Tile): number => { const its = marksOf(t); return t.heat ? named(t.heat) : its ? beside(its) : LEFT; }, left = Math.max(...shown.map(leftOf), LEFT), foot = plain ? NAMED : FOOT, deep = apart && rows > 1 ? 24 : 0, gap = own ? OWN : plain ? WORDS : GAP, rest = plain || own || first?.line && !first.compare ? 4 : 0, wide = Math.max(1, (on.w - left - rest - gap * (cols - 1)) / cols), high = (on.h - TOP - foot) / rows;
   const isIts = (axis: "x" | "y"): boolean => (apart ? axis === "x" || Boolean(first?.scatter) : axis === "y");  // the heading says it
   const names = { x: "", y: "" }, fits = (t: Tile, says: string): boolean => on.wide(cut(t.name, wide * 0.5), "head") + 12 + on.wide(says, "tick") + (t.say ? 14 + on.wide(t.say, t.sure ? "sure" : "tick on") : 0) <= wide, long = shown.every((t) => fits(t, t.n));
   const all = shown.map((t, i) => {

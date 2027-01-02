@@ -53,9 +53,11 @@ mentat convert review.jsl                 one saved analysis for each button of 
 mentat run hardness-by-dryer.mentat       run one, as often as you like
 ```
 
-Type these in a terminal of your computer (on Windows, Ubuntu's). The Terminal inside mentat's window can't run them yet. JMP isn't
-needed: mentat reads the script as text and never runs it, and no AI model takes part. It asks what the script doesn't say, and lists what it
-had to leave out. A saved analysis can also read Snowflake and SQL Server, or join the two.
+Type these in a terminal of your computer (on Windows, Ubuntu's). The Terminal inside mentat's window can't run them yet, but the
+window itself runs a saved analysis: open the `.mentat` file there and press Run.
+
+JMP isn't needed: mentat reads the script as text and never runs it, and no AI model takes part. It asks what the script doesn't say, and
+lists what it had to leave out. A saved analysis can also read Snowflake and SQL Server, or join the two.
 
 ## Work on code
 
@@ -76,11 +78,11 @@ mentat reads your project, suggests changes, and by default asks before it edits
 | Works today | Doesn't yet |
 |---|---|
 | Statistics and charts from your data files, tested mostly on made-up data | Excel files: save them as CSV first |
-| The Chart Builder, and charts beside the chat | Running saved analyses, converting JMP scripts or reading databases in its window: use a terminal of your computer |
-| JMP scripts made of common commands become saved analyses, and mentat lists what it left out. What they give was never compared with JMP itself | JMP scripts to Python: small ones work if you ask in the chat, but [quantiles and dates came out wrong, and mentat still said they matched](docs/jsl-to-python.md) |
-| Reading Snowflake and SQL Server from saved analyses. mentat only reads there | Changes across several files: not properly tested yet |
-| Explaining code | macOS: setup stops with a message |
-| Small fixes in one file. It gets these wrong often, so read every change | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
+| The Chart Builder, and charts beside the chat | Converting JMP scripts in its window, or a first sign-in to SQL Server there: use a terminal of your computer |
+| JMP scripts made of common commands become saved analyses, and mentat lists what it left out. What they give was never compared with JMP itself | Changes across several files: not properly tested yet |
+| Saved analyses in its window or a terminal, from data files, Snowflake, SQL Server or a Python script of yours. mentat only reads from databases | macOS: setup stops with a message |
+| Explaining code | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
+| Small fixes in one file. It gets these wrong often, so read every change | |
 | Running with no internet once the models and tools it needs are downloaded | |
 
 Cloud assistants are faster and can do more. With mentat, the model and your data stay with you.
@@ -156,6 +158,11 @@ not what a command did.
 
 ## Sietch, the protection layer
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/safer-dark.svg">
+  <img src="docs/diagrams/safer-light.svg" alt="Your data, mentat and the AI model are on your computer. Sietch runs unapproved commands in a closed box, waits for a yes before risky steps, stops likely keys and passwords at commit and push, and in hands-off mode keeps private values out of web searches. A network limit is built but off, so commands can still use the network.">
+</picture>
+
 A model can be wrong, and text it reads can try to trick it. Sietch, named after the hidden rock shelters in *Dune*, decides what a
 command may do and see. Its checks are ordinary code, not another model, so they can't be persuaded.
 
@@ -173,6 +180,11 @@ command may do and see. Its checks are ordinary code, not another model, so they
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
 [Security](docs/security.md) has every rule with the code and the test behind it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/goal-dark.svg">
+  <img src="docs/diagrams/goal-light.svg" alt="On today: the AI on the computer, a closed box, a person's yes, likely keys stopped, private values in hands-off mode. Deciding now: a network limit by January 9, and no network after reading outside text by January 10. Next: private values by column, your own word list, private values in commits, a log of what was stopped. Then a public test against Bedrock. The goal is to protect company data better than Bedrock and prove it, which is not a claim today.">
+</picture>
 
 ---
 

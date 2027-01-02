@@ -151,7 +151,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
             finally:
                 os.close(handle)
         os.replace(part, to)
-        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent)
+        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent, talk.forgets is True)
     except OSError as e:
         failed = f"The rows of {address.host} can't be read: {e.strerror}."
     except Said as e:
@@ -248,7 +248,7 @@ class _Helper:
 
         def watch() -> None:
             while not done.wait(0.2):
-                most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes.") if talk.opened else (
+                most, late = (timeout, too_long(timeout)) if talk.database else (SIGN_IN, f"Nobody signed in to {talk.address.host} within {SIGN_IN // 60} minutes." + f" {snowdriver.OFF}" * (not talk.login.company)) if talk.opened else (
                     ARRIVES, f"You signed in, but {talk.address.host} doesn't answer. Try again, or check the VPN.") if talk.came else (
                     ANSWERS, f"{talk.address.host} doesn't answer. Check the VPN or the address.")
                 if (now := stopped()) or time.monotonic() - talk.since > most:
@@ -308,6 +308,7 @@ class _Talk:
 
     def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int, int | None], None], hello: Callable[[str], None]):
         self.address, self.login, self.page, self.say, self.hello, self.found, self.dropped = address, login, page, say, hello, {}, {}
+        self.asked, self.forgets = False, None  # the person was shown the page, and nothing that came of it lasts
         self.begins()
 
     def begins(self) -> None:
@@ -343,6 +344,13 @@ class _Talk:
             self.hello(account)
 
     def _ask(self, said: dict):
+        start = time.monotonic()
+        try:
+            return self._answer(said)
+        finally:
+            self.since += time.monotonic() - start  # a slow password store is not a slow Snowflake
+
+    def _answer(self, said: dict):
         name = f"snowflake {self.address.host.lower()} {said.get('name', '')}"
         match said["what"]:
             case "columns":
@@ -356,7 +364,9 @@ class _Talk:
                 return self.found[name]
             case "put":
                 self.found[name] = said["secret"]
-                keep.put(name, said["secret"])
+                stays = keep.put(name, said["secret"], brief=name.endswith('"short"]'))
+                if self.asked:
+                    self.forgets = not stays and self.forgets is not False
             case "drop":
                 if secret := self.found.pop(name, ""):
                     self.dropped[name] = secret
@@ -372,7 +382,7 @@ class _Talk:
         try:
             if not self.page:
                 raise PageNeeded(f"Snowflake wants {self.login.user or 'you'} to sign in in the browser.")
-            page, self.page = self.page, None  # once, whatever happens
+            page, self.page, self.asked = self.page, None, True  # once, whatever happens
             page(url)
             self.since, self.opened = time.monotonic(), True
         except (PageNeeded, ValueError) as e:

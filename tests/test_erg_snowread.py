@@ -195,7 +195,8 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(snowflake, "folder", lambda: tmp_path / "driver")
     monkeypatch.setattr(snowflake, "_helpers", {})
     monkeypatch.setattr(keep, "_known", {})
-    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    monkeypatch.setattr(keep, "_with", lambda do: None)
+    monkeypatch.setattr(keep, "_windows", lambda script, text: "")
     (tmp_path / "out").mkdir()
     asked = tmp_path / "driver/asked"
     account = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Account)
@@ -309,6 +310,25 @@ def again():
     snowflake._helpers.clear()
 
 
+@pytest.mark.parametrize("stays", [True, False])
+def test_a_sign_in_that_ends_with_mentat_is_said_once(ask, stays, monkeypatch):
+    monkeypatch.setattr(keep, "_with", lambda do: "kept" if stays else None)
+    assert ask(Login("QC"), page=lambda url: None).forgets is not stays
+    assert not ask(Login("QC")).forgets
+
+
+def test_only_the_short_one_is_brief(ask, monkeypatch):
+    brief = {}
+    monkeypatch.setattr(keep, "put", lambda name, secret, brief=False, seen=brief: seen.update({secret: brief}) or True)
+    ask(Login(""), plan={"user": ["ANN", "ann@corp.example"]}, page=lambda url: None)
+    assert brief == {"L0ng": False, "T0ken": True}
+
+
+def test_a_short_one_that_can_not_stay_is_no_loss_beside_a_lasting_one(ask, monkeypatch):
+    monkeypatch.setattr(keep, "put", lambda name, secret, brief=False: not brief)
+    assert not ask(Login(""), plan={"user": ["ANN", "ann@corp.example"]}, page=lambda url: None).forgets
+
+
 def test_whoever_signs_in_on_the_page_is_the_user_and_stays_it(ask):
     ann, pages, names = {"user": ["ANN", "ann@corp.example"]}, [], []
     with pytest.raises(PageNeeded, match="wants you to sign in"):
@@ -398,7 +418,7 @@ def test_what_snowflake_says_after_the_sign_in_counts(ask, monkeypatch):
     assert not keep._known
 
 
-@pytest.mark.parametrize("plan, words", [({"ends": "access_denied"}, "ended with access_denied"), ({"ends": "QC was here"}, "ended with an error"), ({"refuses": "invalid_client"}, "didn't arrive here: invalid_client"),
+@pytest.mark.parametrize("plan, words", [({"ends": "access_denied"}, "ended with access_denied.*--company --user NAME"), ({"ends": "QC was here"}, "ended with an error"), ({"refuses": "invalid_client"}, "didn't arrive here: invalid_client"),
                                          ({"elsewhere": "http://127.0.0.1:1/"}, "didn't arrive here: HTTP 307"), ({"there": 404}, "There is no Snowflake account at acme-plant1"), ({"there": 403}, "acme-plant1 can't be reached: .* HTTP 403")])
 def test_a_page_that_ends_otherwise_says_why_and_keeps_nothing(ask, plan, words):
     pages = []
@@ -457,7 +477,7 @@ def test_the_address_is_shown_where_no_browser_opens(ask, monkeypatch):
 
 def test_a_person_who_does_not_sign_in_and_a_server_that_does_not_answer(ask, monkeypatch):
     monkeypatch.setattr(snowflake, "SIGN_IN", 0.5)
-    with pytest.raises(ReadError, match="Nobody signed in to acme-plant1"):
+    with pytest.raises(ReadError, match="Nobody signed in to acme-plant1 .*--company --user NAME"):
         ask(ME, page=lambda url: None, plan={"person": 20})
     monkeypatch.setattr(snowflake, "ANSWERS", 0)
     with pytest.raises(ReadError, match="acme-plant1 doesn't answer"):

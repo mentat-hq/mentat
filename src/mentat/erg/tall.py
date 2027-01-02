@@ -143,7 +143,7 @@ def _by(source: str, columns: dict[str, Column], rows: int, parameter: str, valu
 
 def _mixes(d: dict, tall: Tall, left: int, kept: list[str] | None) -> bool:
     """Whether the chart puts several parameters together. Side by side is fine for those of one unit and size, as three temperatures. `kept`: those that the filters leave, if known."""
-    if not {d.get("x"), d.get("y")} & set(tall.value) or left < 2 or d["chart"] == "bar" and d.get("stat") == "count":
+    if not {d.get("x"), d.get("y")} & set(tall.value) or left < 2 or d["chart"] in ("bar", "heatmap") and d.get("stat") == "count":
         return False
     if tall.parameter not in (d.get("group"), d.get("x")):
         return True

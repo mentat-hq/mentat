@@ -59,6 +59,7 @@ class Table:
     writes: bool  # this sign-in could also change something in this database
     account: str = ""  # who read them, as the server says it. Only winsql.py and snowflake.py ask
     spent: Mapping[str, float] = field(default_factory=dict)  # where the time went, in seconds, and the most megabytes held. Only snowflake.py says
+    forgets: bool = False  # the person signed in, and this computer can't keep it after mentat ends. Only snowflake.py says
 
 
 class Refused(ReadError):

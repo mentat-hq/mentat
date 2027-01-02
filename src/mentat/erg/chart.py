@@ -31,6 +31,7 @@ class Answer:
     out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
     rows: list[dict] = field(default_factory=list)  # what the table was made of: groups, or the x, g and v of bars and lines
     what: str = ""  # what v is
+    heat: dict = field(default_factory=dict)  # of a heatmap: what its picture needs beside the cells
     plot: dict | None = None  # what its picture shows (plot.py), if asked for
     shows: tuple[dict, Answer] | None = None  # the chart of another kind that shows what this answer says, as its description and its own answer (why.py)
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
@@ -523,4 +524,9 @@ def _control(d: dict, table: data.Table, ask: Callable) -> Answer:
     return control.answer(d, table, ask)
 
 
-KINDS = {"why": _why, "control": _control, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
+def _heat(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import heat
+    return heat.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "heatmap": _heat, "control": _control, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar}
