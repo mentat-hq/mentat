@@ -15,6 +15,7 @@ import { filters } from "./Filters";
 import { ask, hear } from "./host";
 import { notice } from "./Dialogs";
 import { many } from "./Many";
+import { FitSwitch } from "./FitSwitch";
 import { Plot } from "./Plot";
 import { waiting } from "./leftRows";
 import { inTerminal } from "./Terminal";
@@ -32,7 +33,7 @@ for (const type of ["restored", "cleared"]) hear(type, () => aside());
 
 const ROWS = 200, SLOW = 300, FLY = 220, LOOK = 150, GONE = 90, EDGE = 10, EASE = "cubic-bezier(.2,.7,.2,1)";
 /** What its numbers depend on. Single readings come with them. */
-const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.by, s.sort, s.where, s.course]);
+const asked = (s: State): string => JSON.stringify([s.at, s.kind, s.per, s.by, s.sort, s.fit, s.where, s.course]);
 
 /** Words that fade in when they change. */
 function Say(p: { text: string }): JSX.Element {
@@ -80,7 +81,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
   function request(want: State): Promise<Built> {
     const key = asked(want);
     if (asking?.key === key) return asking.got;
-    const got = ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), ...(want.by && { by: want.by }), ...(want.sort && { sort: want.sort }), where: want.where, course: want.course });
+    const got = ask<Built>({ type: "chart_build", path: chart.path, at: want.at, ...(want.kind && { kind: want.kind }), ...(want.per && { per: want.per }), ...(want.by && { by: want.by }), ...(want.sort && { sort: want.sort }), ...(want.fit && { fit: want.fit }), where: want.where, course: want.course });
     const mine = { key, got };
     asking = mine; void got.finally(() => { if (asking === mine) asking = null; });
     return got;
@@ -365,6 +366,7 @@ export function Builder(p: { id: string; chart: Chart; its: Its; leave: (made?: 
       <div class="ch-top"><div><h2 aria-live="polite"><Say text={title()} /></h2><p><Say text={about()} /></p></div>
         <span class={["cb-wait", { on: slow() }]} role="status" aria-label={slow() ? "Counting" : ""} />
         <button type="button" class="fv-btn cb-undo" data-tip="Undo (Ctrl+Z)" aria-label="Undo" aria-disabled={past().length ? "false" : "true"} onClick={undo}><FileIcon name="undo" /></button>
+        <FitSwitch always its={answer()} set={(fit) => commit({ ...s(), fit })} />
         <button type="button" class="fv-btn ch-dots" data-tip={dots() ? "Single readings" : "Single readings: needs a trend"} aria-label="Single readings" aria-disabled={dots() ? "false" : "true"} aria-pressed={dots() && s().dots ? "true" : "false"} onClick={() => { if (dots()) commit({ ...s(), dots: !s().dots }); }}><FileIcon name="dots" /></button>
         <button type="button" class="fv-btn ch-pen" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" aria-pressed="true" onClick={back}><FileIcon name="pen" /></button></div>
       <div class="ch-legend"><div class="cb-lead"><For each={key().names}>{([n, tone]) => <span><i class={tone} />{n}</span>}</For><Slot of="group" /></div><Slot of="split" /><em>{key().more.join(", ")}</em><sift.Chips /></div>

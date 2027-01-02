@@ -1,0 +1,263 @@
+{
+ "name": "chart-fit",
+ "about": "The line through a scatter plot: least squares with its 95% band, for each group and each chart, the switch to the orthogonal line for two readings of one thing, and where there is none.",
+ "page": true,
+ "tablets": true,
+ "fixed": [],
+ "sizes": [
+  "1440x900"
+ ],
+ "files": {
+  "gauges.csv": "part,site,gauge_a,gauge_b\nP001,N,101.27,102.23\nP002,S,104.15,106.02\nP003,N,107.43,112.52\nP004,S,94.04,98.36\nP005,N,102.25,105.45\nP006,S,115.30,112.89\nP007,N,99.86,103.09\nP008,S,107.35,106.54\nP009,N,101.22,102.28\nP010,S,93.10,97.42\nP011,N,97.60,104.48\nP012,S,93.42,97.65\nP013,N,105.02,112.73\nP014,S,89.88,95.03\nP015,N,93.46,98.81\nP016,S,104.60,106.74\nP017,N,108.95,110.55\nP018,S,105.30,110.65\nP019,N,103.93,105.69\nP020,S,100.91,103.79\nP021,N,96.73,95.65\nP022,S,107.77,109.35\nP023,N,104.60,107.30\nP024,S,91.90,96.71\nP025,N,105.11,109.20\nP026,S,106.81,102.14\nP027,N,93.00,103.36\nP028,S,104.28,102.76\nP029,N,90.65,87.89\nP030,S,92.01,96.77\nP031,N,97.36,95.81\nP032,S,110.23,113.64\nP033,N,103.89,106.95\nP034,S,94.18,98.39\nP035,N,106.00,109.46\nP036,S,103.28,105.48\nP037,N,97.36,103.96\nP038,S,101.82,112.42\nP039,N,107.17,108.63\nP040,S,96.41,96.72\nP041,N,102.57,105.55\nP042,S,101.48,109.06\nP043,N,101.18,108.09\nP044,S,100.98,105.41\nP045,N,105.82,104.86\nP046,S,104.07,103.27\nP047,N,105.95,111.69\nP048,S,95.83,94.39\nP049,N,97.39,101.44\nP050,S,115.88,111.90\nP051,N,98.21,99.42\nP052,S,92.88,92.33\nP053,N,92.09,97.28\nP054,S,114.32,116.26\nP055,N,114.06,117.75\nP056,S,99.35,100.74\nP057,N,108.09,112.96\nP058,S,99.46,102.20\nP059,N,94.66,102.73\nP060,S,100.79,103.31\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": []
+ },
+ "steps": [
+  {
+   "js": "(() => { const box = () => document.querySelector('.ch-box svg'), num = (s) => Number(s.replace('\\u2212', '-'));\n window.__key = () => box().querySelector('text.sure, text.tick.on[text-anchor=\"middle\"]:not(.name)')?.textContent ?? ''; window.__all = () => [...box().querySelectorAll('text')].map((t) => t.textContent).join(' | ');\n window.__n = (c) => box().querySelectorAll(c).length; window.__sw = () => document.querySelector('#fileView .ch-fit');\n window.__still = () => JSON.stringify([...document.querySelectorAll('.ch-top, .ch-legend, .ch-box, .ch-fit, .ch-pen')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));\n window.__ends = () => box().querySelector('.line.fit').getAttribute('d'); })()"
+  },
+  {
+   "wait": "document.getElementById('modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "host": {
+    "type": "restored",
+    "messages": [
+     {
+      "role": "user",
+      "content": "look at the files"
+     },
+     {
+      "role": "assistant",
+      "content": "Done.",
+      "charts": [
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "hardness_n",
+         "y": "moisture_pct"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "gauges.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "gauge_a",
+         "y": "gauge_b"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "gauges.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "gauge_a",
+         "y": "gauge_b",
+         "group": "site"
+        },
+        "was": [],
+        "head": "A chart."
+       },
+       {
+        "path": "tablets.csv",
+        "what": {
+         "chart": "scatter",
+         "x": "test_date",
+         "y": "hardness_n"
+        },
+        "was": [],
+        "head": "A chart."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "wait": "document.querySelectorAll('.ch-chip').length === 4"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === 'moisture_pct, hardness_n').click()"
+  },
+  {
+   "wait": "__n('.line.fit') === 1 && __n('circle.one') === 400",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__all().includes('least squares · r² = 0.09, p < 0.001*') && __n('.band') === 1",
+   "msg": "the line, its band and its name"
+  },
+  {
+   "assert": "__sw().getAttribute('aria-disabled') === 'true' && __sw().dataset.tip === 'Needs both on one scale'"
+  },
+  {
+   "js": "__sw().click()"
+  },
+  {
+   "assert": "__n('.band') === 1"
+  },
+  {
+   "shot": "two-scales"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === 'gauge_b, gauge_a').click()"
+  },
+  {
+   "wait": "__n('.line.fit') === 1 && __n('circle.one') === 60",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__n('.band') === 1 && __n('.equal') === 0 && __sw().getAttribute('aria-disabled') === 'false' && __sw().dataset.tip === 'Orthogonal fit'"
+  },
+  {
+   "shot": "least-squares"
+  },
+  {
+   "js": "window.__was = __still(); window.__line = __ends(); __sw().click()"
+  },
+  {
+   "wait": "__n('.equal') === 1",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__n('.band') === 0 && __n('.line.fit') === 1 && __ends() !== __line && __all().includes('orthogonal, equal errors') && !__all().includes('below 0.05')",
+   "msg": "the other line, and it names itself"
+  },
+  {
+   "assert": "__still() === __was",
+   "msg": "nothing moves"
+  },
+  {
+   "assert": "/^gauge_b rises by [\\d.]+ per 1 gauge_a \\(orthogonal\\)\\.$/.test(document.querySelector('.ch h2').innerText) && /^Slope .* gauge_b reads .* higher .* Dashed: equal\\.$/.test(document.querySelector('.ch-top p').innerText)"
+  },
+  {
+   "shot": "orthogonal"
+  },
+  {
+   "js": "__sw().click()"
+  },
+  {
+   "wait": "__n('.band') === 1 && __n('.equal') === 0",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__ends() === __line",
+   "msg": "and back"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === 'gauge_b, gauge_a by site').click()"
+  },
+  {
+   "wait": "__n('.line.fit') === 2",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__n('.band') === 2 && __n('.line.fit.g1') === 1 && __n('.line.fit.g2') === 1 && __n('.band.g1') === 1",
+   "msg": "a line and a band for each group, in its color"
+  },
+  {
+   "assert": "__all().includes('least squares')"
+  },
+  {
+   "shot": "groups"
+  },
+  {
+   "js": "__sw().click()"
+  },
+  {
+   "wait": "__n('.equal') === 1 && __n('.line.fit') === 2",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "groups-orthogonal"
+  },
+  {
+   "js": "document.querySelector('.ch-pen').click()"
+  },
+  {
+   "wait": "document.querySelector('.cb-col[data-col=site]') && __n('.line.fit') === 2",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__sw().getAttribute('aria-pressed') === 'true'",
+   "msg": "the builder begins with the same line"
+  },
+  {
+   "js": "document.querySelector('.cb-col[data-col=site] kbd[data-place=split]').click()"
+  },
+  {
+   "wait": "__n('.equal') === 2 && __n('.line.fit') === 2",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "split-orthogonal"
+  },
+  {
+   "js": "__sw().click()"
+  },
+  {
+   "wait": "__n('.band') === 2 && __n('.equal') === 0",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__all().includes('least squares')"
+  },
+  {
+   "shot": "split"
+  },
+  {
+   "js": "document.querySelector('.cb').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"
+  },
+  {
+   "wait": "!document.querySelector('.cb-col')"
+  },
+  {
+   "js": "[...document.querySelectorAll('.ch-chip')].find((c) => c.innerText.trim() === 'hardness_n, test_date').click()"
+  },
+  {
+   "wait": "__n('circle.one') === 400 && document.querySelector('.ch h2').innerText.startsWith('hardness_n')",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "!__sw() && __n('.line.fit') === 0",
+   "msg": "no line along a time"
+  }
+ ]
+}
