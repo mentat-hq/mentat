@@ -44,30 +44,32 @@ const load = (): void => { void ask<Projects>({ type: "projects" }).then(take); 
 // ---------- opening one ----------
 
 interface Opened { type?: string; path?: string; name?: string }
-/** Opens a project. One that mentat doesn't trust yet comes back as a question first; until the yes nothing of it is read. */
-async function open(path: string): Promise<void> {
-  if (opening || path === now().path) return;
+/** Opens a project. One that mentat doesn't trust yet comes back as a question first; until the yes nothing of it is read. "": it stays shut. */
+export async function openProject(path: string): Promise<"opened" | "same" | ""> {
+  if (path === now().path) return "same";
+  if (opening) return "";
   opening = true;
   try {
-    if (!(await mayLeave())) return;
+    if (!(await mayLeave())) return "";
     let got = await ask<Opened>({ type: "project_open", path });
     if (got.type === "project_ask") {
       const at = got.path ?? path, yes = await question(at, got.name || last(at));
-      if (!yes) { post({ type: "project_trust", path: at, yes }); return; }  // no answer comes to a no
+      if (!yes) { post({ type: "project_trust", path: at, yes }); return ""; }  // no answer comes to a no
       got = await ask<Opened>({ type: "project_trust", path: at, yes });
     }
-    if (got.why) notice({ text: got.why, level: "warn" });
-    else if (got.path === now().path) return;  // the open one, under another path
-    else tell({ type: "project", path: got.path ?? path, name: got.name || last(got.path ?? path) });  // without the id, so that every part of the page hears it
+    if (got.why) { notice({ text: got.why, level: "warn" }); return ""; }
+    if (got.path === now().path) return "same";  // the open one, under another path
+    tell({ type: "project", path: got.path ?? path, name: got.name || last(got.path ?? path) });  // without the id, so that every part of the page hears it
+    return "opened";
   } finally { opening = false; }
 }
 async function openFolder(): Promise<void> {
   const path = await pickFolder({ title: "Open a folder", yes: "Open" });
-  if (path) await open(path);
+  if (path) await openProject(path);
 }
 async function openOther(): Promise<void> {
   const got = await pick({ title: "Open a project", items: [...items().map((p) => ({ value: p.path, icon: "project", label: p.name, about: p.at, on: p.path === now().path })), { value: "", icon: "folder", label: "Open a folder" }] });
-  if (got?.[0]) await open(got[0]); else if (got) await openFolder();
+  if (got?.[0]) await openProject(got[0]); else if (got) await openFolder();
 }
 function question(path: string, name: string): Promise<boolean> {
   return new Promise((done) => {
@@ -115,7 +117,7 @@ async function forget(path: string): Promise<void> {
 function press(e: Event, p: Project, busy: boolean, go: () => void): void {
   if (closest(e, ".l-x")) { void forget(p.path); return; }
   if (busy && p.path !== now().path) return;
-  go(); void open(p.path);
+  go(); void openProject(p.path);
 }
 
 interface Opener { busy: boolean; go: () => void }

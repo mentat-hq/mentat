@@ -20,6 +20,8 @@ export function local(type: string, on: Take): void { locals.set(type, [on, ...(
 
 /** To mentat (webhost.py), as the panel's own messages go. */
 export function post(m: Msg): void { api.postMessage(m); }
+/** A piece of a dropped file, past the messages. `word` says of what (webdrop.py). false: mentat didn't take it. */
+export const piece = (word: string, data: ArrayBuffer): Promise<boolean> => window.mentatPiece(word, data);
 /** As post, and gives back the answer: the message with the same id. Its `why` says in one sentence what went wrong. */
 export function ask<T extends object>(m: Msg): Promise<T & { why?: string }> {
   const id = `p-${load}-${++ids}`;  // a card's id is never like this
