@@ -15,7 +15,7 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases, 6 with `start` or `later`, 7 with a script, 8 with a `fit`), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases, 6 with `start` or `later`, 7 with a script, 8 with a `fit`, 10 with a script that gets `tables`), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
@@ -55,9 +55,11 @@ Each has an `id` and its verb in `step`. They run in their order.
 ```
 
 The script lies beside the mentat file, as `.py` or as a notebook (`.ipynb`, whose cells run in their order without `%` and `!` lines). `reads` are files or folders beside it, no links, all that the script
-can see. `writes` is a CSV, TSV or Parquet file that it writes into its own folder. Several tables can name the same script and `reads`: it runs once for all of them (`src/mentat/erg/script.py`).
+can see. `writes` is a CSV, TSV or Parquet file that it writes into its own folder. Several tables can name the same script with the same `reads` and `tables`: it runs once for all of them (`src/mentat/erg/script.py`).
 
-- **Your yes, once for each text of it.** `mentat run` asks in a terminal and names the script and what it reads. A changed script or other `reads` ask again. The same text with the same `reads` doesn't, in another folder either. A command that mentat runs can't say yes, and the window names the `mentat run` command.
+- **Rows from a database or another table:** `"tables": ["runs"]` names other tables of the same file. mentat reads and prepares them itself and lays them beside the script as `runs.parquet`, for `pd.read_parquet("runs.parquet")`.
+  The script never gets a sign-in or a network. Times with a zone come in UTC, and days as Python dates.
+- **Your yes, once for each text of it.** `mentat run` asks in a terminal, the window on Run with the script one click away. Both name the script and what it reads. A changed script or other `reads` or `tables` ask again. The same text with the same ones doesn't, in another folder either. A command that mentat runs can't say yes.
 - **It runs only in Sietch,** without a network. What it writes is thrown away except for `writes`, so your project stays as it is. At most an hour, 5 GB of files and three quarters of the memory for each of its programs. It is stopped when the computer's memory or disk is nearly full.
 - **It runs again only when something changed:** its text, what it reads or the packages, or with `--again` and the window's Run. Numbers of an older text are never shown as those of the new one, and `--last` says when the script changed since.
 - **Packages** are a set of mentat's own, fetched the first time (300 MB, `scripts.lock`): pandas, numpy, scipy, pyarrow, scikit-learn, statsmodels, xgboost, matplotlib, seaborn, plotly, openpyxl. Others, and modules of your own beside the script, don't work yet.

@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 8, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 10, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -199,12 +199,14 @@ def _source(x: object, at: str) -> None:
     kinds = [k for k in ("file", "database", "table", "script") if isinstance(x, dict) and k in x]
     if len(kinds) != 1:
         raise Bad(at, "a file, a database with sql, a script with what it writes, or another table belongs here, and only one of them.")
-    {"file": _object({"file": _file}), "table": _object({"table": _name}), "script": _object({"script": _script, "writes": _written}, {"reads": _list(_file, 0, 50)}), "database": _object({
+    {"file": _object({"file": _file}), "table": _object({"table": _name}), "script": _object({"script": _script, "writes": _written}, {"reads": _list(_file, 0, 50), "tables": _list(_name, 1, 20)}), "database": _object({
         "database": _database, "sql": _list(_text(4000, 0, lines=True), 1, 2000, False)})}[kinds[0]](x, at)
     if kinds[0] == "database" and _sql_secret(x["sql"]):
         raise Bad(at, "the query holds a password or key.")
     if kinds[0] == "script" and {x["script"], x["writes"]} & {*x.get("reads", [])}:
         raise Bad(at, "a script can't read itself or what it writes.")
+    if kinds[0] == "script" and (two := {f"{n}.parquet" for n in x.get("tables", [])} & {x["script"], x["writes"], *x.get("reads", [])}):
+        raise Bad(at, f"{min(two)} is there twice: a table in \"tables\" gets that name.")
 
 
 def _sql_secret(sql: list[str]) -> bool:
@@ -445,6 +447,9 @@ class Walk:
                 raise Bad(at, '"expect" is missing, with every column that is used later.')
             if "sql" in source:
                 self._query(at, source)
+            for other in source.get("tables", []):  # no ref: a new name for that table would need one in the script too
+                if other not in self.cols:
+                    raise Bad(at, f"there is no table {other}.{near(other, self.f['tables'])}")
             cols = {}
             for c, e in t["expect"].items():
                 if e.get("min", -1e99) > e.get("max", 1e99):
@@ -658,9 +663,12 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    sources = [t.get("from", {}) for t in f["tables"].values()]
+    if any("tables" in s for s in sources):
+        return 10
     if any("fit" in c["chart"] for c in f["charts"].values()):
         return 8
-    if any("script" in t.get("from", {}) for t in f["tables"].values()):
+    if any("script" in s for s in sources):
         return 7
     steps = [s for t in f["tables"].values() for s in t.get("steps", [])]
     words = max((formula.since(s["as"]) for s in steps if s["step"] == "add"), default=1)
@@ -683,7 +691,7 @@ def rekey(box: dict, old: str, new: str) -> None:
 
 def needs(t: dict) -> set[str]:
     """The tables that this one is made from."""
-    return {x for x in (t["from"].get("table"), *(s.get("with") for s in t.get("steps", []))) if x}
+    return {x for x in (t["from"].get("table"), *t["from"].get("tables", []), *(s.get("with") for s in t.get("steps", []))) if x}
 
 
 @functools.cache

@@ -209,19 +209,19 @@ class SignIns:
                             f"{_YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
 
     def script(self, s: script.Script) -> None:
-        """Before a script runs: the person's yes to it, asked once for each text of it. Only a terminal can give it."""
+        """Before a script runs: the person's yes to it, asked once for each text of it. On the page analysispage.ran asks before a run."""
         if script.allowed(s):
             return
         if self.window:
-            raise ReadError(f"You haven't said yes to {s.name} as it is now. Run `mentat run {clean(self.path.name)}` in a terminal once. Then it runs here too.")
+            raise ReadError(f"{s.name} changed a moment ago. Press Run to see it as it is now.")
         if self.commanded:
             raise ReadError(f"Only you can say yes to {s.name}, which hasn't run in this form yet. {_YOURSELF}")
         if not self.may_ask:
             raise ReadError(f"Nobody has said yes to {s.name} as it is now. Run this in a terminal once, which asks.")
-        sees = f"reads only {', '.join(s.reads)}" if s.reads else "reads none of your files"
+        sees = f"reads only {', '.join([*s.reads, *(f'the table {n}' for n in s.tables)])}" if s.reads or s.tables else "reads none of your files"
         lines = s.code.count(b"\n") + 1
-        if not self._yes(f"{clean(str(self.path))} runs a Python script beside it: {s.name}, {lines:,} line{'s' * (lines != 1)}.\n"
-                         f"It runs in Sietch: it {sees}, changes none, and has no network. Run it, now and until it changes?"):
+        if not self._yes(f"{clean(str(self.path))} runs a Python script beside it: {clean(s.name)}, {lines:,} line{'s' * (lines != 1)}.\n"
+                         f"It runs in Sietch: it {clean(sees)}, changes none, and has no network. Run it, now and until it changes?"):
             raise ReadError(f"{s.name} didn't run, because you didn't say yes.")
         script.allow(s, _save)
 

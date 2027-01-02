@@ -1,0 +1,195 @@
+{
+ "name": "analysis-script",
+ "about": "Run on a new script asks first: the script is one click away, only a click on Run script says yes, and only to the text that was shown. Answers are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "mute": [
+  "analysis_run",
+  "analysis_stop"
+ ],
+ "sizes": [
+  "1440x900",
+  "1000x700"
+ ],
+ "files": {
+  "vibration.mentat": "{\n \"mentat\": 7,\n \"id\": \"v1br4t10n1\",\n \"version\": 1,\n \"name\": \"Vibration by pump\",\n \"tables\": {\n  \"rms\": {\n   \"from\": {\n    \"script\": \"rms.py\",\n    \"reads\": [\n     \"tablets.csv\"\n    ],\n    \"writes\": \"rms.csv\"\n   },\n   \"expect\": {\n    \"pump\": {\n     \"kind\": \"category\"\n    },\n    \"rms\": {\n     \"kind\": \"number\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"rms\": {\n   \"title\": \"Vibration by pump\",\n   \"table\": \"rms\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"rms\",\n    \"group\": \"pump\"\n   }\n  }\n }\n}",
+  "rms.py": "import numpy as np\nimport pandas as pd\n\ndf = pd.read_csv(\"tablets.csv\")\nrms = df.groupby([\"pump\", \"run\"]).accel.agg(lambda a: np.sqrt((a**2).mean()))\nrms.reset_index().to_csv(\"rms.csv\", index=False)\n"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})(); window.__runs = () => __sent.filter((m) => m.type === 'analysis_run')"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('vibration.mentat')"
+  },
+  {
+   "wait": "__runs().length === 1 && !__runs()[0].asked",
+   "timeout": 20000
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"waits\": true} }, '*'); })()"
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 2 && __runs()[1].asked && !('sign' in __runs()[1])"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"script\": {\"name\": \"rms.py\", \"reads\": [\"tablets.csv\"], \"mark\": \"k1\", \"code\": [{\"name\": \"\", \"lines\": [\"import numpy as np\", \"import pandas as pd\", \"\", \"df = pd.read_csv(\\\"tablets.csv\\\")\", \"rms = df.groupby([\\\"pump\\\", \\\"run\\\"]).accel.agg(lambda a: np.sqrt((a**2).mean()))\", \"rms.reset_index().to_csv(\\\"rms.csv\\\", index=False)\"]}]}} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-script')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "asks"
+  },
+  {
+   "js": "__q('.an-script .yes').click()"
+  },
+  {
+   "assert": "__runs().length === 2 && !!__q('.an-script')",
+   "msg": "only a person's own click says yes"
+  },
+  {
+   "assert": "__q('.an-script h2').textContent === 'rms.py' && __q('.an-facts').textContent === 'tablets.csvno internet' && !__q('.an-query').clientHeight && __places() === __was && !__q('.an-script').contains(document.activeElement)",
+   "msg": "it names the script and what it reads, and no key says yes"
+  },
+  {
+   "js": "window.__btn = JSON.stringify(__all('.an-script button').map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width]; }))"
+  },
+  {
+   "click": ".an-script .an-to .fv-btn"
+  },
+  {
+   "wait": "__all('.an-query > pre').length === 6"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "code"
+  },
+  {
+   "assert": "__all('.an-query > pre').every((p) => p.getBoundingClientRect().height >= 19)",
+   "msg": "an empty line has its place"
+  },
+  {
+   "assert": "window.__btn === JSON.stringify(__all('.an-script button').map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width]; })) && __q('.an-query').scrollWidth <= __q('.an-query').clientWidth",
+   "msg": "the code opens below the buttons and moves nothing"
+  },
+  {
+   "click": ".an-script .yn:not(.yes)"
+  },
+  {
+   "wait": "!__q('.an-script') && __foot() === 'Not run yet'"
+  },
+  {
+   "assert": "__runs().length === 2",
+   "msg": "no runs nothing"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 3"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"script\": {\"name\": \"rms.py\", \"reads\": [\"tablets.csv\"], \"mark\": \"k2\", \"code\": [{\"name\": \"\", \"lines\": [\"import numpy as np\", \"import pandas as pd\", \"\", \"df = pd.read_csv(\\\"tablets.csv\\\")\", \"rms = df.groupby([\\\"pump\\\", \\\"run\\\"]).accel.agg(lambda a: np.sqrt((a**2).mean()))\", \"rms.reset_index().to_csv(\\\"rms.csv\\\", index=False)\", \"df[\\\"band_1\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 100, 200)\", \"df[\\\"band_2\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 200, 300)\", \"df[\\\"band_3\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 300, 400)\", \"df[\\\"band_4\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 400, 500)\", \"df[\\\"band_5\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 500, 600)\", \"df[\\\"band_6\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 600, 700)\", \"df[\\\"band_7\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 700, 800)\", \"df[\\\"band_8\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 800, 900)\", \"df[\\\"band_9\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 900, 1000)\", \"df[\\\"band_10\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1000, 1100)\", \"df[\\\"band_11\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1100, 1200)\", \"df[\\\"band_12\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1200, 1300)\", \"df[\\\"band_13\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1300, 1400)\", \"df[\\\"band_14\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1400, 1500)\", \"df[\\\"band_15\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1500, 1600)\", \"df[\\\"band_16\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1600, 1700)\", \"df[\\\"band_17\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1700, 1800)\", \"df[\\\"band_18\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1800, 1900)\", \"df[\\\"band_19\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 1900, 2000)\", \"df[\\\"band_20\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2000, 2100)\", \"df[\\\"band_21\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2100, 2200)\", \"df[\\\"band_22\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2200, 2300)\", \"df[\\\"band_23\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2300, 2400)\", \"df[\\\"band_24\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2400, 2500)\", \"df[\\\"band_25\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2500, 2600)\", \"df[\\\"band_26\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2600, 2700)\", \"df[\\\"band_27\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2700, 2800)\", \"df[\\\"band_28\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2800, 2900)\", \"df[\\\"band_29\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 2900, 3000)\", \"df[\\\"band_30\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3000, 3100)\", \"df[\\\"band_31\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3100, 3200)\", \"df[\\\"band_32\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3200, 3300)\", \"df[\\\"band_33\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3300, 3400)\", \"df[\\\"band_34\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3400, 3500)\", \"df[\\\"band_35\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3500, 3600)\", \"df[\\\"band_36\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3600, 3700)\", \"df[\\\"band_37\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3700, 3800)\", \"df[\\\"band_38\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3800, 3900)\", \"df[\\\"band_39\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 3900, 4000)\", \"df[\\\"band_40\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4000, 4100)\", \"df[\\\"band_41\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4100, 4200)\", \"df[\\\"band_42\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4200, 4300)\", \"df[\\\"band_43\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4300, 4400)\", \"df[\\\"band_44\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4400, 4500)\", \"df[\\\"band_45\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4500, 4600)\", \"df[\\\"band_46\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4600, 4700)\", \"df[\\\"band_47\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4700, 4800)\", \"df[\\\"band_48\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4800, 4900)\", \"df[\\\"band_49\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 4900, 5000)\", \"df[\\\"band_50\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5000, 5100)\", \"df[\\\"band_51\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5100, 5200)\", \"df[\\\"band_52\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5200, 5300)\", \"df[\\\"band_53\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5300, 5400)\", \"df[\\\"band_54\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5400, 5500)\", \"df[\\\"band_55\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5500, 5600)\", \"df[\\\"band_56\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5600, 5700)\", \"df[\\\"band_57\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5700, 5800)\", \"df[\\\"band_58\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5800, 5900)\", \"df[\\\"band_59\\\"] = df.groupby(\\\"run\\\").accel.transform(band, 5900, 6000)\"]}]}} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-script')"
+  },
+  {
+   "click": ".an-script .an-to .fv-btn"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "long"
+  },
+  {
+   "assert": "__q('.an-query').scrollHeight > __q('.an-query').clientHeight && __q('.an-query').getBoundingClientRect().bottom <= __q('.an-foot').getBoundingClientRect().top && /more lines$/.test(__q('.an-query').textContent)",
+   "msg": "a long script scrolls in its box and says how much is below"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-script .yes"
+  },
+  {
+   "wait": "__runs().length === 4 && __runs()[3].asked && __runs()[3].sign.at(-1).mark === 'k2' && !__q('.an-script')"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"script\": {\"name\": \"more.ipynb\", \"reads\": [\"tablets.csv\"], \"mark\": \"k3\", \"code\": [{\"name\": \"Cell 2\", \"lines\": [\"import numpy as np\"]}, {\"name\": \"Cell 4\", \"lines\": [\"x = 1\", \"y = 2\"]}]}} }, '*'); })()"
+  },
+  {
+   "wait": "__q('.an-script h2')?.textContent === 'more.ipynb' && !__q('.an-query').clientHeight"
+  },
+  {
+   "click": ".an-script .an-to .fv-btn"
+  },
+  {
+   "wait": "__all('.an-query > b').map((b) => b.textContent).join() === 'Cell 2,Cell 4'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "notebook"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-script .yes"
+  },
+  {
+   "wait": "__runs().length === 5 && __runs()[4].sign.at(-1).mark === 'k3'"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"charts\": {\"rms\": {\"title\": \"Vibration\", \"about\": \"\", \"text\": \"p1 \\u2587\\u2587\\u2587\"}}, \"wrong\": {}, \"values\": {}, \"said\": [], \"from\": \"rms.py\", \"rows\": 3, \"read\": 1767000000} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-text pre')"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 6 && !('sign' in __runs()[5])"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{\"script\": {\"name\": \"rms.py\", \"reads\": [\"tablets.csv\"], \"mark\": \"k4\", \"code\": [{\"name\": \"\", \"lines\": [\"import numpy as np\", \"import pandas as pd\", \"\", \"df = pd.read_csv(\\\"tablets.csv\\\")\", \"rms = df.groupby([\\\"pump\\\", \\\"run\\\"]).accel.agg(lambda a: np.sqrt((a**2).mean()))\", \"rms.reset_index().to_csv(\\\"rms.csv\\\", index=False)\"]}]}} }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-script') && !__q('.an-page')"
+  },
+  {
+   "click": ".an-script .yn:not(.yes)"
+  },
+  {
+   "wait": "!__q('.an-script') && !!__q('.an-text pre')"
+  }
+ ]
+}
