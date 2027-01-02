@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, keep, record, run, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
+from . import analysis, data, duck, fetched, keep, record, run, script, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
 from .readonly import ReadError
 from .winsql import clean
@@ -207,6 +207,23 @@ class SignIns:
         if others := sorted(named - known - {snowdriver.spelled(address.database)}):
             raise ReadError(f"The query names {clean(others[0])}, which could be another database. A command that mentat runs reads only databases where you signed in yourself, as the same user and role. "
                             f"{_YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
+
+    def script(self, s: script.Script) -> None:
+        """Before a script runs: the person's yes to it, asked once for each text of it. Only a terminal can give it."""
+        if script.allowed(s):
+            return
+        if self.window:
+            raise ReadError(f"You haven't said yes to {s.name} as it is now. Run `mentat run {clean(self.path.name)}` in a terminal once. Then it runs here too.")
+        if self.commanded:
+            raise ReadError(f"Only you can say yes to {s.name}, which hasn't run in this form yet. {_YOURSELF}")
+        if not self.may_ask:
+            raise ReadError(f"Nobody has said yes to {s.name} as it is now. Run this in a terminal once, which asks.")
+        sees = f"reads only {', '.join(s.reads)}" if s.reads else "reads none of your files"
+        lines = s.code.count(b"\n") + 1
+        if not self._yes(f"{clean(str(self.path))} runs a Python script beside it: {s.name}, {lines:,} line{'s' * (lines != 1)}.\n"
+                         f"It runs in Sietch: it {sees}, changes none, and has no network. Run it, now and until it changes?"):
+            raise ReadError(f"{s.name} didn't run, because you didn't say yes.")
+        script.allow(s, _save)
 
     def _opened(self, login: snowflake.Login) -> snowflake.Login:
         """With the password of its key file, if that has one: from a variable, else from the password store, else typed."""
@@ -472,6 +489,10 @@ def last(path: Path) -> int:
     for name, who in told.get("databases", {}).items():
         since = f", signed in there on {_when(who['since'])}" if who.get("since") else ""
         lines.append(f"{name}: " + (f"{who['user']}, by {who['sign_in']}{since}." if who.get("user") else "nobody has signed in yet."))
+    for name, was in told.get("scripts", {}).items():
+        with contextlib.suppress(OSError):
+            if hashlib.sha256((path.parent / name).read_bytes()).hexdigest() != was:
+                lines.append(f"{name} has been changed since then.")
     lines += [f"The last good run was on {_when(good.get('start', ''))}."] if good else []
     print("\n".join(map(clean, lines)) + "\n")
     for c in told.get("charts", {}).values():
@@ -516,7 +537,7 @@ def command(args) -> int:
         print(e, file=sys.stderr)
         return 2
     out, why, ran = None, "", True
-    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking)
+    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking, who.script)
     try:
         out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty())
     except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:

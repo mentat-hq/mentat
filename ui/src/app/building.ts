@@ -16,8 +16,8 @@ export interface Column { name: string; kind: "number" | "time" | "words"; low: 
   /** In a long table: a parameter, which stands here like a column, or the column that names all of them. A chart takes one parameter, or one chart is drawn for each. */
   of?: "one" | "all"; no: Partial<Record<Place, string>>; first: readonly Place[] }
 export interface Columns { rows: number; long?: number; columns: readonly Column[]; kinds: Partial<Record<Kind, string>> }
-/** All that the person chose, so undo puts all of it back. kind, per and by (the step of a date that splits) are empty until they choose: then what fits best is drawn. sort: "own" for the column's order. */
-export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; by: string; sort: string; dots: boolean; where: readonly unknown[];
+/** All that the person chose, so undo puts all of it back. kind, per and by (the step of a date that splits) are empty until they choose: then what fits best is drawn. sort: "own" for the column's order. fit: "orthogonal" for the other line. */
+export interface State { at: Partial<Record<Place, string>>; kind: string; per: string; by: string; sort: string; fit: string; dots: boolean; where: readonly unknown[];
   /** The chart came without its date on x: that draws the course alone, until the person puts something else on x. */
   course: boolean }
 /** What mentat answers to a state. */
@@ -35,7 +35,7 @@ export function stateOf(c: Chart, its: Its): State {
   const x = text(w.x) || (kind === "trend" ? line?.x ?? "" : "");
   for (const [p, name] of [["y", text(w.y)], ["x", x], ["group", text(w.group)], ["split", text(w.split)]] as const) if (name) at[p] = name;
   const per = c.step ?? (text(w.per) || (kind === "trend" && line ? line.per || "reading" : kind === "line" || kind === "control" ? "reading" : ""));
-  return { at, kind, per, by: text(w.by), sort: text(w.sort), dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
+  return { at, kind, per, by: text(w.by), sort: text(w.sort), fit: w.fit === "orthogonal" ? w.fit : "", dots: its.dots ?? false, where: Array.isArray(w.where) ? w.where : [], course: kind === "trend" && !w.x && Boolean(x) };
 }
 export const same = (a: State, b: State): boolean => JSON.stringify(a) === JSON.stringify(b);
 export const empty = (s: State): boolean => !PLACES.some((p) => s.at[p]);

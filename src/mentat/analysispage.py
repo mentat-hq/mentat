@@ -75,7 +75,7 @@ def _finder(agent, conductor, path: str):
     """Where a data file beside the analysis is, if mentat may read it without a question: a link can lead anywhere."""
     def find(name: str) -> Path:
         try:
-            return chartpage._file(agent, conductor, str(Path(path).parent / name))
+            return chartpage._file(agent, conductor, str(Path(path).parent / name), folders=True)
         except PermissionError as e:
             raise duck.DataError(str(e)) from None
     return find
@@ -85,7 +85,7 @@ def opened(agent, conductor, path: str) -> dict:
     """What the file is, without its data. `missing`: a data file that isn't there."""
     file, missing, find = chartpage._file(agent, conductor, path), "", _finder(agent, conductor, path)
     f, files = analysis.read(file), [file]
-    for name in dict.fromkeys(t["from"]["file"] for t in f["tables"].values() if "file" in t["from"]):
+    for name in dict.fromkeys(n for t in f["tables"].values() for n in (t["from"].get("file"), t["from"].get("script"), *t["from"].get("reads", [])) if n):
         try:
             files.append(find(name))
         except duck.DataError:
@@ -219,7 +219,7 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     for mark in [m for m, (at, name, *_) in list(_shown.items()) if at == str(file) and name in who.yes]:
         _shown.pop(mark, None)
     new: dict[str, str] = {}
-    ways = fetched.Ways(who.sign_in, _page(who), lambda text: far("", text) if "rows" not in text else None, asked, who.signed, who.accept, _new(ui, who, new), who.asking, far=rows) if asked else fetched.Ways(_kept_login)
+    ways = fetched.Ways(who.sign_in, _page(who), lambda text: far("", text) if "rows" not in text else None, asked, who.signed, who.accept, _new(ui, who, new), who.asking, who.script, far=rows) if asked else fetched.Ways(_kept_login)
     out, why, started = None, "", True
     try:
         out = run.Run(file.parent, home, over.is_set, lambda text: far("", text), ways, _finder(agent, conductor, path), None if asked else SMALL).go(f, given, None if asked else charts)
@@ -254,7 +254,7 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
 
 def _sources(f: dict, out: run.Result) -> dict:
     """The files and databases that were read, and when."""
-    return {t["from"].get("file") or _database(t["from"]["database"]): out.tables[n].read for n, t in f["tables"].items() if "table" not in t["from"] and n in out.tables}
+    return {t["from"].get("file") or t["from"].get("script") or _database(t["from"]["database"]): out.tables[n].read for n, t in f["tables"].items() if "table" not in t["from"] and n in out.tables}
 
 
 def _recorded(file: Path, f: dict, began, out, why: str, given: dict, databases: dict) -> None:
