@@ -1,4 +1,4 @@
 kind: fixed
 
-mentat starts only as many tests at once as a container allows
-In a container with a limit it counted every processor of the machine, and tests could fail for lack of time.
+mentat keeps to the processors and memory that a container allows
+It counted those of the whole machine. Tests could then fail for lack of time, and big data queries could take too much.

@@ -2206,15 +2206,9 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
         else:
             env.pop("PYTHONPATH", None)
     if "PYTEST_XDIST_AUTO_NUM_WORKERS" not in env:
-        try:
-            for line in Path("/proc/meminfo").read_text().splitlines():
-                if line.startswith("MemAvailable:"):
-                    avail_gb = int(line.split()[1]) / (1024 * 1024)
-                    cap = max(1, min(system.cpus(), int(avail_gb * 0.5 / 0.75)))
-                    env["PYTEST_XDIST_AUTO_NUM_WORKERS"] = str(cap)
-                    break
-        except (OSError, ValueError, IndexError):
-            pass
+        free = system.memory()[1]
+        if free is not None:
+            env["PYTEST_XDIST_AUTO_NUM_WORKERS"] = str(max(1, min(system.cpus(), int(free / 1024 * 0.5 / 0.75))))
     return env
 
 
