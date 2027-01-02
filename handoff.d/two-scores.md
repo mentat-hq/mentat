@@ -10,7 +10,7 @@ What they are, their rules and the first runs: docs/self-hosting-benchmark.md, "
 1. Dropped Jan 2: no engine setting keeps the prompt cache when old output is masked (docs/switch-graveyard.md).
 2. Don't throw away an edit that the big-file gate refuses (`agent.py`).
 3. Built Jan 2: parallel tests go by the limit of the container (`system.cpus`). Too many at once made 6 tests fail on time limits (two runs of two); no gain in speed.
-4. Say at once that a test failed before the task began (`focused.py`).
+4. Dropped Jan 2, not built: a worker met such a test in 2 of 21 practice runs, the bar was 5 (docs/switch-graveyard.md).
 
 **Before the next round:** a card that is lost tells its count from the synced `rows.jsonl` (`bench/remote/public_result.py`), and only missing tasks go to a new card, two or more together.
 
