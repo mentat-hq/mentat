@@ -1,15 +1,17 @@
 """A saved analysis (NAME.mentat) on mentat's page: what it asks and holds, and a run of it with its charts, by the same code as `mentat run`.
 
 Opening one reads only what is small or kept from an earlier run (run.Run's `most`). Large files and databases are read when the person presses Run, which is the
-only message with `asked`. Nobody can sign in to a new database here: a run signs in only where the person already did, in a terminal."""
+only message with `asked`. Before a query goes to a database, the page shows it with the server and who signs in, and the person says yes to it once
+(`_form`). Only the click there, the message's `sign`, opens Snowflake's page. The first sign-in to a SQL Server still takes a terminal."""
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import time
 from pathlib import Path
 
-from . import chartfilter, chartpage
+from . import chartfilter, chartpage, starter
 from .erg import analysis, data, duck, fetched, record, run, runfile, snowflake, sqlfetch
 from .erg.address import SNOWFLAKE, Address
 
@@ -19,6 +21,7 @@ OFTEN = 0.2  # seconds between two words on how far a run is
 LOOK = 20  # seconds that a look without a click may take: then it waits for Run
 _runs: dict[str, tuple[threading.Event, bool]] = {}  # the newest run of each file, and whether the person asked for it. The event set, it ends
 _turns: dict[str, threading.Lock] = {}  # one run of a file at a time
+_shown: dict[str, tuple[str, str, str, bool]] = {}  # the forms that wait for a yes, by their mark: the file, the database, SignIns.mark and whether it signs in
 _phrases: list = []  # passwords of key files from mentat's variables: the first SignIns takes them out of there
 
 
@@ -45,7 +48,7 @@ def start(ui, agent, conductor, msg: dict) -> None:
 
 
 def message(ui, agent, conductor, msg: dict, over: threading.Event) -> None:
-    """analysis_open {id, path}, and analysis_run {id, path, given, charts, asked}. `given`: the inputs that the person changed, as text. `charts`: those to draw."""
+    """analysis_open {id, path}, and analysis_run {id, path, given, charts, asked, sign}. `given`: the inputs that the person changed, as text. `charts`: those to draw. `sign`: a list of SignIns.yes."""
     kind, said = msg.get("type"), {}
     try:
         if kind == "analysis_open":
@@ -107,13 +110,85 @@ def _kept_login(address: Address):
     return snowflake.Login(**who) if address.kind == SNOWFLAKE else sqlfetch.Login(**who)
 
 
-def _signs(path: Path, f: dict, say) -> runfile.SignIns:
-    """As in a scheduled `mentat run`: nobody can be asked anything."""
+def _signs(path: Path, f: dict, say, yes: object) -> runfile.SignIns:
+    """As in a scheduled `mentat run`: nobody is asked anything on the way. `yes`: what the person just clicked, each with the mark of a form that was shown."""
     who = runfile.SignIns(path, f, {}, False, say)
     _phrases.extend(who.phrases)
     who.phrases = list(_phrases)
     who.window = True
+    for one in yes if isinstance(yes, list) else []:
+        at, name, mark, signs = _shown.get(one.get("mark"), ("", "", "", False)) if isinstance(one, dict) and isinstance(one.get("mark"), str) else ("", "", "", False)
+        if at == str(path) and name in who.asks and who.mark(name) == mark:
+            who.yes[name] = {k: one[k] for k in ("way", "user", "key_file") if isinstance(one.get(k), str)} if signs else {}
     return who
+
+
+def _page(who: runfile.SignIns):
+    """Opens Snowflake's page to sign in, once for each database, and only if its button was just pressed."""
+    opened = set()
+
+    def page(url: str) -> None:
+        if who.yes.get(who.now, {}).get("way") != "person" or who.now in opened:
+            raise snowflake.PageNeeded(f"Snowflake wants you to sign in to {who.now}.")
+        opened.add(who.now)
+        who.paged = who.now
+        try:
+            starter.open_link(url)
+        except (ValueError, OSError):  # its advice is to copy a link that isn't on the page
+            raise ValueError("no browser opens here. A key file works, and so does `mentat run` in a terminal") from None
+    return page
+
+
+_BLANK = {"\u034f", "\u115f", "\u1160", "\u2800", "\u3164", "\uffa0", *map(chr, range(0xFE00, 0xFE10)), *map(chr, range(0xE0100, 0xE01F0))}  # they count as printable and show nothing
+
+
+def _plain(line: str) -> str:
+    """Without signs that hide or turn around what stands there, and without room that pushes it out of sight."""
+    said = "".join(c if c.isprintable() and c not in _BLANK else " " for c in line)
+    words = " ".join(said.split())
+    return words and " " * min(len(said) - len(said.lstrip()), 24) + words
+
+
+def _form(who: runfile.SignIns, file: Path, name: str, why: str = "", over: bool = False) -> dict:
+    """What the person sees before a query goes to a database. `over`: nobody is signed in there, or not any more. Its `mark` counts for one run."""
+    kind, server, database = name.split("/", 2)
+    sql = {n: [line for raw in text.splitlines() if (line := _plain(raw))] for n, text in who.sql[name].items()}
+    kept, yes, mark = who.kept.get(name, {}), who.yes.get(name, {}), secrets.token_hex(16)
+    signs = over or not kept
+    _shown[mark] = str(file), name, who.mark(name), signs
+    for old in [*_shown][:-100]:
+        _shown.pop(old, None)
+    return {"sign": {"database": name, "mark": mark, "server": f"{server}.snowflakecomputing.com" if kind == SNOWFLAKE else server, "holds": database, "file": file.name,
+                     "sql": [{"name": n if len(sql) > 1 else "", "lines": lines} for n, lines in sql.items()], "commands": kind == SNOWFLAKE, "signs": signs,
+                     "user": yes.get("user") or kept.get("user") or kept.get("account") or "", "key_file": yes.get("key_file") or kept.get("key_file") or "", "why": why}}
+
+
+def _unseen(who: runfile.SignIns) -> str:
+    """The first database that needs the person before anything is asked."""
+    return next((n for n in who.asks if (snow := n.startswith(f"{SNOWFLAKE}/")) and n not in who.kept and not who.yes.get(n, {}).get("way") or (snow or n in who.kept) and not who.agreed(n)), "")
+
+
+def _lacks(who: runfile.SignIns, ways: fetched.Ways, file: Path, why: str, out: run.Result | None) -> dict:
+    """The form again, if a sign-in to Snowflake is what the run lacked."""
+    for name in (n for n, yes in who.yes.items() if yes.get("way") and n in who.read and not who.read[n].get("connected")):
+        tables = [f"tables/{n}" for n in who.sql[name]]
+        if said := next((out.wrong[t].removeprefix(f"{t}: ") for t in tables if out and t in out.wrong), why):
+            return _form(who, file, name, said, True)
+    return next((_form(who, file, n, "", True) for n in sorted(ways.waits) if n.startswith(f"{SNOWFLAKE}/") and who.read.get(n, {}).get("sign_in") != "key file"), {})
+
+
+def _new(ui, who: runfile.SignIns, told: dict[str, str]):
+    """Says at once who just signed in, also if the run ends right after: on Snowflake's page it can be somebody else than the person thought, and it stays."""
+    def connected(address: Address, login, account: str) -> None:
+        who.connected(address, login, account)
+        if who.yes.get(address.name, {}).get("way") and address.name not in told:
+            told[address.name] = f"Signed in to {_database(address.name)} as {login.user or account}"
+            ui.emit({"type": "analysis_far", "path": "", "signed": told[address.name]})
+    return connected
+
+
+def _terminal(name: str, file: Path) -> str:
+    return f"mentat has never signed in to {name}. If you trust that server, run `mentat run {file.name}` in a terminal once. Then it runs here too."
 
 
 def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
@@ -135,13 +210,21 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
     given = {k: none[k] if k in none and not str(v).strip() else v for k, v in given.items()}
     given = runfile._inputs(f, [f"{k}={v}" for k, v in given.items() if isinstance(v, str)])
     charts = [n for n in msg.get("charts") or [] if n in f["charts"]]
-    who = _signs(file, f, lambda text: far("", text))
-    ways = fetched.Ways(who.sign_in, None, lambda text: far("", text) if "rows" not in text else None, asked, who.signed, who.accept, who.connected, who.asking, far=rows) if asked else fetched.Ways(_kept_login)
+    who = _signs(file, f, lambda text: far("", text), msg.get("sign") if asked else None)
+    if asked and (name := next((n for n in who.asks if not n.startswith(f"{SNOWFLAKE}/") and n not in who.kept), "")):
+        return {"why": _terminal(name, file)}
+    if asked and (name := _unseen(who)):
+        return _form(who, file, name)
+    who.agree()
+    for mark in [m for m, (at, name, *_) in list(_shown.items()) if at == str(file) and name in who.yes]:
+        _shown.pop(mark, None)
+    new: dict[str, str] = {}
+    ways = fetched.Ways(who.sign_in, _page(who), lambda text: far("", text) if "rows" not in text else None, asked, who.signed, who.accept, _new(ui, who, new), who.asking, far=rows) if asked else fetched.Ways(_kept_login)
     out, why, started = None, "", True
     try:
         out = run.Run(file.parent, home, over.is_set, lambda text: far("", text), ways, _finder(agent, conductor, path), None if asked else SMALL).go(f, given, None if asked else charts)
     except runfile.Unknown:
-        why = f"mentat has never signed in to {who.now}. If you trust that server, run `mentat run {file.name}` in a terminal once. Then it runs here too."
+        why = _terminal(who.now, file)
     except (duck.DataError, runfile.ReadError, OSError) as e:
         why = str(e)
     except analysis.Bad:  # nothing could start, as with a wrong input
@@ -151,6 +234,8 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
         if started and asked and not agent.ws.ghost:
             waits = {n: d | ({"waits": True} if n in ways.waits else {}) for n, d in who.read.items()}
             _recorded(file, f, began, out, "It was stopped." if over.is_set() else why, given, waits)
+    if form := _lacks(who, ways, file, why, out):
+        return form
     if out is None:
         return {"why": why}
     sources = _sources(f, out)
@@ -163,7 +248,7 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
             except duck.DataError as e:
                 wrong[n] = str(e)
     used = [out.tables[t] for t in dict.fromkeys(f["charts"][n]["table"] for n in drawn)]
-    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [f"{n}: {s}" for n, some in out.said.items() for s in some],
+    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [*new.values()] + [f"{n}: {s}" for n, some in out.said.items() for s in some],
             "from": " and ".join(sources), "rows": used[0].rows if len(used) == 1 else None, "read": min([t for t in sources.values() if t], default=time.time())}
 
 

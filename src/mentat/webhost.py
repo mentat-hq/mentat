@@ -477,7 +477,7 @@ class Host:
         if kind in ("table_open", "table_rows", "table_bars") and all(isinstance(m.get(k), str) and m[k] for k in ("id", "path")):
             return {"type": kind, **_only(m, "id", "path", "was", *(("from", "to", "columns") if kind == "table_rows" else ("columns",) if kind == "table_bars" else ()))}
         if kind in ("analysis_open", "analysis_run", "analysis_stop") and all(isinstance(m.get(k), str) and m[k] for k in (("path",) if kind == "analysis_stop" else ("id", "path"))):
-            return {"type": kind, **_only(m, "id", "path", *(("given", "charts", "asked") if kind == "analysis_run" else ()))}
+            return {"type": kind, **_only(m, "id", "path", *(("given", "charts", "asked", "sign") if kind == "analysis_run" else ()))}
         if kind == "chart_made":
             return chartchip.asked(m)
         if kind == "auto_menu":

@@ -14,8 +14,12 @@ export interface Holds { name: string; pages: readonly Page[]; charts: Readonly<
 export type Drawn = Its & { text?: string };
 /** titles: of the charts, with the inputs filled in. */
 interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; titles: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; said: readonly string[]; from: string; rows: number | null; read: number }
-/** far: how far the run is. since: when it began. late: it takes long enough to show. asked: the person pressed Run. waits: its data is only read on Run. */
-export interface State { holds?: Holds; typed: Readonly<Record<string, string>>; ran?: Ran; busy: boolean; asked: boolean; late: boolean; since: number; far: { big: string; line: string }; waits: boolean; why: string; first: string }
+/** What goes to a database once the person says yes. mark: of this query. holds: the database's own name. signs: nobody is signed in there yet, or not any more. commands: those of mentat use the sign-in too. */
+export interface Sign { database: string; mark: string; server: string; holds: string; file: string; sql: readonly { name: string; lines: readonly string[] }[]; commands: boolean; signs: boolean; user: string; key_file: string; why: string }
+/** mark: of the form that was clicked. way: to sign in, person (in the browser) or key. */
+export interface Yes { database: string; mark: string; way?: "person" | "key"; user?: string; key_file?: string }
+/** far: how far the run is. since: when it began. late: it takes long enough to show. asked: the person pressed Run. waits: its data is only read on Run. sign: it needs a yes first (SignIn.tsx). yes: those given so far, for a file that reads several databases. */
+export interface State { holds?: Holds; typed: Readonly<Record<string, string>>; ran?: Ran; busy: boolean; asked: boolean; late: boolean; since: number; far: { big: string; line: string }; waits: boolean; why: string; first: string; sign?: Sign | undefined; yes?: readonly Yes[] }
 export interface Analysis { path: string; now: () => State; set: (part: Partial<State>) => void; turn: number }
 
 const all = new Map<string, Analysis>();  // by the path of its tab
@@ -48,7 +52,7 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
   // what the person typed stays, where the file still asks for it
   const typed = Object.fromEntries(inputs.map((i) => { const old = was.holds?.inputs.find((x) => x.name === i.name), had = was.typed[i.name]; return [i.name, old && old.type === i.type && had !== undefined && had !== old.value ? had : i.value]; }));
   setNames((m) => new Map([...m, [tab, name]]));
-  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, waits: false, why: "" });
+  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, sign: undefined, waits: false, why: "" });
 }
 
 /** Only the last one about a run stays. */
@@ -60,18 +64,20 @@ export const others = (s: State): string[] => (s.ran ? (s.holds?.inputs ?? []).f
 /** Of these charts the ones that were neither drawn nor failed. */
 export const lacking = (s: State, charts: readonly string[]): string[] => charts.filter((n) => !s.ran || !(n in s.ran.charts || n in s.ran.wrong));
 
-/** asked: the person pressed Run, so large files and databases are read too. Without it only what is small or kept. */
-export async function run(a: Analysis, charts: readonly string[], asked: boolean): Promise<void> {
+/** asked: the person pressed Run, so large files and databases are read too. Without it only what is small or kept. yes: from the button in SignIn.tsx, and from nowhere else. */
+export async function run(a: Analysis, charts: readonly string[], asked: boolean, yes?: Yes): Promise<void> {
   const from = untrack(a.now), holds = from.holds;
   if (!holds || holds.missing || holds.open.length || (!asked && from.busy && from.asked)) return;
   const mine = ++a.turn, typed = from.typed;
+  const given_ = yes ? [...(from.yes ?? []).filter((y) => y.database !== yes.database), yes] : [];
   say("");
-  a.set({ busy: true, asked, late: false, since: Date.now(), far: { big: "", line: "" }, why: "" });
+  a.set({ busy: true, sign: asked ? undefined : from.sign, asked, late: false, since: Date.now(), far: { big: "", line: "" }, why: "" });
   setTimeout(() => { if (mine === a.turn && untrack(a.now).busy) a.set({ late: true }); }, 300);  // a quick one changes nothing but the charts
-  const got = await ask<Partial<Ran> & { waits?: boolean; stopped?: boolean }>({ type: "analysis_run", path: a.path, given: given(from), charts: asked ? Object.keys(holds.charts) : charts, asked });
+  const got = await ask<Partial<Ran> & { waits?: boolean; stopped?: boolean; sign?: Sign }>({ type: "analysis_run", path: a.path, given: given(from), charts: asked ? Object.keys(holds.charts) : charts, asked, ...(yes ? { sign: given_ } : {}) });
   if (mine !== a.turn) return;
   const over = { busy: false, late: false }, now = untrack(a.now);
   if (got.stopped || got.waits) { a.set({ ...over, waits: true }); return; }
+  if (got.sign) { a.set({ ...over, waits: true, sign: got.sign, yes: given_ }); return; }
   if (got.why || !got.charts) {
     const why = got.why ?? "This analysis couldn't run.";
     if (now.ran) say(why);
@@ -90,7 +96,7 @@ export function stop(a: Analysis): void {
   post({ type: "analysis_stop", path: a.path });
   a.set({ busy: false, late: false, waits: true });
 }
-hear("analysis_far", (m) => { for (const a of all.values()) if (a.path === m.path && untrack(a.now).busy) a.set({ far: { big: typeof m.big === "string" ? m.big : "", line: typeof m.line === "string" ? m.line : "" } }); });
+hear("analysis_far", (m) => { if (typeof m.signed === "string") notice({ notice: "analysis-in", text: m.signed, level: "info" }); for (const a of all.values()) if (a.path === m.path && untrack(a.now).busy) a.set({ far: { big: typeof m.big === "string" ? m.big : "", line: typeof m.line === "string" ? m.line : "" } }); });
 
 /** "From tablets.csv, 400 rows, read at 4:12 PM" */
 export function footOf(s: State): string {

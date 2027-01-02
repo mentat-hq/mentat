@@ -634,7 +634,7 @@ def test_a_mode_comes_back_with_its_project_but_hands_off_never(tmp_path):
 
 def test_what_the_page_says_of_an_analysis_reaches_mentat(tmp_path):
     h = webhost.Host([tmp_path], lambda m: None, ["true"], State(tmp_path / "state"))
-    for kind, m in (("analysis_open", {"id": "1", "path": "h.mentat"}), ("analysis_run", {"id": "1", "path": "h.mentat", "given": {"press": "P1"}, "charts": ["a"], "asked": True}), ("analysis_stop", {"path": "h.mentat"})):
+    for kind, m in (("analysis_open", {"id": "1", "path": "h.mentat"}), ("analysis_run", {"id": "1", "path": "h.mentat", "given": {"press": "P1"}, "charts": ["a"], "asked": True, "sign": [{"mark": "m"}]}), ("analysis_stop", {"path": "h.mentat"})):
         assert h._from_page(kind, {"type": kind, **m}) == {"type": kind, **m}
     assert h._from_page("analysis_run", {"path": "h.mentat"}) is None
     h.close()

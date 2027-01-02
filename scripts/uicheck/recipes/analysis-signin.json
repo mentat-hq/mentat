@@ -1,0 +1,243 @@
+{
+ "name": "analysis-signin",
+ "about": "Before a query goes to a database: the server, the query and who signs in, and only a real click says yes. Answers are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "mute": [
+  "analysis_run",
+  "analysis_stop"
+ ],
+ "sizes": [
+  "1440x900",
+  "1000x700"
+ ],
+ "files": {
+  "hardness.mentat": "{\n \"mentat\": 1,\n \"id\": \"h4rdn3ss01\",\n \"version\": 1,\n \"name\": \"Hardness by dryer\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"left_out\": [\n  \"Line 9: Smooth line\"\n ],\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})(); window.__runs = () => __sent.filter((m) => m.type === 'analysis_run')"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('hardness.mentat')"
+  },
+  {
+   "wait": "__runs().length === 1",
+   "timeout": 20000
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ waits: true } }, '*'); })()"
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 2"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"shop\", \"file\": \"hardness.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT batch, dryer, test_date, hardness_n\", \"FROM tablets\", \"WHERE test_date >= {tested_since}\"]}], \"commands\": true, \"signs\": true, \"user\": \"\", \"key_file\": \"\", \"why\": \"\"} } }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-sign')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "first"
+  },
+  {
+   "assert": "__q('.an-sign h2').textContent === 'acme-plant1.snowflakecomputing.com' && __q('.an-query').textContent.includes('FROM tablets') && __q('.an-run').ariaLabel === 'Run'",
+   "msg": "the server, and the query without a click"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "js": "__q('.an-sign .yn.yes').click()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__runs().length === 2",
+   "msg": "a click that a script makes is no yes"
+  },
+  {
+   "click": ".an-to .fv-btn"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "getComputedStyle(__q('.an-query')).display === 'none'",
+   "msg": "the query folds away"
+  },
+  {
+   "click": ".an-to .fv-btn"
+  },
+  {
+   "click": ".an-sign .fv-turn button:last-child"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "__q('.an-sign .yn.yes').disabled && __all('.an-way input').length === 2",
+   "msg": "a key file needs a name and a place"
+  },
+  {
+   "js": "__type('.an-way input', 'MARIA')"
+  },
+  {
+   "js": "__type('.an-way input:last-child', '~/keys/maria.p8')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "key"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-sign .yn.yes"
+  },
+  {
+   "wait": "__runs().length === 3"
+  },
+  {
+   "assert": "JSON.stringify(__runs()[2].sign) === JSON.stringify([{ database: 'snowflake/acme-plant1/shop', mark: 'm1', way: 'key', user: 'MARIA', key_file: '~/keys/maria.p8' }]) && __runs()[2].asked && !__q('.an-sign')",
+   "msg": "the click says yes to this query"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"shop\", \"file\": \"hardness.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT batch, dryer, test_date, hardness_n\", \"FROM tablets\", \"WHERE test_date >= {tested_since}\"]}], \"commands\": true, \"signs\": true, \"user\": \"MARIA\", \"key_file\": \"/home/maria/keys/maria.p8\", \"why\": \"acme-plant1 refuses this key for MARIA. Its public half has to be set for this user.\"} } }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-bad')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "refused"
+  },
+  {
+   "click": ".an-sign .fv-turn button:first-child"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-sign .yn.yes"
+  },
+  {
+   "wait": "__runs().length === 4"
+  },
+  {
+   "assert": "__runs()[3].sign.length === 1 && __runs()[3].sign[0].way === 'person' && !('user' in __runs()[3].sign[0])",
+   "msg": "or the browser"
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "hardness.mentat",
+    "big": "",
+    "line": "Waiting for you to sign in on the page"
+   }
+  },
+  {
+   "wait": "__q('.cp-wait > span')?.textContent.startsWith('Waiting for you')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "waiting"
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "",
+    "signed": "Signed in to shop on Snowflake as MARIA"
+   }
+  },
+  {
+   "wait": "__q('#notices').textContent.includes('as MARIA')"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "signed-in"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"<img src=x onerror=window.__evil=1>\", \"holds\": \"<img src=x onerror=window.__evil=1>\", \"file\": \"<img src=x onerror=window.__evil=1>.mentat\", \"sql\": [{\"name\": \"<img src=x onerror=window.__evil=1>\", \"lines\": [\"<img src=x onerror=window.__evil=1>\", \"SELECT 1 -- all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all all \"]}, {\"name\": \"lots\", \"lines\": [\"  column_0,\", \"  column_1,\", \"  column_2,\", \"  column_3,\", \"  column_4,\", \"  column_5,\", \"  column_6,\", \"  column_7,\", \"  column_8,\", \"  column_9,\", \"  column_10,\", \"  column_11,\", \"  column_12,\", \"  column_13,\", \"  column_14,\", \"  column_15,\", \"  column_16,\", \"  column_17,\", \"  column_18,\", \"  column_19,\", \"  column_20,\", \"  column_21,\", \"  column_22,\", \"  column_23,\", \"  column_24,\", \"  column_25,\", \"  column_26,\", \"  column_27,\", \"  column_28,\", \"  column_29,\", \"  column_30,\", \"  column_31,\", \"  column_32,\", \"  column_33,\", \"  column_34,\", \"  column_35,\", \"  column_36,\", \"  column_37,\", \"  column_38,\", \"  column_39,\", \"  column_40,\", \"  column_41,\", \"  column_42,\", \"  column_43,\", \"  column_44,\", \"  column_45,\", \"  column_46,\", \"  column_47,\", \"  column_48,\", \"  column_49,\", \"  column_50,\", \"  column_51,\", \"  column_52,\", \"  column_53,\", \"  column_54,\", \"  column_55,\", \"  column_56,\", \"  column_57,\", \"  column_58,\", \"  column_59,\", \"  column_60,\", \"  column_61,\", \"  column_62,\", \"  column_63,\", \"  column_64,\", \"  column_65,\", \"  column_66,\", \"  column_67,\", \"  column_68,\", \"  column_69,\", \"  column_70,\", \"  column_71,\", \"  column_72,\", \"  column_73,\", \"  column_74,\", \"  column_75,\", \"  column_76,\", \"  column_77,\", \"  column_78,\", \"  column_79,\", \"FROM hr.pay\"]}], \"commands\": true, \"signs\": false, \"user\": \"MARIA\", \"key_file\": \"\", \"why\": \"\"} } }, '*'); })()"
+  },
+  {
+   "wait": "__q('.an-sign h2')?.textContent === '<img src=x onerror=window.__evil=1>'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "another-query"
+  },
+  {
+   "assert": "!window.__evil && !__q('.an img') && /^\\d+ more lines$/.test(__q('.an-more')?.textContent) && !__q('.an-sign .fv-turn')",
+   "msg": "names and queries are only text, and a long one says how much is below"
+  },
+  {
+   "assert": "(() => { const a = __q('.an-charts').getBoundingClientRect(), b = __q('.an-sign .yn.yes').getBoundingClientRect(); return b.bottom <= a.bottom && b.right <= a.right; })()",
+   "msg": "the button stays in sight"
+  },
+  {
+   "click": ".an-more"
+  },
+  {
+   "wait": "!__q('.an-more') && __q('.an-query').scrollTop > 100"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-sign .yn.yes"
+  },
+  {
+   "wait": "__runs().length === 5"
+  },
+  {
+   "assert": "!('way' in __runs()[4].sign.at(-1))",
+   "msg": "a kept sign-in opens no page"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ sign: {\"database\": \"snowflake/acme-plant1/shop\", \"mark\": \"m1\", \"server\": \"acme-plant1.snowflakecomputing.com\", \"holds\": \"shop\", \"file\": \"hardness.mentat\", \"sql\": [{\"name\": \"\", \"lines\": [\"SELECT batch, dryer, test_date, hardness_n\", \"FROM tablets\", \"WHERE test_date >= {tested_since}\"]}], \"commands\": true, \"signs\": true, \"user\": \"\", \"key_file\": \"\", \"why\": \"\"} } }, '*'); })()"
+  },
+  {
+   "wait": "!!__q('.an-sign')"
+  },
+  {
+   "click": ".an-sign .yn:not(.yes)"
+  },
+  {
+   "wait": "!__q('.an-sign') && __foot() === 'Not run yet'"
+  },
+  {
+   "assert": "__runs().length === 5",
+   "msg": "no is no"
+  }
+ ]
+}
