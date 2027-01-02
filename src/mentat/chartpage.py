@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import facts
-from .erg import chart, control, data, dots, duck, fit, plot, spec, stats
+from .erg import chart, columns, control, data, dots, duck, fit, plot, spec, stats
 
 DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter", "heatmap"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
@@ -277,9 +277,10 @@ def _course(what: dict, table: data.Table, boxes: dict, home: Path | None, stopp
         return None
     try:
         drawn = {one["name"] for one in (line or {}).get("lines", [])}
-        if odd := [b["name"] for b in boxes["boxes"] if b["apart"] and b["name"] not in drawn]:  # it draws the groups with the most points, and the odd one often has few
+        number = table.columns[what["group"]].kind == "number"
+        if odd := [b["name"] for b in boxes["boxes"] if b["apart"] and b["name"] not in drawn and not (number and b["name"] == "(empty)")]:  # it draws the groups with the most points, and the odd one often has few
             few = [*odd, *(one["name"] for one in (line or {}).get("lines", []))][:plot.SERIES]
-            values = [float(g) if table.columns[what["group"]].kind == "number" else g for g in few]
+            values = [columns.exact(g) for g in few if g != "(empty)"] if number else few
             again = chart.answer(table, d | {"where": [*d["where"], [what["group"], "in", values]]}, home, stopped, picture=True, held=held).plot
             if again and again.get("lines"):
                 line = again | {"where": boxes["where"], "left_out": len(drawn) + (line or {}).get("left_out", 0) - len(again["lines"])}

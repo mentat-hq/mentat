@@ -68,7 +68,7 @@ def _pieces(split: str, by: str, table: data.Table, ask: Callable) -> list[tuple
             found.append((name, [split, "within", [[str(at), str(chartfilter._next(at, by) - chartfilter.timedelta(1))]]], f"the week from {name}" if by == "week" else name))
         return found
     values = c.values if c.values is not None else [r["v"] for r in ask(f"SELECT DISTINCT CAST({key} AS VARCHAR) v FROM {table.rows_sql} WHERE {key} IS NOT NULL")[0]]
-    said = [(chart.call(split, v), [split, "=", float(v) if c.kind == "number" else v]) for v in columns.order(c, values)]
+    said = [(chart.call(split, v), [split, "=", columns.exact(v) if c.kind == "number" else v]) for v in columns.order(c, values)]
     return [(name, one, name) for name, one in said + [("(empty)", [split, "=", ""])] * bool(c.kind == "category" and c.empty)]
 
 
@@ -141,7 +141,7 @@ def numbers(path: Path, what: dict, table: data.Table, home: Path | None = None,
 
 def _key(keep: list) -> str:
     """How a piece is called in the counts: a week by its first day."""
-    return keep[2][0][0] if keep[1] == "within" else f"{keep[2]:.0f}" if isinstance(keep[2], float) else str(keep[2])
+    return keep[2][0][0] if keep[1] == "within" else str(keep[2])
 
 
 def _counted(d: dict, split: str, by: str, table: data.Table, ask: Callable, own: bool) -> dict:

@@ -224,6 +224,12 @@ def test_a_list_says_which_of_its_values_gave_no_rows(server, tmp_path, capsys):
     assert "Tools: 2 of 2 gave no rows: X, Y\n" in capsys.readouterr().err
 
 
+def test_a_number_longer_than_64_bits_goes_to_the_database_with_all_its_digits(server, tmp_path):
+    (tmp_path / "t.mentat").write_text(json.dumps(FILE))
+    cli.main(["run", str(tmp_path / "t.mentat"), "--user", "QC", "--with", "most=12345678901234567891"])  # the made-up server's column is too small for it
+    assert server.asked[-1][3][1][1] == "12345678901234567891"
+
+
 @pytest.mark.parametrize("words, said", [(["--with", "nope"], "NAME=VALUE"), (["--with", "x=1"], "there is no input x"), (["--with", "most=many"], "a number belongs here"), (["--chart", "nope"], "no chart nope"), (["--key-file", "/nowhere"], "can't be read")])
 def test_what_is_typed_wrong_is_said(server, tmp_path, capsys, words, said):
     assert cli.main(["run", str(tmp_path / "t.mentat"), "--user", "QC", *words]) == 2

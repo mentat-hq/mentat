@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from test_erg_jmp import listed, numbers, prop, table
 
-from mentat.erg import data, duck, jslfile, run
+from mentat.erg import data, duck, jslfile, run, runfile, spec
 from mentat.erg.analysis import Bad
 from mentat.erg.change import change
 
@@ -478,3 +478,29 @@ def test_the_column_that_a_list_picks_in_a_query(where, column):
     t = {"from": {"database": "snowflake/a/b", "sql": ["SELECT * FROM w", where]}, "expect": {**LOT, "tool": {"kind": "category", "column": "TOOL_ID"}}}
     assert run._picked(t, "lots") == column
     assert run._picked({**t, "steps": [{"step": "keep"}]}, "lots") == ""  # it may take the last row of a value
+
+
+def test_ordinary_and_long_whole_number_inputs_and_phases(place):
+    f = {
+        "mentat": 1, "id": "s3r1al0002", "version": 1, "name": "Serials",
+        "inputs": [
+            {"name": "s", "ask": "Serial", "type": "number", "start": 42.0},
+            {"name": "c", "ask": "Code", "type": "choice", "choices": ["00123", "12345678901234567"], "empty": "All", "start": None},
+        ],
+        "tables": {"u": {"from": {"file": "u.csv"}, "expect": {"s": {"kind": "number"}, "c": {"kind": "category"}, "v": {"kind": "number"}},
+                         "steps": [{"id": "k", "step": "keep", "where": [["s", "=", "{s}"], ["c", "=", "{c}"]]}]}},
+        "charts": {"h": {"title": "S={s} C={c}", "table": "u", "chart": {"chart": "histogram", "y": "v"}}},
+    }
+    csv_text = "s,c,v\n42,00123,1.5\n,00123,2.0\n-12345678901234567,12345678901234567,9.0\n-12345678901234568,12345678901234567,99.0\n150,00123,5.0\n"
+    got_42 = place(f, runfile._inputs(f, ["s=42.0", "c=00123"]), u=csv_text)
+    assert got_42.tables["u"].rows == 1 and got_42.titles["h"] == "S=42 C=00123"
+    got_exp = place(f, runfile._inputs(f, ["s=1.5E2"]), u=csv_text)
+    assert got_exp.tables["u"].rows == 1 and got_exp.titles["h"] == "S=150 C=All"
+    got_neg = place(f, runfile._inputs(f, ["s=-12345678901234567", "c=12345678901234567"]), u=csv_text)
+    assert got_neg.tables["u"].rows == 1 and got_neg.titles["h"] == "S=-12345678901234567 C=12345678901234567"
+    assert runfile._inputs(f, ["s=12.5"])["s"] == 12.5
+    for huge in ("9" * 65, "9" * 500, "9" * 5000, "123abc"):
+        with pytest.raises(Bad, match="Serial: a number belongs here"):
+            run.filled_in(f, runfile._inputs(f, [f"s={huge}"]), TODAY)
+    assert spec.same(1, "1.0") and not spec.same(100000000000000000, "100000000000000001")
+    assert spec.same(".5", "0.5") and spec.same("+1", "1") and spec.same("1.", "1") and not spec.same("before", "after")

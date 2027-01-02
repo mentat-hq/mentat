@@ -34,7 +34,7 @@ def parameters(table: data.Table) -> dict[str, tuple[object, columns.Column, int
                 name += f" ({table.tall.parameter})"
             taken.add(name.lower())
             ends = [str(int(Decimal(x))) if r["whole"] else x for x in (r["low"], r["high"])]
-            found[name] = (float(r["p"]) if of.kind == "number" else r["p"], columns.Column("number", r["whole"], min(r["n"], r["different"]), 0, *(columns.short(x, "number", r["whole"]) for x in ends), None), r["n"])
+            found[name] = (columns.exact(r["p"]) if of.kind == "number" else r["p"], columns.Column("number", r["whole"], min(r["n"], r["different"]), 0, *(columns.short(x, "number", r["whole"]) for x in ends), None), r["n"])
         _listed[key] = found
         for old in list(_listed)[:-4]:
             _listed.pop(old, None)  # several charts are counted at once
@@ -113,5 +113,5 @@ def says(table: data.Table, what: dict, name: str) -> dict:
 def units(table: data.Table, name: str) -> str:
     """Nothing converts a parameter that comes in two units."""
     value = parameters(table)[name][0] if name else ""
-    its = table.tall.sizes.get(f"{value:.0f}" if isinstance(value, float) else value, []) if name else []
+    its = table.tall.sizes.get(str(value), []) if name else []
     return f"Its readings come in {its[2]} units, and nothing converts them." if its and its[2] > 1 else ""

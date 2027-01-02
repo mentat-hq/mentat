@@ -203,3 +203,11 @@ def test_split_bars_stand_in_the_order_of_x(place, x, first, second, order):  # 
     if x != "tool":
         both = built(place, "b.csv", x=x, y="v", group="gas", split="press", kind="bar")["split"]["tiles"]
         assert both[0]["bars"]["names"] == [f"{v} {g}" for v in order.split() for g in ("G1", "G2")]
+
+
+def test_two_long_numbers_that_differ_in_the_last_digit_get_a_chart_each(place):  # noqa: F811
+    rows = [f"{tool},{'AB'[i % 2]},{at + i % 5}" for i in range(40) for tool, at in ((100000000000000000, 10), (100000000000000001, 900))]
+    (place / "ids.csv").write_text("tool,g,v\n" + "\n".join(rows) + "\n")
+    first, second = built(place, "ids.csv", y="v", group="g", split="tool")["split"]["tiles"]
+    assert (first["name"], second["name"]) == ("tool 100000000000000000", "tool 100000000000000001")
+    assert sum(b["n"] for b in second["compare"]["boxes"]) == 40 and min(b["ends"][0] for b in second["compare"]["boxes"]) >= 900

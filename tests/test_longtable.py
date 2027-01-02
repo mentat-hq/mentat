@@ -223,3 +223,25 @@ def test_any_parameter_gives_what_its_rows_give_as_a_file(place, seed):  # noqa:
     for at in ({}, {"where": [["shift", "=", "day"]]}, {"where": [["tool", "in", ["T0", "T1"]]]}, {"split": "shift"}):
         a, b = (built(place, f, y="doping", group="tool", **at) for f in ("all.csv", "one.csv"))
         assert (a["title"], a["inside"]["key"], [t["title"] for t in a.get("split", {}).get("tiles", [])]) == (b["title"], b["inside"]["key"], [t["title"] for t in b.get("split", {}).get("tiles", [])]), at
+
+
+def test_long_numeric_parameter_codes_keep_units_and_survive_json(place):  # noqa: F811
+    rows = ["L0,A,,5.0,V"]
+    for i in range(30):
+        rows.append(f"L{i},{'AB'[i % 2]},100000000000000000,{10.0 + i % 3},V")
+        rows.append(f"L{i},{'AB'[i % 2]},100000000000000001,{900.0 + i % 3},{'mV' if i == 0 else 'nm'}")
+        rows.append(f"L{i},{'AB'[i % 2]},42,{50.0 + i % 3},V")
+    (place / "serialparam.csv").write_text("lot,tool,test_no,result,unit\n" + "\n".join(rows) + "\n")
+    small = built(place, "serialparam.csv", y="test_no 42", group="tool")
+    assert small["what"]["where"] == [["test_no", "=", 42]] and small["rows"] == 30
+    big = built(place, "serialparam.csv", y="test_no 100000000000000001", group="tool")
+    assert big["what"]["where"] == [["test_no", "=", "100000000000000001"]] and "2 units" in big["about"]
+    reopened = chartfilter.numbers(place / "serialparam.csv", big["what"])
+    assert sum(b["n"] for b in reopened["compare"]["boxes"]) == 30 and min(b["ends"][0] for b in reopened["compare"]["boxes"]) >= 900.0
+
+
+def test_many_parameter_codes_kept_as_decimals_open(place):  # noqa: F811
+    to = place / "codes.parquet"
+    duck.query(f"COPY (SELECT (100 + i % 80)::DOUBLE AS test_no, (i % 2) * 100.0 + (i % 80) * 50.0 + (i % 5) * 0.1 AS result, CASE WHEN i % 2 = 0 THEN 'V' ELSE 'mV' END AS unit FROM range(800) t(i)) TO {duck.text(to)} (FORMAT parquet)", write=to)
+    got = chartbuild.file(to)
+    assert got["rows"] == 800 and got["long"] == 80

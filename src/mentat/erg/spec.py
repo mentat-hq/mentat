@@ -9,7 +9,7 @@ import difflib
 import json
 import math
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from . import duck, tall
 from .columns import HUGE, MANY, Column
@@ -150,8 +150,8 @@ def same(typed: object, name: str) -> bool:
     if " ".join(str(typed).split())[:60] == name:
         return True
     try:
-        return float(typed) == float(name)
-    except ValueError:
+        return Decimal(str(typed).strip()) == Decimal(name.strip())
+    except InvalidOperation:
         return False
 
 
