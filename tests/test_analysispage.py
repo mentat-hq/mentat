@@ -1,5 +1,7 @@
 """A saved analysis on mentat's page (src/mentat/analysispage.py): what opening one reads, its charts, its inputs, and Stop."""
 import json
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -24,6 +26,11 @@ def asked(root, kind, f=FILE, over=None, conductor=None, **msg):
     analysispage.message(a.ui, a, conductor, {"type": f"analysis_{kind}", "id": "p-1", "path": "h.mentat", "charts": [*(f or FILE)["charts"]], **msg}, over or threading.Event())
     [got] = [m for m in a.ui.sent if m["type"] in ("analysis_opened", "analysis_ran")]
     return json.loads(json.dumps(got, allow_nan=False))
+
+
+def test_mentat_starts_without_it():
+    """Windows' own Python runs the setup, and has neither fcntl nor termios (.github/workflows/windows.yml)."""
+    subprocess.run([sys.executable, "-c", "import sys; sys.modules['fcntl'] = sys.modules['termios'] = None; import mentat.agent, mentat.chartbuild, mentat.cli"], check=True)
 
 
 def test_it_says_what_it_holds(place):  # noqa: F811
