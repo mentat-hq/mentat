@@ -180,3 +180,26 @@ def test_what_they_ask_together_goes_to_one_duckdb(tmp_path, monkeypatch, duckdb
     stop = threading.Event()
     with pytest.raises(duck.DataError):
         together.run([lambda: stop.set() or job(1), lambda: job(3)], stop.is_set)
+
+
+def test_split_histograms_draw_the_same_groups_with_their_real_counts(place):  # noqa: F811
+    """Each chart drew its own six largest, so a group that only another one drew had "0 readings" beside it."""
+    sizes = {"Day": (20, 20, 20, 20, 20, 20, 15), "Night": (20, 20, 20, 20, 20, 10, 30), "Late": (0, 0, 0, 0, 0, 9, 0)}
+    (place / "h.csv").write_text("shift,tool,v\n" + "\n".join(f"{s},T{t},{50 + i % 7}" for s, ns in sizes.items() for t, n in enumerate(ns, 1) for i in range(n)) + "\n")
+    tiles = {t["name"]: t["histogram"] for t in built(place, "h.csv", y="v", group="tool", split="shift", kind="histogram")["split"]["tiles"]}
+    for s, h in tiles.items():  # T6 is the smallest of all seven
+        assert [(g["name"], g["n"], sum(g["counts"])) for g in h["groups"]] == [(f"T{t}", n, n) for t, n in enumerate(sizes[s], 1) if t != 6], s
+        assert h["left_out"] == 1 and len({len(g["counts"]) for g in h["groups"]}) == 1
+
+
+@pytest.mark.parametrize("x, first, second, order", [("step", "1 3 10", "10 1 2 3", "1 2 3 10"), ("day", "2026-02-23 2026-03-09", "2026-03-02 2026-03-09", "2026-02-23 2026-03-02 2026-03-09"),
+                                                     ("grade", "high low", "medium low high", "low medium high"), ("tool", "B C", "A B C", "B C A")])
+def test_split_bars_stand_in_the_order_of_x(place, x, first, second, order):  # noqa: F811
+    """A value that the first chart lacks stood last. Plain words have no order: there the first chart's stands, the highest first."""
+    rows = [f"{press},{v},{g},{50 - 10 * i + k}" for press, its in (("P1", first), ("P2", second)) for i, v in enumerate(its.split()) for g in ("G2", "G1") for k in range(4)]
+    (place / "b.csv").write_text(f"press,{x},gas,v\n" + "\n".join(rows) + "\n")
+    alone = built(place, "b.csv", x=x, y="v", split="press", kind="bar")["split"]["tiles"]
+    assert all(t["bars"]["names"] == order.split() for t in alone)
+    if x != "tool":
+        both = built(place, "b.csv", x=x, y="v", group="gas", split="press", kind="bar")["split"]["tiles"]
+        assert both[0]["bars"]["names"] == [f"{v} {g}" for v in order.split() for g in ("G1", "G2")]
