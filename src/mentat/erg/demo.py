@@ -16,6 +16,7 @@ SHOWS = (
     {"chart": "histogram", "y": "hardness_n"},
     {"chart": "scatter", "x": "moisture_pct", "y": "hardness_n"},
     {"chart": "bar", "x": "press", "y": "hardness_n"},
+    {"chart": "heatmap", "x": "test_date", "group": "press", "y": "hardness_n", "per": "week"},
     {"chart": "line", "x": "test_date", "y": "hardness_n", "per": "week"},
     {"chart": "control", "x": "test_date", "y": "hardness_n", "per": "day"},
 )

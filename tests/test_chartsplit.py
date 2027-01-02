@@ -66,7 +66,7 @@ def test_all_have_the_same_axes_and_places(place):  # noqa: F811
 
 
 @pytest.mark.parametrize(("at", "kinds"), [
-    (TREND, "trend line scatter"), ({"y": "hardness_n", "x": "test_date"}, "line scatter control"), ({"y": "hardness_n"}, "histogram"), ({"y": "hardness_n", "x": "moisture_pct", "group": "dryer"}, "scatter"),
+    (TREND, "trend line scatter heatmap"), ({"y": "hardness_n", "x": "test_date"}, "line scatter control"), ({"y": "hardness_n"}, "histogram"), ({"y": "hardness_n", "x": "moisture_pct", "group": "dryer"}, "scatter"),
     ({"x": "dryer"}, "bar"), ({"y": "hardness_n", "x": "dryer"}, "trend bar"), ({"y": "hardness_n", "group": "dryer"}, "trend histogram bar")])
 def test_what_fits_without_the_split_fits_with_it(place, at, kinds):  # noqa: F811
     got = built(place, **at, split="press")

@@ -15,7 +15,7 @@ from .erg.plot import GROUPS
 
 PLACES = ("y", "x", "group", "split")
 NEEDS = {"trend": "needs y and group", "line": "needs a date on x", "scatter": "needs two numbers", "histogram": "takes one number", "bar": "needs text or date",
-         "control": "needs a date on x"}  # in the order in which the first that fits is drawn
+         "control": "needs a date on x", "heatmap": "needs x and group"}  # in the order in which the first that fits is drawn
 EACH = "reading"  # the step that leaves every reading a point of its own
 STEPS = (EACH, *spec.WORDS["per"])
 DRAWN = 2000  # with more points than this each step is as full as the next, and single readings of a big file take long
@@ -115,7 +115,7 @@ def _described(kind: str, y: str | None, x: str | None, group: str | None, colum
         d = {"y": y or x, "group": group}
     elif kind == "bar" and (group and not x):
         d = {"y": y, "x": group}
-    elif not (kind in ("line", "scatter", "control") and y and x or kind == "bar" and x) or kind == "control" and not (timed or number and columns[x].whole):
+    elif not (kind in ("line", "scatter", "control") and y and x or kind == "bar" and x or kind == "heatmap" and x and group) or kind == "control" and not (timed or number and columns[x].whole):
         return None
     return {"chart": "compare" if kind == "trend" else kind, **{k: v for k, v in d.items() if v}}
 
@@ -162,6 +162,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     groups = table.columns[group].different if group and x else 1
     able = {"trend": [s for s, n in steps.items() if s != EACH], "line": [s for s, n in steps.items() if s != EACH or n <= DRAWN], "control": [s for s, n in steps.items() if n >= FEW and (s != EACH or n <= DRAWN)],
             "bar": [s for s, n in steps.items() if s != EACH and (n * groups <= GROUPS or n > GROUPS and not y)]}  # more bars than that are drawn as lines, and with a y that is what "line" does
+    if timed and group:  # the columns of a heatmap are those of all groups together
+        able["heatmap"] = [s for s, n in _steps(y, x, None, one, table, ask).items() if s != EACH and n <= MANY]
     if steps and not able["trend"]:  # all within an hour
         able["trend"] = able["line"]
     kinds, described = {}, {}
@@ -173,6 +175,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
             needs = "needs a date on x, or nothing"
         elif kind == "bar" and x and table.columns[x].kind == "number":
             needs = f"{table.columns[x].different:,} values, at most {GROUPS} fit"
+        elif kind == "heatmap" and group and x and not timed and table.columns[x].different > MANY:
+            needs = f"{table.columns[x].different:,} values, at most {MANY} fit"
         wrong = needs if d is None or spec.problem(d, table.columns) else spec.problem(d | {"where": where}, table.columns)
         if not wrong and kind == "control" and group and split:
             wrong = "group or split, not both"
@@ -181,6 +185,8 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         numbered = not timed and bool(x) and table.columns[x].kind == "number"  # of these, too, more than GROUPS bars are a line
         if not wrong and kind == "bar" and x and (not able["bar"] if timed and steps else not timed and (groups > 1 or numbered) and table.columns[x].different * groups > GROUPS):
             wrong = f"more than {GROUPS} bars"
+        if not wrong and kind == "heatmap" and timed and not able["heatmap"]:
+            wrong = f"more than {MANY} columns"
         kinds[kind], described[kind] = wrong, d
     asked = msg.get("kind") if isinstance(msg.get("kind"), str) else ""
     kind = asked if kinds.get(asked) == "" else next((k for k, wrong in kinds.items() if not wrong), None)
@@ -194,7 +200,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         d["fit"] = "orthogonal"
     if split:
         d |= {"split": split} | {f: msg[f] for f in ("by", "sort") if isinstance(msg.get(f), str) and msg[f]}
-    if timed and kind in ("trend", "line", "bar", "control"):
+    if timed and kind in ("trend", "line", "bar", "control", "heatmap"):
         fine = said["steps"] = able[kind]
         usual = spec.step(table.columns[x]) or table.columns[x].per
         if kind == "control" and EACH in fine:  # its points are single readings unless someone wants means

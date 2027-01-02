@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from . import facts
 from .erg import chart, control, data, dots, duck, fit, plot, spec, stats
 
-DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter"}  # the kinds that the page can paint (ui/src/chart)
+DRAWS = {"compare", "line", "control", "histogram", "bar", "scatter", "heatmap"}  # the kinds that the page can paint (ui/src/chart)
 WHOLE = 256_000_000  # bytes of a file that is compared by what is in it: a copy, or git, gives the same data a new time
 SECONDS = {"hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30.4 * 86400, "quarter": 91.3 * 86400}
 BUILDS = {"chart", "y", "x", "group", "where", "per", "split", "by", "sort", "fit"}  # all that the Chart Builder can say of a chart. It would lose the rest, such as phases
@@ -116,6 +116,8 @@ def numbers(path: Path, what: object, home: Path | None = None, stopped: Callabl
         about = next((line for line in found.more if line.startswith(("Each point is ", "A subgroup is "))), f"The points follow {what['x']}.")
         return {"title": found.head, "inside": _inside(path, what, found), "about": about.split(" of them. ")[0] + " of them." if " of them. " in about else about,
                 "control": _named(what, table, found, _third(what, table, found, stopped), stopped)}
+    if what["chart"] == "heatmap":
+        return {"title": found.plot["title"], "about": found.said[0], "inside": _inside(path, what, found), "heat": found.plot}
     said: dict = {"title": found.head, "inside": _inside(path, what, found), "about": found.said[0].split(". ")[0].rstrip(".") + "." if found.said else ""}
     if what["chart"] == "histogram":
         groups = [g | {"share": [round(100 * n / g["n"], 3) if g["n"] else 0 for n in g["counts"]]} for g in found.plot["groups"]]  # in %
@@ -194,9 +196,16 @@ def _inside(path: Path, what: dict, found: chart.Answer) -> dict:
             said["key"] = r_of(known[0]) + (f", {chart.chance(p[0])}{star(p[0])}" if p else "")
     elif kind == "histogram" and not what.get("group"):
         said["key"] = f"median {chart.num(rows[0]['q'][3])}"
+    elif kind == "heatmap":
+        said["test"] = colored(found.plot["key"])
     elif kind in ("bar", "line"):
         said["test"] = f"{found.what} per {what['per']}" if what.get("per") else found.what if found.what != "rows" else ""
     return said | {"of": f"{n:,} {'row' if found.what == 'rows' else 'reading'}{'s' * (n != 1)}{points}"}
+
+
+def colored(key: dict) -> str:
+    """What the colors of a heatmap mean, for a photo of it alone."""
+    return f"blue {key['low']}, orange {key['high']}" if key["two"] else f"pale {key['low']}, blue {key['high']}"
 
 
 def _single(what: dict, table: data.Table, boxes: dict, course: dict, stopped: Callable[[], bool], most: int) -> dict:

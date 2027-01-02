@@ -8,7 +8,7 @@ import math
 import re
 from collections.abc import Callable
 
-from . import chart, data, duck, spec
+from . import chart, data, duck, heat, spec
 
 FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
 GROUPS = 20  # boxes or bars; of more only the first and the last
@@ -25,7 +25,7 @@ def of(d: dict, found: chart.Answer, table: data.Table, ask: Callable, limits: d
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:
         return None
-    if d["chart"] in ("bar", "control") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
+    if d["chart"] in ("bar", "control", "heatmap") or d.get("stat") in ("sum", "count"):  # spec limits beside control limits would be taken for them
         limits = None
     elif d["chart"] == "line" and d.get("stat") in (None, "mean", "median") and any(r["n"] > 1 for r in found.rows):  # low and high are for single readings, and a mean inside them says little
         limits = {k: v for k, v in (limits or {}).items() if k == "target"}
@@ -267,4 +267,4 @@ def _control_plane(what: str, points: list[tuple], some: list[dict], out: str, o
             "beyond": sum(not low <= p[1] <= high for p in points), "points": [[p[0], round(p[1], places), side(p), *([which[p[2:5]]] if len(limits) > 1 else [])] for p in kept]}
 
 
-KINDS = {"control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}
+KINDS = {"heatmap": heat.plot, "control": _control, "compare": _boxes, "histogram": _histogram, "bar": _bars, "line": _line, "scatter": _scatter}

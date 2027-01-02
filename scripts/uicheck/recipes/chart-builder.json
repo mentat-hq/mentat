@@ -110,7 +110,7 @@
    "timeout": 40000
   },
   {
-   "assert": "__bad.length === 0 && __seen.size === 5",
+   "assert": "__bad.length === 0 && __seen.size === 6",
    "msg": "every kind and every step that is offered changes the picture"
   },
   {

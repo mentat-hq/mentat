@@ -18,6 +18,7 @@ def p():
     with pytest.MonkeyPatch.context() as m:
         m.chdir(ROOT)
         m.syspath_prepend(str(ROOT / "src"))
+        m.setattr(spec, "PAGE", runpy.run_path("bench/ladder/heatmap-asks.py")["pages"]()["before"])  # the page that this plan ran with
         yield runpy.run_path("bench/ladder/control-charts.py")
 
 
