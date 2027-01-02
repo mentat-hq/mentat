@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 from . import access as access_mod
+from . import system
 from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
@@ -2209,7 +2210,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
             for line in Path("/proc/meminfo").read_text().splitlines():
                 if line.startswith("MemAvailable:"):
                     avail_gb = int(line.split()[1]) / (1024 * 1024)
-                    cap = max(1, min(os.cpu_count() or 1, int(avail_gb * 0.5 / 0.75)))
+                    cap = max(1, min(system.cpus(), int(avail_gb * 0.5 / 0.75)))
                     env["PYTEST_XDIST_AUTO_NUM_WORKERS"] = str(cap)
                     break
         except (OSError, ValueError, IndexError):
