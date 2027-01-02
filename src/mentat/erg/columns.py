@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from decimal import Decimal
 
 from . import duck
@@ -131,6 +131,21 @@ class Column:
 class Part(Column):
     """A column as some of a file's rows hold it, such as those of one parameter."""
     elsewhere: tuple[str, ...] = ()  # the values that only the other rows have, for a filter may name them too
+
+
+def held(known: dict[str, Column], rows: str, n: int, ask: Callable) -> dict[str, Column]:
+    """These columns, counted in `rows`. What a column is stays as the file says it, and so do the ends of a time, since "the last 30 days" count from the file's newest."""
+    asks = [f"{{'full': count({c}), 'low': min({c})::VARCHAR, 'high': max({c})::VARCHAR, 'different': approx_count_distinct({c}), 'values': {f'list(DISTINCT CAST({c} AS VARCHAR)) FILTER ({c} IS NOT NULL)' if about.values is not None else 'NULL'}}} AS {c}"
+            for c, about in zip(map(duck.name, known), known.values())]
+    got, found = {k: v for part in parts(asks) for k, v in ask(f"SELECT {part} FROM {rows}")[0][0].items()}, {}
+    for name, c in known.items():
+        r, plain = got[name], lambda x, whole=c.whole and c.kind == "number": str(int(Decimal(x))) if whole else x
+        values = sorted({plain(x) for x in r["values"] or []}, key=Decimal if c.kind == "number" else (c.values or []).index) if c.values is not None else None
+        ends = [short(plain(x), "number", c.whole) if x is not None else "" for x in (r["low"], r["high"])] if c.kind == "number" else [c.low, c.high] if c.kind == "time" else [r["low"] or "", r["high"] or ""]
+        mine = {f.name: getattr(c, f.name) for f in fields(Column)} | {"different": min(n, r["different"]) if values is None else len(values), "empty": n - r["full"], "low": ends[0], "high": ends[1],
+                                                                              "values": values if values is None or len(values) <= MANY else None}
+        found[name] = Part(**mine, elsewhere=(*(x for x in c.values or [] if x not in values), *[""] * bool(c.empty and r["full"] == n)))
+    return found
 
 
 def calendar(name: str) -> str | None:

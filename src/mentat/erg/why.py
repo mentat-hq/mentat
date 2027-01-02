@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from . import chart, columns, data, duck, layout, search, slide, spec, stats
 
@@ -22,6 +22,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
             raise duck.DataError(wrong)
         d["y"] = y  # the caller tells what was changed in this column
     rows = f"(SELECT * FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)})" if d.get("where") else table.rows_sql
+    rows, about, held = _with_y(rows, y, about, d, table, ask)
     fixed = tuple({c for c, op, v in d.get("where") or [] if op == "=" or op == "in" and len(v) == 1})
     found = search.search(rows, about, y, ask, leave=fixed)
     one = about.unit or "row"
@@ -42,11 +43,30 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     broken = [c for c in (y, *about.numbers) if max(abs(float(table.columns[c].low or 0)), abs(float(table.columns[c].high or 0))) >= columns.HUGE]
     moved = slide.find(rows, about, y, ask, leave=fixed, known=clear)
     said.shows = _shows(d, clear, moved, about, table, ask)
-    said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, moved, clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
+    said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, moved, clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if held[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
     if not about.dates and not about.row_date:  # the order of the file is all there is
         near = lambda text: text.replace("around the same time", "close by in the file").replace("with the dates shifted", "with the order shifted").replace("those made close", "those close")
         said.head, said.table[:1], said.more = near(said.head), [[near(c) for c in row] for row in said.table[:1]], [near(line) for line in said.more]
     return said
+
+
+def _with_y(rows: str, y: str, about: layout.Layout, d: dict, table: data.Table, ask: Callable) -> tuple[str, layout.Layout, dict[str, columns.Column]]:
+    """Wafers that stand once in the file, and the few with `y` at four sites: in the whole file no wafer repeats, so the four would pass for independent.
+    Where the rows with `y` alone have a unit, only they are searched, by it. Else all stays as it is: a batch may have its tools on other rows than its `y`."""
+    where, same = d.get("where") or [], (rows, about, table.columns)
+    if about.unit or not where and not table.columns[y].empty:
+        return same
+    mine = f"(SELECT * FROM {rows} WHERE {search.sane(y)} IS NOT NULL)"
+    n = ask(f"SELECT count(*) n FROM {mine}")[0][0]["n"]
+    if not n or n == table.rows:
+        return same
+    held = columns.held(table.columns, mine, n, ask)
+    its = layout.read(replace(table, rows_sql=mine, rows=n, columns=held), ask, d.get("dates") or "")
+    if not its.unit or held[its.unit].kind == "number" and not columns.names(its.unit):  # a pressure stays the same too while the recipe does
+        return same
+    if any(c != (table.tall and table.tall.parameter) for c, *_ in where) and table.rows >= layout.UNIT * table.columns[its.unit].different:
+        return same  # a lot with several chambers is no unit, and keeping the wafers of one chamber doesn't make it one
+    return mine, its, held
 
 
 def _shows(d: dict, clear: list[search.Find], moved: slide.Slide | None, about: layout.Layout, table: data.Table, ask: Callable) -> tuple[dict, chart.Answer] | None:
