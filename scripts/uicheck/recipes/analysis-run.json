@@ -68,10 +68,10 @@
    }
   },
   {
-   "wait": "__q('.an-wait > span')?.textContent === 'Snowflake is working'"
+   "wait": "__q('.cp-wait > span')?.textContent === 'Snowflake is working'"
   },
   {
-   "wait": "__q('.an-wait b').textContent === '0:10'",
+   "wait": "__q('.cp-wait b').textContent === '0:10'",
    "timeout": 15000
   },
   {
@@ -83,7 +83,7 @@
    }
   },
   {
-   "wait": "__q('.an-wait b').textContent === '41%'"
+   "wait": "__q('.cp-wait b').textContent === '41%'"
   },
   {
    "settle": true
@@ -99,7 +99,7 @@
    "click": ".an-run"
   },
   {
-   "wait": "__sent.some((m) => m.type === 'analysis_stop' && m.path === 'hardness.mentat') && __q('.an-run').ariaLabel === 'Run' && !__q('.an-wait')"
+   "wait": "__sent.some((m) => m.type === 'analysis_stop' && m.path === 'hardness.mentat') && __q('.an-run').ariaLabel === 'Run' && !__q('.cp-wait')"
   },
   {
    "click": ".an-run"

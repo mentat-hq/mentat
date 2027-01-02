@@ -8,9 +8,8 @@ Left for later, in the order of the README there:
 - The first sign-in to a database on the page. Until then a run names the `mentat run` command.
 - Before a `.mentat` can be dropped (Fable, Jan 2): a stranger's file could send its SELECT, as the person, to any database with a kept sign-in, on one click on Run.
   So first a yes per file (its `meaning`), with server and query shown, then `.mentat` in `TEXTS` of `webdrop.py`, parsed and at most 1 MB.
-- "Drop or find it" for a missing data file, with the page half of dropping files.
+- "Drop or find it" for a missing data file.
 - Dropping `.jsl` and `.jmp` files, Analyses on the left, the pen on a chart, filters, saving from the Chart Builder.
-- The moving logo of a wait is in `analysis.css` (`an-logo`). The page half of dropping files has the same in `drop.css` (`cp-logo`): keep one.
 
 Traps:
 - Two recipes check it: `analysis.json` runs the real thing, `analysis-run.json` plays a long run's messages.

@@ -2,22 +2,20 @@
 // row (Files.tsx). Names, questions and sentences come from the file, which may be anyone's: they are only ever text here.
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { LogoShapes } from "../shared/chat/Logo";
 import { analysisOf, footOf, lacking, openIt, others, run, screens, stop } from "./analyses";
 import type { Analysis, Drawn, Input } from "./analyses";
 import { Face } from "./ChartTab";
+import { Turning } from "./Copying";
 import { pick } from "./Dialogs";
 import { FileIcon } from "./fileicons";
 import { many } from "./Many";
-
-const Logo = (): JSX.Element => <svg class="an-logo" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt"><LogoShapes /></svg>;
 
 /** "1:05" since the run began, once it goes on for 10 seconds without a number to show. */
 function Far(p: { of: Analysis; large?: boolean }): JSX.Element {
   const [time, setTime] = createSignal(Date.now()), s = (): number => Math.floor((time() - p.of.now().since) / 1000);
   onSettled(() => { const each = window.setInterval(() => { setTime(Date.now()); flush(); }, 1000); return () => clearInterval(each); });
   const big = (): string => p.of.now().far.big || (s() >= 10 ? `${Math.floor(s() / 60)}:${String(s() % 60).padStart(2, "0")}` : "");
-  return <span class={p.large ? "an-wait" : "an-say"} role="status" aria-label="Running"><Logo /><b>{big()}</b><span>{p.of.now().far.line}</span></span>;
+  return <span class={p.large ? "cp-wait" : "an-say"} role="status" aria-label="Running"><Turning /><b>{big()}</b><span>{p.of.now().far.line}</span></span>;
 }
 /** Run, and Stop in its place. How far a run is stands beside them while the charts of the last one are still there. */
 export function RunIt(p: { tab: string; path: string; keep: () => void }): JSX.Element {

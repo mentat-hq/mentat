@@ -192,6 +192,15 @@
   "draft": [
    "page"
   ],
+  "drop_begin": [
+   "page"
+  ],
+  "drop_end": [
+   "page"
+  ],
+  "drop_stop": [
+   "page"
+  ],
   "edit": [
    "mentat"
   ],
@@ -242,6 +251,9 @@
    "page"
   ],
   "files": [
+   "page"
+  ],
+  "files_added": [
    "page"
   ],
   "focus": [

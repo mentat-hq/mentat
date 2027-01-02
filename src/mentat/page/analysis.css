@@ -26,26 +26,12 @@
 .an-text pre:focus-visible, .an-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .an-says { display: grid; gap: 4px; padding: 16px; }
 
-/* The wait: mentat's logo turns, with how far it is. */
-.an-wait { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
-.an-wait b { height: 28px; font-size: 20px; line-height: 28px; font-weight: 400; }
-.an-wait > span { height: 18px; font-size: 12px; line-height: 18px; color: var(--dim); }
-.an-logo { flex: none; overflow: visible; color: var(--mode-accent); }
-.an-wait .an-logo { width: 44px; height: 44px; margin-bottom: 12px; }  /* odd: the logo */
+/* Of a run while the charts before it are still there (without them: drop.css .cp-wait). */
 .an-say { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; padding-right: 4px; font-size: 12px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.an-say .an-logo { width: 16px; height: 16px; }  /* odd: the logo */
+.an-say .cp-logo { width: 16px; height: 16px; margin: 0; }  /* odd: the logo */
 .an-say b { min-width: 30px; font-weight: 600; text-align: right; color: var(--vscode-foreground); }
 .an-say > span { min-width: 122px; }
 @container (max-width: 519px) { .an-say > span { display: none; } }
-@media (prefers-reduced-motion: no-preference) {
-  .an-logo .lg-turn { animation: an-turn 2.5s infinite; }
-  .an-logo .lg-a { --far: -2.1px; animation: an-tail 2.5s infinite; }
-  .an-logo .lg-b { --far: 2.1px; animation: an-tail 2.5s infinite; }
-  .an-logo .lg-slash { animation: an-slash 2.5s infinite; }
-}
-@keyframes an-turn { 0%, 28% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(.3, 0, .15, 1); } 56%, to { transform: none; } }
-@keyframes an-tail { 0%, 56%, to { stroke-dasharray: 0 0 24 40; transform: none; } 10%, 28% { stroke-dasharray: 0 7.4 14 40; transform: translate(var(--far), var(--far)); animation-timing-function: cubic-bezier(.3, 0, .15, 1); } }
-@keyframes an-slash { 0%, 3% { opacity: 0; stroke-dasharray: 0 .5 0 2; } 3.5% { opacity: 1; stroke-dasharray: 0 .5 0 2; } 10%, 28% { opacity: 1; stroke-dasharray: 0 0 1 2; } 36% { opacity: 1; stroke-dasharray: 0 .5 0 2; } 36.5%, to { opacity: 0; stroke-dasharray: 0 .5 0 2; } }
 
 .an-foot { container-type: inline-size; display: flex; align-items: center; gap: 6px; flex: none; height: 34px; box-sizing: border-box; padding: 0 8px 0 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); white-space: nowrap; }
 .an-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
