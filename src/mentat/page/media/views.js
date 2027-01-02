@@ -8305,11 +8305,11 @@
       ...l,
       text: l.text.replace(/\t/g, "    ")
     });
-    const blank = (l) => !!l && !l.text.trim();
-    const last2 = body3.findLastIndex((l) => /diff-(add|del)/.test(l.cls)), tail = last2 < 0 ? -1 : body3.findIndex((l, i) => i > last2 && blank(l));
+    const blank2 = (l) => !!l && !l.text.trim();
+    const last2 = body3.findLastIndex((l) => /diff-(add|del)/.test(l.cls)), tail = last2 < 0 ? -1 : body3.findIndex((l, i) => i > last2 && blank2(l));
     if (tail > 0) body3.length = tail;
-    while (blank(body3.at(-1))) body3.pop();
-    while (blank(body3[0])) body3.shift();
+    while (blank2(body3.at(-1))) body3.pop();
+    while (blank2(body3[0])) body3.shift();
     body3 = together(body3);
     let used = 0, end3 = body3.findIndex((l) => (used += rows(l.text)) > ROWS);
     if (end3 < 0) end3 = body3.length;
@@ -17441,7 +17441,7 @@
     };
   }
 
-  // src/panel/views/Gilb.tsx
+  // src/shared/gilb.tsx
   var _tmpl$131 = /* @__PURE__ */ template(`<svg height=20 shape-rendering=crispEdges>`);
   var _tmpl$237 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
   var _tmpl$327 = /* @__PURE__ */ template(`<u>`);
@@ -17508,12 +17508,20 @@
       "..nn.."
     ]
   };
+  var blank = () => Array.from({ length: H3 }, () => Array.from({ length: W2 }, () => "."));
+  var onto = (g2) => (left3, y, row2) => [...row2].forEach((c, i) => {
+    const to = g2[y];
+    if (to && c !== ".") to[left3 + i] = c;
+  });
+  function heap(more2 = []) {
+    const g2 = blank(), lay = onto(g2);
+    lay(2, H3 - 1, "s.ssssss.s");
+    lay(6, H3 - 2, "sss");
+    for (const [x, y, row2] of more2) lay(x, y, row2);
+    return g2;
+  }
   function pose(up, mouth, bend = () => 0, more2 = []) {
-    const g2 = Array.from({ length: H3 }, () => Array.from({ length: W2 }, () => "."));
-    const lay = (left3, y, row2) => [...row2].forEach((c, i) => {
-      const to = g2[y];
-      if (to && c !== ".") to[left3 + i] = c;
-    });
+    const g2 = blank(), lay = onto(g2);
     for (let r = 0; r < up; r++) {
       lay(LEFT3 + bend(r), H3 - up + r, r === 0 ? ".lbbb." : r > 4 && r % 2 ? "rrrrrr" : "bbbbbd");
       lay(LEFT3 + bend(r), H3 - up + r, MOUTH[mouth][r] ?? "");
@@ -17622,6 +17630,114 @@
       pose(10, "frown", over(2)),
       pose(9, "frown", over(3)),
       pose(9, "frown", over(3), CROSS)
+    ],
+    peek: [
+      blank(),
+      pose(3, "shut"),
+      REST,
+      REST,
+      REST,
+      REST,
+      pose(8, "shut"),
+      STILL,
+      pose(12, "smile"),
+      SMILE
+    ],
+    puff: [
+      heap(),
+      heap([[
+        7,
+        17,
+        "ss"
+      ]]),
+      heap([
+        [
+          8,
+          14,
+          "s"
+        ],
+        [
+          6,
+          15,
+          "s"
+        ],
+        [
+          7,
+          16,
+          "s.s"
+        ]
+      ]),
+      heap([
+        [
+          9,
+          12,
+          "s"
+        ],
+        [
+          7,
+          13,
+          "s"
+        ],
+        [
+          5,
+          14,
+          "s....s"
+        ],
+        [
+          8,
+          16,
+          "s"
+        ]
+      ]),
+      heap([
+        [
+          6,
+          11,
+          "s...s"
+        ],
+        [
+          8,
+          13,
+          "s"
+        ],
+        [
+          4,
+          14,
+          "s......s"
+        ]
+      ]),
+      heap([
+        [
+          5,
+          13,
+          "s.....s"
+        ],
+        [
+          8,
+          15,
+          "s"
+        ],
+        [
+          3,
+          16,
+          "s........s"
+        ]
+      ]),
+      heap([[
+        4,
+        16,
+        "s.......s"
+      ], [
+        3,
+        18,
+        "s.........s"
+      ]]),
+      heap([[
+        3,
+        19,
+        "s.........s"
+      ]]),
+      heap()
     ]
   };
   function paths(frames) {
@@ -17681,14 +17797,6 @@
     });
     return _el$;
   })();
-  function mood() {
-    if (s.busy && s.stopping) return "rest";
-    if (ovPending().length || s.busy && s.live.needs) return "needs";
-    if (s.busy) return s.live.play ? "rest" : "work";
-    const last2 = s.log.findLast((i) => i.k === "error" || i.k === "foot" || i.k === "user");
-    if (last2?.k === "error" || last2?.k === "foot" && last2.cls === "unfinished") return "failed";
-    return last2?.k === "foot" && !last2.cls ? "done" : "rest";
-  }
   var SAYS = {
     rest: "Gilb is resting",
     work: "Gilb is working",
@@ -17696,9 +17804,13 @@
     done: "Gilb is done",
     failed: "Gilb hit a problem"
   };
+  var HIDE = 6e4;
+  var AGAIN2 = 3e3;
+  var PUFF = 2e4;
+  var BUSY = 6e3;
   var GAP = 10;
   var AWAY = 60;
-  function gilbOn(at2, { mood: mood2, seat: wish = GAP, left: left3, right, fits }) {
+  function gilbOn(at2, { mood: mood2, seat: wish = GAP, left: left3, right, hides, fits }) {
     let body3, path;
     render(() => [(() => {
       var _el$3 = _tmpl$327();
@@ -17711,6 +17823,15 @@
     })(), (() => {
       var _el$4 = _tmpl$426();
       var _el$5 = _el$4.firstChild;
+      _el$4.addEventListener("pointerleave", () => {
+        near = false;
+        wait(AGAIN2);
+      });
+      _el$4.addEventListener("pointerenter", () => {
+        near = true;
+        if (at2.dataset.under !== void 0) raised = Date.now();
+        up();
+      });
       addEvent(_el$4, "click", dive);
       _el$4.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -17724,13 +17845,37 @@
         each: MOODS,
         children: (m2) => createComponent(Strip2, { mood: m2 })
       }));
+      insert(_el$4, createComponent(Strip2, { mood: "puff" }), null);
       effect2(() => SAYS[mood2()], (_v$, _$p) => {
         _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
       });
       return _el$4;
     })()], at2);
+    let near = false, timer2 = 0, raised = 0;
+    const up = () => {
+      clearTimeout(timer2);
+      delete at2.dataset.under;
+      delete at2.dataset.puff;
+    };
+    const puff = () => {
+      delete at2.dataset.puff;
+      timer2 = window.setTimeout(() => {
+        at2.dataset.puff = "";
+        timer2 = window.setTimeout(puff, 1e3);
+      }, (untrack(mood2) === "work" ? BUSY : PUFF) * (1 + Math.random()));
+    };
+    const wait = (ms) => {
+      clearTimeout(timer2);
+      if (hides?.(untrack(mood2)) && !at2.dataset.dive && !near) timer2 = window.setTimeout(() => {
+        at2.dataset.under = "";
+        puff();
+      }, ms);
+    };
     watch(mood2, (m2) => {
+      if (at2.dataset.mood === m2) return;
       at2.dataset.mood = m2;
+      up();
+      wait(HIDE);
     });
     let first2 = wish, last2 = wish, seat = wish;
     const sit = () => {
@@ -17751,19 +17896,20 @@
       left3
     ]) if (e) sizes2.observe(e);
     const elsewhere = () => {
-      const near = Math.max(0, seat - AWAY - first2), far = Math.max(0, last2 - AWAY - seat), to = Math.random() * (near + far);
-      if (!near && !far) return last2 - seat > seat - first2 ? last2 : first2;
-      return Math.round(to < near ? first2 + to : seat + AWAY + to - near);
+      const back2 = Math.max(0, seat - AWAY - first2), far = Math.max(0, last2 - AWAY - seat), to = Math.random() * (back2 + far);
+      if (!back2 && !far) return last2 - seat > seat - first2 ? last2 : first2;
+      return Math.round(to < back2 ? first2 + to : seat + AWAY + to - back2);
     };
-    const sink = () => body3.getAnimations()[0], dig = () => path.getAnimations({ subtree: true })[0];
+    const sink = () => body3.getAnimations().find((a) => a instanceof CSSAnimation), dig = () => path.getAnimations({ subtree: true })[0];
     const after = (a, next) => {
       if (a) a.finished.then(next, next);
       else next();
     };
     function dive() {
-      if (at2.dataset.dive) return;
+      if (at2.dataset.dive || Date.now() - raised < 400) return;
       const was = seat;
       delete at2.dataset.path;
+      up();
       at2.dataset.dive = "down";
       after(sink(), () => {
         seat = elsewhere();
@@ -17781,6 +17927,7 @@
           at2.dataset.dive = "up";
           after(sink(), () => {
             delete at2.dataset.dive;
+            wait(HIDE);
             at2.dataset.path = "fades";
             after(dig(), () => {
               if (!at2.dataset.dive) delete at2.dataset.path;
@@ -17790,20 +17937,24 @@
       });
     }
   }
+
+  // src/panel/views/Gilb.ts
+  function mood() {
+    if (s.busy && s.stopping) return "rest";
+    if (ovPending().length || s.busy && s.live.needs) return "needs";
+    if (s.busy) return s.live.play ? "rest" : "work";
+    const last2 = s.log.findLast((i) => i.k === "error" || i.k === "foot" || i.k === "user");
+    if (last2?.k === "error" || last2?.k === "foot" && last2.cls === "unfinished") return "failed";
+    return last2?.k === "foot" && !last2.cls ? "done" : "rest";
+  }
   function mountGilb() {
     const right = document.querySelector(".status-cluster"), left3 = document.querySelector(".mode-seg");
-    if (right && left3) gilbOn(byId("gilb"), {
-      mood,
-      seat: 108,
-      left: left3,
-      right,
-      fits: (room) => {
-        document.body.classList.toggle("gilb-on", room);
-        if (s.gilb !== room) put2((x) => {
-          x.gilb = room;
-        });
-      }
-    });
+    if (right && left3) gilbOn(byId("gilb"), { mood, seat: 108, left: left3, right, hides: (m2) => m2 !== "needs" && m2 !== "failed", fits: (room) => {
+      document.body.classList.toggle("gilb-on", room);
+      if (s.gilb !== room) put2((x) => {
+        x.gilb = room;
+      });
+    } });
   }
 
   // src/panel/main.tsx

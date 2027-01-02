@@ -4,6 +4,7 @@ import { createSignal, flush, For, Show } from "solid-js";
 import type { Notice } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { post } from "./host";
+import { Strip } from "../shared/gilb";
 import { SPARKLES } from "../settings/icons";
 
 type Line = Notice & { notice: string };
@@ -69,11 +70,13 @@ const News = (p: { text: string; its: NonNullable<Notice["news"]> }) => {
       <For each={SPARKLES}>{(d) => <><path class="dn-lit" d={d} pathLength="100" /><path class="dn-full" d={d} /></>}</For></svg></Show></span>
     <Show when={!p.its.tried}><span class="dn-text">{p.text}</span></Show></button>;
 };
+/** Gilb looks over the notice's edge, comes up a bit more and stays. A click is one on the notice. */
+const Peek = (p: { press: () => void }) => <div class="gilb fits" data-mood="peek" aria-hidden="true"><i data-tip="Gilb has news" onClick={() => p.press()}><b><Strip mood="peek" /></b></i></div>;
 /** The newest, and always What's new. */
 const shown = (): Line[] => lines().filter((n, i, all) => n.news || i >= all.length - MOST);
 export const Notices = () =>
   <div class={["dn", { high: high() }]} ref={(el) => { root = el; }} aria-live="polite" onPointerEnter={() => { held = true; }} onPointerLeave={() => { held = false; }}>
-    <For each={shown()} keyed={(n) => n.notice}>{(n) => <div class={["dn-line", n().level ?? "info", { tried: n().news?.tried }]} role={n().level === "error" ? "alert" : undefined}>
+    <For each={shown()} keyed={(n) => n.notice}>{(n, i) => <><Show when={i() === 0 && n().news?.tried === false && n().news}>{(its) => <Peek press={() => its().press()} />}</Show><div class={["dn-line", n().level ?? "info", { tried: n().news?.tried }]} role={n().level === "error" ? "alert" : undefined}>
       <Show when={n().news} fallback={<><Icon name={n().level ?? "info"} /><span class="dn-text">{n().text}</span></>}>{(its) => <News text={n().text} its={its()} />}</Show>
       <Show when={typeof n().percent === "number"}><span class="dn-pct">{Math.round(n().percent ?? 0)}%</span></Show>
       <Show when={n().link}>{(l) => <button class="dl-ib" data-tip={l().tip} aria-label={l().tip} onClick={() => l().press()}><Icon name="news" /></button>}</Show>
@@ -82,7 +85,7 @@ export const Notices = () =>
       <Show when={n().stop}><button class="dl-ib" data-tip="Stop" aria-label="Stop" onClick={() => post({ type: "notice_stop", notice: n().notice })}><Icon name="stop" /></button></Show>
       <button class="dl-ib" data-tip="Close" aria-label="Close" onClick={() => close(n())}><Icon name="close" /></button>
       <Show when={n().percent !== undefined}><Bar at={n().percent ?? null} /></Show>
-    </div>}</For>
+    </div></>}</For>
   </div>;
 // The message box moves with the first message, the column beside the chat and Settings, not only with the window.
 let asked = 0;
