@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import duck
-from .columns import MANY, UNIT, Column
+from .columns import MANY, UNIT, Column, exact
 from .points import words
 
 _SPELLED = ((r"\s", ""), ("^(deg|°)([CFK])$", r"\2"), ("^([munkMµμ]?)([Oo]hms?|Ω)$", r"\1Ω"), ("^[uμ](.)", r"µ\1"), ("^[Vv]olts?$", "V"), ("^[Aa]mps?$", "A"), ("^(percent|pct)$", "%"), ("^sec$", "s"), ("^hr$", "h"))  # C and degC
@@ -105,7 +105,7 @@ def find(source: str, columns: dict[str, Column], rows: int, ask: Callable) -> T
         return None
     others = [c for c in able if c != parameter and able[c]]
     same = ask(f"SELECT {', '.join(f'count(DISTINCT hash({duck.name(c)}, {duck.name(parameter)})) = count(DISTINCT {duck.name(c)}) AS {duck.name(c)}' for c in others)} FROM {source} WHERE {duck.name(parameter)} IS NOT NULL")[0][0] if others else {}
-    named = [int(r["p"]) if columns[parameter].kind == "number" else r["p"] for r in of[:12]]
+    named = [exact(r["p"]) if columns[parameter].kind == "number" else r["p"] for r in of[:12]]
     sizes = {r["p"]: [r["s"][0], r["k"][0], int(r["k"][1]), r["s"][1]] for r in of} if of[0]["many"] <= KEPT else {}
     return Tall(parameter, value, named, of[0]["many"], sure, sizes, [c for c, yes in same.items() if yes], _by(source, columns, rows, parameter, value[0], of[0]["p"], ask))
 

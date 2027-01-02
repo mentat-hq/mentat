@@ -112,7 +112,7 @@ def _told(where: list, known: spec.Columns) -> list[str]:
     """Each column's filter in the words of its chip (ui/src/app/filtering.ts, told), for the line inside the chart."""
     said = []
     for name in dict.fromkeys(w[0] for w in where):
-        mine, short = [w for w in where if w[0] == name], lambda x, c=known[name]: _day(str(x), c.high) if c.kind == "time" else chart.num(float(x)) if c.kind == "number" else spec._text(x) or "(empty)"
+        mine, short = [w for w in where if w[0] == name], lambda x, c=known[name]: _day(str(x), c.high) if c.kind == "time" else (str(x) if re.fullmatch(r"[-+]?\d{16,}", str(x)) else chart.num(float(x))) if c.kind == "number" else spec._text(x) or "(empty)"
         if len(mine) == 1 and mine[0][1] in spec.HAND:
             _, op, v = mine[0]
             said.append(f"{name} last {v:,} day{'s' * (v != 1)}" if op == "last" else f"{name}: {len(v):,} date ranges" if len(v) > 2 else f"{name} {', '.join(short(a) if a == b else f'{short(a)} to {short(b)}' for a, b in v)}")

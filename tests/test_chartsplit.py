@@ -203,3 +203,18 @@ def test_split_bars_stand_in_the_order_of_x(place, x, first, second, order):  # 
     if x != "tool":
         both = built(place, "b.csv", x=x, y="v", group="gas", split="press", kind="bar")["split"]["tiles"]
         assert both[0]["bars"]["names"] == [f"{v} {g}" for v in order.split() for g in ("G1", "G2")]
+
+
+def test_split_keeps_small_and_18_digit_numbers_sorted_with_gaps_and_ties(place):  # noqa: F811
+    rows = [",A,5"]
+    for i in range(20):
+        rows.append(f"100000000000000001,{'AB'[i % 2]},10")
+        rows.append(f"99999999999999999,{'AB'[i % 2]},10")
+        rows.append(f"100000000000000000,A,50")
+    (place / "mixed_ids.csv").write_text("tool,g,v\n" + "\n".join(rows) + "\n")
+    got = built(place, "mixed_ids.csv", y="v", group="g", split="tool")
+    assert [(t["name"], t["n"]) for t in got["split"]["tiles"]] == [
+        ("tool 99999999999999999", "20 readings"),
+        ("tool 100000000000000000", "20 readings"),
+        ("tool 100000000000000001", "20 readings"),
+    ]

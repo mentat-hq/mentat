@@ -9,6 +9,7 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 
 from . import columns, data, duck, fit, odd, points, spec, stats, tall
@@ -323,7 +324,7 @@ def _spans(mine: str, at: str, ask: Callable) -> bool:
 
 def call(group: str, *names: str) -> str:
     """Names for a sentence: "P2 and P4", or "codes 4, 8 and 15" where a bare number wouldn't say what it is."""
-    names = sorted(names, key=lambda g: (0, float(g), g) if re.fullmatch(r"\d+(\.\d+)?", g) else (1, 0, g))
+    names = sorted(names, key=lambda g: (0, Decimal(g), g) if re.fullmatch(r"\d+(\.\d+)?", g) else (1, 0, g))
     said = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
     if all(re.search(r"[^\W\d_]", g) for g in names):
         return said

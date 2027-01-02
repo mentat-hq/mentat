@@ -149,10 +149,8 @@ def same(typed: object, name: str) -> bool:
     """Whether a phase in `fixed` is the one of this name: 1, "1" and 1.0 are."""
     if " ".join(str(typed).split())[:60] == name:
         return True
-    try:
-        return float(typed) == float(name)
-    except ValueError:
-        return False
+    a, b = _number(str(typed).strip()), _number(name.strip())
+    return a is not None and a == b
 
 
 def fixed_wrong(v: object, within: str | None, phase: str | None = None) -> str:

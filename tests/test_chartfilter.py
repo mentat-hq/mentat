@@ -152,3 +152,15 @@ def test_wide_and_narrow_number_filters_keep_exact_ends_on_odd_inputs(place):  #
     odd = counted(place, {"column": "lat"}, {"column": "serial"}, {"column": "code"}, file="tie.csv")["cards"]
     assert (odd["lat"]["low"], odd["lat"]["high"]) == ("37.77491", "37.77491") and counted(place, where=[["lat", "<=", float(odd["lat"]["high"])]], file="tie.csv")["rows"] == 1
     assert odd["serial"]["high"] == "123456789012345679" and sum(odd["serial"]["counts"]) == 2 and len(odd["code"]["values"]) == 2
+
+
+def test_long_serial_filter_chip_and_rare_numeric_group_line_stay_exact(place):  # noqa: F811
+    assert built(place, ALL, ["hardness_n", ">=", 100])["inside"]["filters"] == ["hardness_n from 100"]
+    (place / "serials.csv").write_text("g,serial,v\n" + "\n".join(f"{'AB'[i % 2]},{12345678901234560 + i % 2},{10 + i % 5}" for i in range(40)) + "\n")
+    got = built(place, {"y": "v", "group": "g"}, ["serial", "=", "12345678901234561"], file="serials.csv")
+    assert got["inside"]["filters"] == ["serial 12345678901234561"] and got["rows"] == 20
+    t0 = date(2026, 9, 1)
+    rows = ["at,coater,weight", *(f"{t0 + timedelta(days=i // 12)} {(i % 12) * 2:02}:00,{100000000000000000 + (8 if i % 40 == 0 else i % 7 + 1)},{250 + (i % 5) - 25 * (i % 40 == 0)}" for i in range(900))]
+    (place / "coaters8.csv").write_text("\n".join(rows) + "\n")
+    course = chartpage.numbers(place / "coaters8.csv", {"chart": "compare", "y": "weight", "group": "coater"})
+    assert "100000000000000008" in [one["name"] for one in course["line"]["lines"]]

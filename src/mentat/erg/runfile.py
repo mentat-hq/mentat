@@ -409,7 +409,7 @@ def _inputs(f: dict, words: list[str]) -> dict[str, object]:
         i = kinds.get(name, {})
         given[name] = next((c for c in i.get("choices", []) if str(c) == value), value)
         if i.get("type") == "number" and re.fullmatch(r"[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?", value, re.I):
-            given[name] = float(value)
+            given[name] = int(value) if re.fullmatch(r"[-+]?\d{1,62}", value) else float(value)  # a serial number has more digits than a float keeps
     return given
 
 
