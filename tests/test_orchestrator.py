@@ -467,6 +467,20 @@ def test_no_retry_worker_when_the_deadline_is_near(tmp_path, monkeypatch):
     assert len(briefs) == 1 and "kept giving the same result" in out
 
 
+def test_the_first_message_about_data_goes_without_notes(tmp_path):
+    def brief(*texts):
+        _FakeWorker.instances = []
+        orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_FakeWorker, chat_fn=lambda *a, **k: {"message": {"content": "On it.", "tool_calls": [
+            {"function": {"name": "dispatch_worker", "arguments": {"notes": "Report the mean too"}}}]}})
+        for text in texts:
+            orch.run(text)
+        sent = _FakeWorker.instances[-1].received_brief
+        return texts[-1] in sent, "Report the mean too" in sent
+    assert brief("whats the Ppk in gap.csv?") == (True, False)
+    assert brief("whats the Ppk in gap.csv?", "and its spread?") == brief("fix shop.py") == (True, True)
+    assert brief("load.py crashes on orders.csv, fix it") == (True, False)  # about code too: nothing was said before that the notes could hold
+
+
 def test_only_a_chat_about_data_gets_other_words_for_the_notes(tmp_path):
     from mentat import orchestrator as o
     sent = []

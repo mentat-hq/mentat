@@ -7,6 +7,7 @@ from dataclasses import asdict
 from . import chart, columns, data, duck, layout, search, slide, spec, stats
 
 ROWS = 12  # of the table
+DRAWN = 5_000_000  # rows: the search takes a part of more, a chart reads them all, about 5 s a million
 NAMED = 6  # columns in one sentence
 
 
@@ -39,11 +40,52 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     said.table = said.table[:ROWS + 1] if len(said.table) > 1 else []
     said.rows = [{"column": f.column, "p": f.p, "tools": [asdict(t) for t in f.tools[:3]], "line": asdict(f.line) if f.line else None} for f in found.finds]
     broken = [c for c in (y, *about.numbers) if max(abs(float(table.columns[c].low or 0)), abs(float(table.columns[c].high or 0))) >= columns.HUGE]
-    said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
+    moved = slide.find(rows, about, y, ask, leave=fixed, known=clear)
+    said.shows = _shows(d, clear, moved, about, table, ask)
+    said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, moved, clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), f"Numbers too far from 0 to be real count as empty: {_list(broken)}." if broken else "", _means(clear, found, one), *_left_out([c for c in about.averaged if c != y], [s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one, about.dates.get(y) or about.row_date)) if line]
     if not about.dates and not about.row_date:  # the order of the file is all there is
         near = lambda text: text.replace("around the same time", "close by in the file").replace("with the dates shifted", "with the order shifted").replace("those made close", "those close")
         said.head, said.table[:1], said.more = near(said.head), [[near(c) for c in row] for row in said.table[:1]], [near(line) for line in said.more]
     return said
+
+
+def _shows(d: dict, clear: list[search.Find], moved: slide.Slide | None, about: layout.Layout, table: data.Table, ask: Callable) -> tuple[dict, chart.Answer] | None:
+    """The chart that shows the first sentence, for the search draws none: without it the person saw whichever chart the model asked for beside it.
+    None if no chart says the same, since one that contradicts the answer is worse than none."""
+    y, f = d["y"], clear[0] if clear else None
+    if table.rows > DRAWN:
+        return None
+    when = next((c for c in (about.dates.get(f.column) if f else None, about.dates.get(y), about.row_date) if c and table.columns[c].kind == "time"), None)
+    if f and f.tools:
+        first = {"chart": "compare", "y": y, "group": f.column}
+        able = [first | {"x": when}, first] if when else [first]  # within the same days first, as the search does: a tool that ran in a bad week looks guilty
+    elif f:
+        able = [{"chart": "scatter", "x": f.column, "y": y}]
+    else:
+        able = [{"chart": "line", "x": when, "y": y} | ({"per": per} if (per := spec.step(table.columns[when])) else {})] if moved and moved.dated and when else []
+    for one in able:
+        one |= {"where": d["where"]} if d.get("where") else {}
+        try:
+            said = None if spec.problem(one, table.columns, table.tall) else chart.KINDS[one["chart"]](one, table, ask)
+            if said and (not f or _agrees(f, said)):
+                return one, said
+        except (duck.DataError, ArithmeticError):
+            continue
+    return None
+
+
+def _agrees(f: search.Find, said: chart.Answer) -> bool:
+    """Whether the chart's own title points at the same tool on the same side, or in the same direction."""
+    if not f.tools:
+        return any(r.get("p", 1) < stats.LIMIT and f.line and r["r"] * f.line.r > 0 for r in said.rows)
+    t, test = f.tools[0], said.test
+    if f.wild or not test or test.p >= stats.LIMIT or t.name not in (solid := test.solid()):
+        return False
+    solid, side = sorted(solid, key=test.means.get), "below" if t.gap < 0 else "above"
+    if t.name != solid[0 if t.gap < 0 else -1]:
+        return False
+    apart = test.split() if len(solid) > 2 else []
+    return not apart or t.name in apart[0].groups and apart[0].side == side
 
 
 def _chance(p: float) -> str:

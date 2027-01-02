@@ -136,6 +136,14 @@ def test_what_cannot_be_drawn_says_why(place, what):
     assert set(opened(place, what=what)) == {"type", "id", "why"}
 
 
+def test_the_chart_of_a_search_shows_the_tool_it_names(place):
+    a = worker(place, {"path": "tablets.csv", "chart": "bar", "x": "press", "y": "hardness_n"}, {"path": "tablets.csv", "chart": "why", "y": "hardness_n"}, "Done.")
+    a.run("why is the hardness going bad?")
+    first = chartpage.shown(a.actions)[0]
+    assert first["what"] == {"chart": "compare", "y": "hardness_n", "group": "dryer", "x": "test_date"} and " lower with dryer D2 than " in first["head"]
+    assert opened(place, **{k: first[k] for k in ("path", "what", "was")})["title"].startswith("D2 runs")
+
+
 def test_the_worktrees_file_comes_before_the_projects(place, monkeypatch):
     tree = place / ".mentat" / "worktrees" / "w"
     tree.mkdir(parents=True)

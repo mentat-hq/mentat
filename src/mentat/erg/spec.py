@@ -42,6 +42,7 @@ OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 HAND = ("within", "last")  # of dates, and only by hand in the Chart Builder: in one of several [from, to], and the last n days of the file
 LISTED = 150
 KEPT = 6  # values of a filter in a sentence
+STEPS = ((3, "hour"), (62, "day"), (800, "week"))  # the first whose days hold the file's, so that a line has some 10 to 100 points
 Columns = dict[str, Column]
 
 
@@ -98,6 +99,16 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         if col and (f != "x" or chart in ("compare", "bar") and columns[col].kind != "time") and _left(where, col, columns) > MANY:
             return f'"{f}": {col} has about {columns[col].different:,} different values, at most {MANY} fit. Take another column, or keep some of them with "where".'
     return ""
+
+
+def step(c: Column) -> str:
+    """The "per" that suits a time column's reach, "" if its own dates are that coarse already."""
+    try:
+        days = (datetime.datetime.fromisoformat(c.high) - datetime.datetime.fromisoformat(c.low)).days
+    except (TypeError, ValueError):
+        return ""
+    per = next((name for most, name in STEPS if days < most), "month")
+    return "" if c.per and WORDS["per"].index(per) <= (*WORDS["per"], "quarter").index(c.per) else per
 
 
 def _a(c: Column) -> str:
