@@ -534,7 +534,7 @@
     .gilb .gilb-work { transform: translateX(-16px); }
   }
   .gk-l { fill: var(--m-gilb-lit); } .gk-b { fill: var(--m-gilb); } .gk-d { fill: var(--m-gilb-side); } .gk-r { fill: var(--m-gilb-ring); }
-  .gk-m { fill: var(--m-gilb-mouth); } .gk-s { fill: var(--m-gilb-sand); } .gk-x { fill: var(--m-danger); } .gk-n { fill: var(--m-spice); }
+  .gk-m { fill: var(--m-gilb-mouth); } .gk-s { fill: var(--m-gilb-sand); } .gk-x { fill: var(--m-danger); } .gk-n { fill: var(--m-gilb-needs); }
   /* Beside Gilb the small logo stands still, except while a model loads. */
   .gilb-on #liveStatus .work-icon.active:not([data-play]) { animation: none; }
   .composer-card {
