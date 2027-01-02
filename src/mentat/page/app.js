@@ -17539,7 +17539,7 @@
       flush();
     }
   }
-  async function openIt(tab3, a, fails, ran = false) {
+  async function openIt(tab3, a, fails) {
     if (untrack(a.now).busy) return;
     const mine2 = ++a.turn, got2 = await ask({ type: "analysis_open", path: a.path });
     if (mine2 !== a.turn) return;
@@ -17555,7 +17555,7 @@
       return [i.name, old2 && old2.type === i.type && had !== void 0 && had !== old2.value ? had : i.value];
     }));
     setNames((m) => new Map([...m, [tab3, name]]));
-    a.set({ holds: { name, pages: got2.pages, charts: got2.charts ?? {}, left_out: got2.left_out ?? [], open: got2.open ?? [], missing: got2.missing ?? "", inputs, stamp: got2.stamp ?? "" }, typed: typed5, ran: void 0, sign: ran ? was.sign : void 0, waits: false, why: "" });
+    a.set({ holds: { name, pages: got2.pages, charts: got2.charts ?? {}, left_out: got2.left_out ?? [], open: got2.open ?? [], missing: got2.missing ?? "", inputs, stamp: got2.stamp ?? "" }, typed: typed5, ran: void 0, sign: void 0, waits: false, why: "" });
   }
   var say2 = (text3) => notice({ notice: "analysis", text: text3, level: "warn", gone: !text3 });
   var given = (s) => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
@@ -18171,7 +18171,7 @@
       w: 0,
       h: 0
     }), [told3, setTold] = createSignal2("");
-    let area2, before4 = false;
+    let area2;
     const holds2 = createMemo2(() => now6().holds), pages = createMemo2(() => {
       const { w, h } = box6();
       return w ? screens(holds2()?.pages ?? [], w, h) : [];
@@ -18181,8 +18181,8 @@
     const look2 = () => {
       void run2(a, untrack(shown6), false);
     };
-    const open3 = (ran = false) => {
-      void openIt(untrack(() => p.tab), a, (why3) => p.fails(why3), ran);
+    const open3 = () => {
+      void openIt(untrack(() => p.tab), a, (why3) => p.fails(why3));
     };
     createEffect2(() => {
       const s = now6();
@@ -18191,9 +18191,7 @@
       if (need) queueMicrotask(look2);
     });
     createEffect2(() => now6().busy, (busy2) => {
-      const ran = before4 && untrack(now6).asked;
-      before4 = busy2;
-      if (!busy2) queueMicrotask(() => open3(ran));
+      if (!busy2) queueMicrotask(open3);
     });
     onSettled(() => {
       const size3 = new ResizeObserver(() => {
