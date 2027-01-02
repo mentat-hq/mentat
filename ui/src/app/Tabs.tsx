@@ -9,7 +9,7 @@ import { typedIn } from "./Editor";
 import { FileIcon } from "./fileicons";
 import { TypeIcon } from "./filetypes";
 
-export type View = "file" | "change" | "chart";
+export type View = "file" | "change" | "chart" | "copy";
 /** card: the approval whose change this is. chart: what a chart's tab shows; its path is no file's (chartKey). */
 export interface Tab { path: string; view: View; card: string; keep: boolean; chart?: Chart }
 /** What stands for a chart where a file has its path. No path holds a NUL, so it can't be one. */

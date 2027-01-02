@@ -231,7 +231,6 @@ def test_an_edit_needs_a_new_yes_too(direnv):
     home, proj = direnv
     ui = agent.JsonUI(auto_edit=True)
     ui.hands_off, ui.access = [proj], access_mod.Access(proj)
-    ui.check_diagnostics = lambda *a: []
     ws = Workspace(proj, ui)
     assert "direnv" not in ws.write_file("free.sh", "export X=1\n") and envrc.allowed(proj / ".envrc")
     assert "direnv allow" in ws.write_file(".envrc.local", "export X=1\n") and not envrc.allowed(proj / ".envrc")

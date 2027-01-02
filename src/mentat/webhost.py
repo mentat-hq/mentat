@@ -295,9 +295,6 @@ class Host:
 
     def _from_agent(self, event: dict) -> None:
         kind = event.get("type")
-        if kind == "check_diagnostics":  # at once: the agent waits up to 30 s for an editor's errors, and here is none
-            self.send({"type": "diagnostics", "id": event.get("id"), "errors": []})
-            return
         for part in self.parts:
             if (hear := getattr(part, "hear", None)) and hear(event):
                 return

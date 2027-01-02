@@ -174,7 +174,7 @@ def test_changing_an_earlier_message_takes_all_later_runs_back(session, root):
 def direct(root: Path, tmp_path: Path, *commands: str, **kw) -> agent.Agent:
     """A chat without a conductor whose model runs these commands."""
     a = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=open(os.devnull, "w")), session_file=tmp_path / "d.json", **kw)
-    a.ui.approve_command, a.ui.check_diagnostics = lambda *x, **k: True, lambda path: []
+    a.ui.approve_command = lambda *x, **k: True
     a.load_session()
     calls = [[{"function": {"name": "run_command", "arguments": {"command": c}}}] for c in commands]
     a.chat = lambda *x, **k: {"role": "assistant", "content": "ok", "tool_calls": calls.pop(0) if calls else []}
@@ -428,16 +428,14 @@ def test_a_calculation_in_the_read_only_sandbox_keeps_no_state(root, monkeypatch
     assert pairs == []
 
 
-@pytest.mark.parametrize("when", ["before", "check", "editor"])
+@pytest.mark.parametrize("when", ["before", "check"])
 def test_what_you_save_while_an_edit_is_checked_stays(session, root, monkeypatch, when):
     def mine(*a, **k):
         for name in ("old/x", "mine.txt"):
             (root / name).write_text("mine\n")
     real = workspace.edittx.EditCheck
-    for name in {"before": ["before"], "check": ["after"]}.get(when, []):
+    for name in {"before": ["before"], "check": ["after"]}[when]:
         monkeypatch.setattr(real, name, lambda self, *a, do=getattr(real, name): mine() or do(self, *a))
-    if when == "editor":
-        session.agent.ui.check_diagnostics = lambda path: mine() or []
     turn(session, edit("a.txt", "1\n"), edit("deep/er/new.txt", "1\n"))
     assert (root / "mine.txt").exists() and session.do("/rollback") == "rolled back last turn (files rolled back)"
     assert (root / "old/x").read_text() == (root / "mine.txt").read_text() == "mine\n"

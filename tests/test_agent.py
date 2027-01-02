@@ -272,7 +272,6 @@ def test_json_repl_approval_and_mode_flow(tmp_path: Path):
         + json.dumps({"type": "set_mode", "mode": "edit"}) + "\n"
         + json.dumps({"type": "task", "text": "change x"}) + "\n"
         + json.dumps({"type": "approval", "id": 1, "approved": True}) + "\n"
-        + json.dumps({"type": "diagnostics", "id": 2, "errors": ["line 1: Type error"]}) + "\n"
         + json.dumps({"type": "undo"}) + "\n"
         + json.dumps({"type": "quit"}) + "\n"
     )

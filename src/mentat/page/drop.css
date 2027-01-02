@@ -1,0 +1,25 @@
+/* Files dropped on the page: the places they can be let go over (ui/src/app/Drop.tsx), and the wait while a large one is copied (Copying.tsx). */
+.drop-all { position: fixed; inset: 0; z-index: 900; display: grid; gap: 10px; box-sizing: border-box; padding: 8px; background: color-mix(in srgb, var(--vscode-editor-background) 95%, transparent); font-size: 13px; }
+.drop-all.two { grid-template-columns: 1fr 1fr; }
+.drop-all > div { display: grid; place-items: center; min-width: 0; border: 2px dashed color-mix(in srgb, var(--vscode-foreground) 30%, transparent); border-radius: 12px; color: var(--vscode-foreground); }
+.drop-all > div.on { border-color: color-mix(in srgb, var(--mode-accent) 70%, transparent); background: color-mix(in srgb, var(--mode-accent) 7%, transparent); }
+.drop-all p { display: grid; justify-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 0 16px; box-sizing: border-box; text-align: center; pointer-events: none; }
+.drop-all svg { width: 30px; height: 30px; color: var(--vscode-descriptionForeground); stroke-width: 1.1; }  /* odd: the sign of a whole half of the window */
+.drop-all .on svg { color: var(--mode-accent); }
+.drop-all b { max-width: 100%; margin-top: 6px; overflow: hidden; font-size: 17px; font-weight: 600; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.drop-all span { height: 18px; line-height: 18px; color: var(--vscode-descriptionForeground); }
+
+.cp-wait { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.cp-wait b { height: 28px; font-size: 20px; font-weight: 400; line-height: 28px; color: var(--vscode-foreground); }
+.cp-wait span { font-size: 12px; line-height: 18px; color: var(--dim); }
+.cp-logo { width: 44px; height: 44px; margin-bottom: 12px; overflow: visible; color: var(--mode-accent); }  /* odd: the logo */
+/* The logo's half turn (panel.css), once in 2.5 s and then a rest. */
+@media (prefers-reduced-motion: no-preference) {
+  .cp-logo .lg-turn { animation: cp-turn 2.5s infinite; }
+  .cp-logo .lg-a { --far: -2.1px; animation: cp-tail 2.5s infinite; }
+  .cp-logo .lg-b { --far: 2.1px; animation: cp-tail 2.5s infinite; }
+  .cp-logo .lg-slash { animation: cp-slash 2.5s infinite; }
+}
+@keyframes cp-turn { 0%, 28% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(.3, 0, .15, 1); } 56%, to { transform: none; } }
+@keyframes cp-tail { 0%, 56%, to { stroke-dasharray: 0 0 24 40; transform: none; } 10%, 28% { stroke-dasharray: 0 7.4 14 40; transform: translate(var(--far), var(--far)); animation-timing-function: cubic-bezier(.3, 0, .15, 1); } }
+@keyframes cp-slash { 0%, 3% { opacity: 0; stroke-dasharray: 0 .5 0 2; } 3.5% { opacity: 1; stroke-dasharray: 0 .5 0 2; } 10%, 28% { opacity: 1; stroke-dasharray: 0 0 1 2; } 36% { opacity: 1; stroke-dasharray: 0 .5 0 2; } 36.5%, to { opacity: 0; stroke-dasharray: 0 .5 0 2; } }

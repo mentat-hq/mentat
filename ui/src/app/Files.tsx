@@ -7,6 +7,7 @@ import { chartOf } from "../shared/charts";
 import type { Chart } from "../shared/charts";
 import { ChartTab, forget, forgetAll } from "./ChartTab";
 import { DataTable, focusTable, forgetTable, readAgain, sizeOf } from "./DataTable";
+import { COPY, CopyPage, copying } from "./Copying";
 import { notice } from "./Dialogs";
 import { asked, calm, drop, editing, give, gone, left, mark, savesOf, Text, typedIn } from "./Editor";
 import type { Got, Mark } from "./Editor";
@@ -71,13 +72,14 @@ function go(next: Partial<At> & { view: View }, still = false): void {
   if (page.contains("set-open")) tell({ type: "chats_act", act: "open", id: "" });  // Settings lies over everything
   if ((at()?.card ?? "") !== (next.card ?? "")) tell({ type: "diff_shown", id: cards.get(next.card ?? "")?.id ?? "" });  // the card hides its own button
   setAt({ path: "", line: 0, near: 0, card: "", ...next });
-  if (next.path) showTab(next.path, next.view, next.card ?? "", Boolean(next.chart) || typedIn(next.path), next.chart);  // with typing that waits it stays
+  if (next.path) showTab(next.path, next.view, next.card ?? "", Boolean(next.chart) || next.view === "copy" || typedIn(next.path), next.chart);  // with typing that waits it stays
   if (next.view === "file" && (next.line || typedIn(next.path ?? ""))) asText(next.path ?? "", true);
   flush();
   remember();
   if (body()?.file && body()?.key === "file " + next.path && (next.line || next.near)) editing()?.show(next.line || next.near || 0, Boolean(next.line));
   if (!still) focusView();
   if (next.chart) { turn++; setBody(null); flush(); return; }
+  if (next.view === "copy") { turn++; setBody(null); flush(); return; }
   void load();
   if (next.path) tell({ type: "file_shown", path: short(next.path) });
 }
@@ -116,11 +118,20 @@ const its = (t: Tab): string => (waiting.has(t.card) && short(cards.get(t.card)?
 /** Without a path: the shown one. With the last one the column closes. */
 export function closeTab(path = at()?.path ?? ""): void {
   if (!tabOf(path)) return;
+  if (path.startsWith(COPY)) { copying()?.stop(); return; }
   const shown = at()?.path === path, next = take(path);
   forget(path); forgetTable(short(path)); asText(path, false);
   if (shown) { if (next) toTab(next); else close(); } else focusView();
   left(path);
   remember();
+}
+/** Dropped files that take a while have a tab until they are here. */
+export function showCopy(name: string): void { go({ view: "copy", path: COPY + name }, true); }
+/** It goes. Whether it was looked at. stays: the next one in its place is on the way. */
+export function endCopy(name: string, stays = false): boolean {
+  const path = COPY + name, shown = at()?.path === path, next = discard(path);
+  if (shown && !stays) { if (next) toTab(next); else close(); }
+  return shown;
 }
 /** A new chart is done: nothing opens its tab again, what was made of it has one of its own. */
 function endTab(path: string): void {
@@ -149,7 +160,7 @@ function setGhost(on: boolean): void {
   if (!on) { unsaved.clear(); remember(); }
 }
 let owed: Tab | null = null;  // its card isn't here yet
-function remember(): void { if (folder) sessionStorage.setItem(TABS, JSON.stringify({ folder, on: unsaved.has(at()?.path ?? "") ? "" : at()?.path ?? "", tabs: openTabs().filter((t) => !unsaved.has(t.path)) })); }
+function remember(): void { if (folder) sessionStorage.setItem(TABS, JSON.stringify({ folder, on: unsaved.has(at()?.path ?? "") ? "" : at()?.path ?? "", tabs: openTabs().filter((t) => !unsaved.has(t.path) && t.view !== "copy") })); }
 function backAgain(): void {
   let was: { folder?: unknown; on?: unknown; tabs?: unknown };
   try { was = obj(JSON.parse(sessionStorage.getItem(TABS) ?? "")); } catch { return; }
@@ -182,7 +193,7 @@ function toEditor(): void { const now = at(); if (now) post({ type: "editor_open
 
 async function load(): Promise<void> {
   const now = at(), mine = ++turn;
-  if (!now || now.chart) return;
+  if (!now || now.chart || now.view === "copy") return;
   const key = now.view + " " + now.path;
   const show = (b: Omit<Body, "key">): void => {
     if (mine !== turn) return;
@@ -309,12 +320,12 @@ function PathRow(p: { at: At }): JSX.Element {
 
 const Large = (p: { tip: string }): JSX.Element => <Button icon="large" tip={p.tip} on={large()} cls="fv-big" press={() => setSize(!large())} />;
 const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
-  <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={short} go={toTab} close={closeTab}>
+  <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={(path) => (path.startsWith(COPY) ? nameOf(path) : short(path))} go={toTab} close={closeTab}>
     <Turn at={now()} />
     <Large tip="More room for the file" />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </Tabs>
-  <Show when={!now().chart}><PathRow at={now()} /></Show>
+  <Show when={now().view !== "copy"} fallback={<CopyPage />}><Show when={!now().chart}><PathRow at={now()} /></Show>
   <div class="fv-body" tabindex="-1">
     <Show when={now().chart} keyed>{(c) => <ChartTab id={chartKey(c)} chart={c} end={() => endTab(chartKey(c))} />}</Show>
     <Show when={tabled()} keyed>{(path) => <DataTable path={short(path)} name={nameOf(path)} fails={(why) => noTable(path, why)} />}</Show>
@@ -323,7 +334,7 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
     <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
     <Show when={!tabled() && body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
-  </div></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane><RunPage><Large tip="More room for the files" /></RunPage></>;
+  </div></Show></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane><RunPage><Large tip="More room for the files" /></RunPage></>;
 
 function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);

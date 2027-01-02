@@ -1,5 +1,5 @@
 {
- "_doc": "Every message type between the agent, extension.js and the panel scripts, and which sides use it. Edit this first when you add or rename a type; tests/test_events.py checks it. Type names only, not payloads.",
+ "_doc": "Every message type between mentat (the agent and webhost.py) and its page, and which sides use it. Edit this first when you add or rename a type; tests/test_events.py checks it. Type names only, not payloads.",
  "events": {
   "action": [
    "page"
@@ -110,9 +110,6 @@
   "chats_act": [
    "page"
   ],
-  "check_diagnostics": [
-   "mentat"
-  ],
   "checklist": [
    "mentat",
    "page"
@@ -148,9 +145,6 @@
   "delete_sessions": [
    "page"
   ],
-  "diagnostics": [
-   "mentat"
-  ],
   "diff_shown": [
    "page"
   ],
@@ -159,6 +153,15 @@
    "page"
   ],
   "draft": [
+   "page"
+  ],
+  "drop_begin": [
+   "page"
+  ],
+  "drop_end": [
+   "page"
+  ],
+  "drop_stop": [
    "page"
   ],
   "edit": [
@@ -208,6 +211,9 @@
    "page"
   ],
   "files": [
+   "page"
+  ],
+  "files_added": [
    "page"
   ],
   "focus": [

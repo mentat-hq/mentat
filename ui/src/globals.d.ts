@@ -22,6 +22,7 @@ declare const mentatMd: MentatMd;
 interface Window {
   /** src/app: page/host.js offers it each message first, and asks for what isn't saved when mentat has stopped. */
   mentatPage?: { take(m: unknown): boolean; unsaved?: () => { path: string; text: string }[] };
+  mentatPiece(word: string, body: ArrayBuffer): Promise<boolean>;  // page/host.js: a piece of a dropped file
   mentatLink?: (url: string) => void;  // page/host.js: a web page beside mentat
   mentatMd: MentatMd;
   __mentat: unknown;  // for scripts/uicheck

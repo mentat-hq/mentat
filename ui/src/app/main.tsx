@@ -1,6 +1,7 @@
 // What stands around the chat: the left side, the menus and pickers, files and changes, notices. It loads
 // before the panel (page/host.js, then this, then views.js) and draws into places of its own beside the panel's.
 import { mountDialogs } from "./Dialogs";
+import { mountDrop } from "./Drop";
 import { mountEditor } from "./Editor";
 import { mountFiles } from "./Files";
 import { mountKeys } from "./keys";
@@ -10,4 +11,4 @@ import { mountNews } from "./News";
 import { mountStarting } from "./starting";
 import { mountTerminal } from "./Terminal";
 
-for (const mount of [mountKeys, mountDialogs, mountFiles, mountEditor, mountTerminal, mountMenus, mountLeft, mountNews, mountStarting]) mount();
+for (const mount of [mountKeys, mountDialogs, mountFiles, mountEditor, mountTerminal, mountMenus, mountLeft, mountNews, mountDrop, mountStarting]) mount();

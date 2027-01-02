@@ -22,7 +22,7 @@ On Dec 23 the person decided to remove Ollama without a waiting period, so probl
    Then the person's own mentat switches, and Ollama goes from their machine once pasted images work there.
 3. **Callers that skip `llm.py`:** `vision.py`, `sources._has_vision`, `gpuqueue`, model checks in `cli.py`.
 4. **Doctor, setup and `mentat offline`** for llama.cpp. `mentat setup` runs `engine install` and `engine get`.
-5. **VS Code panel:** model menu, status, unload and remove through `mentat engine`, plus the UI test fakes.
+5. **The panel:** model menu, status, unload and remove through `mentat engine`, plus the UI test fakes.
 6. **Installers** for Linux, WSL and Windows.
 7. **The default flips.** The PR says the score wasn't measured and links the decision.
 8. **Remove Ollama:** `ollama.py`, Modelfiles, the "Ollama library" source, systemd settings, the GPU gate, words in docs and UI.

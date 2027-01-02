@@ -31,7 +31,6 @@ for line in sys.stdin:
     if m.get("text") == "die": print("out of memory", file=sys.stderr); sys.exit(3)
     if m.get("text") == "hang": time.sleep(60)
     if m.get("text") == "warn": print("SyntaxWarning: invalid escape", file=sys.stderr); time.sleep(0.2); say(type="path", path=os.environ["PATH"])
-    if m.get("text") == "check": say(type="check_diagnostics", id="d1", path="a.ts")
     if m["type"] == "cancel": say(type="cancelled")
 """
 
@@ -94,12 +93,6 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
     {"type": "run_undo", "paths": ["a"]}, {"type": ["task"], "text": "x"}, {"type": {"a": 1}}, {"type": None}, {}])
 def test_what_the_page_may_not_ask_never_reaches_the_agent(host, message):
     assert passed(host, message) == []
-
-
-def test_the_agent_gets_its_answer_on_errors_at_once(host):
-    host.on_message({"type": "task", "text": "check"})
-    until(lambda: {"type": "diagnostics", "id": "d1", "errors": []} in host.got())
-    assert "check_diagnostics" not in host.kinds()
 
 
 def test_a_page_that_shows_ends_the_start_up_windows_way_back(host, monkeypatch, tmp_path):

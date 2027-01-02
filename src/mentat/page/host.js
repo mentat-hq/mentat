@@ -107,6 +107,12 @@
   for (const kind of ["focus", "blur"]) addEventListener(kind, seen);
   seen();
 
+  // A piece of a dropped file (ui/src/app/Drop.tsx), beside the messages, which don't wait for it.
+  window.mentatPiece = async (word, body) => {
+    const key = await chain;
+    if (over || broke) return false;
+    try { return (await fetch("/piece", { method: "POST", body, headers: { "X-Mentat-Key": key, "X-Mentat-Piece": word } })).ok; } catch { return false; }
+  };
   window.acquireVsCodeApi = () => ({
     postMessage(msg) {
       if (window.mentatPage?.take(msg)) return;  // what the page does by itself: menus, files, the chats' list (ui/src/app)
