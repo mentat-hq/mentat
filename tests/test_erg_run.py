@@ -503,3 +503,4 @@ def test_ordinary_and_long_whole_number_inputs_and_phases(place):
         with pytest.raises(Bad, match="Serial: a number belongs here"):
             run.filled_in(f, runfile._inputs(f, [f"s={huge}"]), TODAY)
     assert spec.same(1, "1.0") and not spec.same(100000000000000000, "100000000000000001")
+    assert spec.same(".5", "0.5") and spec.same("+1", "1") and spec.same("1.", "1") and not spec.same("before", "after")

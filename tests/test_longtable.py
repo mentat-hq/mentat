@@ -238,3 +238,10 @@ def test_long_numeric_parameter_codes_keep_units_and_survive_json(place):  # noq
     assert big["what"]["where"] == [["test_no", "=", "100000000000000001"]] and "2 units" in big["about"]
     reopened = chartfilter.numbers(place / "serialparam.csv", big["what"])
     assert sum(b["n"] for b in reopened["compare"]["boxes"]) == 30 and min(b["ends"][0] for b in reopened["compare"]["boxes"]) >= 900.0
+
+
+def test_many_parameter_codes_kept_as_decimals_open(place):  # noqa: F811
+    to = place / "codes.parquet"
+    duck.query(f"COPY (SELECT (100 + i % 80)::DOUBLE AS test_no, (i % 2) * 100.0 + (i % 80) * 50.0 + (i % 5) * 0.1 AS result, CASE WHEN i % 2 = 0 THEN 'V' ELSE 'mV' END AS unit FROM range(800) t(i)) TO {duck.text(to)} (FORMAT parquet)", write=to)
+    got = chartbuild.file(to)
+    assert got["rows"] == 800 and got["long"] == 80

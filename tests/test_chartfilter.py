@@ -164,3 +164,16 @@ def test_long_serial_filter_chip_and_rare_numeric_group_line_stay_exact(place): 
     (place / "coaters8.csv").write_text("\n".join(rows) + "\n")
     course = chartpage.numbers(place / "coaters8.csv", {"chart": "compare", "y": "weight", "group": "coater"})
     assert "100000000000000008" in [one["name"] for one in course["line"]["lines"]]
+
+
+def test_a_small_number_typed_with_zeros_in_front_is_told_without_them(place):  # noqa: F811
+    (place / "n.csv").write_text("x,v\n" + "".join(f"{x},{x * 2}\n" for x in range(50)))
+    got = chartbuild.built(place / "n.csv", {"at": {"y": "v"}, "where": [["x", ">=", "00000000000000042"]]})
+    assert got["rows"] == 8 and got["inside"]["filters"] == ["x from 42"]
+
+
+def test_an_odd_numbered_group_gets_its_line_beside_empty_cells(place):  # noqa: F811
+    at = lambda i: f"2026-09-{i // 24 % 28 + 1:02} {i % 24:02}:00"
+    rows = [(at(i), "" if i % 6 == 0 else 8 if i % 40 == 1 else i % 6, 225 + i % 5 if i % 40 == 1 and i % 6 else 250 + i % 5) for i in range(900)]
+    (place / "c.csv").write_text("at,coater,weight\n" + "".join(f"{a},{c},{w}\n" for a, c, w in rows))
+    assert "8" in [one["name"] for one in chartpage.numbers(place / "c.csv", {"chart": "compare", "y": "weight", "group": "coater"})["line"]["lines"]]

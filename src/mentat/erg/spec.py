@@ -9,7 +9,7 @@ import difflib
 import json
 import math
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from . import duck, tall
 from .columns import HUGE, MANY, Column
@@ -149,8 +149,10 @@ def same(typed: object, name: str) -> bool:
     """Whether a phase in `fixed` is the one of this name: 1, "1" and 1.0 are."""
     if " ".join(str(typed).split())[:60] == name:
         return True
-    a, b = _number(str(typed).strip()), _number(name.strip())
-    return a is not None and a == b
+    try:
+        return Decimal(str(typed).strip()) == Decimal(name.strip())
+    except InvalidOperation:
+        return False
 
 
 def fixed_wrong(v: object, within: str | None, phase: str | None = None) -> str:
