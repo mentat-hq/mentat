@@ -135,7 +135,7 @@ running anything, and says when the last good one was.
   which also leads to your company's sign-in where the account has one. Whoever signs in there is the user: mentat reads the name from Snowflake, shows it, and keeps it in
   `~/.local/share/mentat/databases.json`, without a password. `--role` and `--warehouse` say more, the first time.
 - **Without single sign-on:** type `k` at that question, then your user name and where your key file is. `--user` with `--key-file` does the same.
-- **Only you can say yes** to a database, or change who signs in, in a terminal outside mentat. A command that mentat runs uses a sign-in only for a database where you already signed in,
+- **Only you can say yes** to a database, or change who signs in, in a terminal outside mentat or by a click on its page. A command that mentat runs uses a sign-in only for a database where you already signed in,
   as the same user and role. Its query can name another database only if you signed in there the same way. It opens no page and keeps nothing.
   In the sandbox it finds no sign-in at all.
 - **It stays the same person.** If somebody else signs in on the page later, mentat stops and names both. `--user` names another one, by the Snowflake user name or the email address that they sign in with.
@@ -158,7 +158,7 @@ As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parqu
 - **Two sign-ins.** In WSL your Windows one: mentat shows the server, the queries and the account, and asks once whether you know that server.
   Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store. Without one, as in WSL and
   on most servers, it is asked whenever rows are fetched. `--windows` goes back from a kept user.
-- **Only you can say yes,** in a terminal. A command that mentat runs can't sign in to a SQL Server at all.
+- **Only you can say yes,** in a terminal, and on the page for a query of a sign-in that you made there. A command that mentat runs can't sign in to a SQL Server at all.
 - **A server that can't prove its name** is a question of its own. For a database user mentat remembers that one certificate, and another one asks again.
   For Windows it remembers the reason, and says at each run that the server still can't.
 - **A refused password** is forgotten at once and not tried again in that run, so that it can't lock the user.
@@ -186,7 +186,10 @@ A `.mentat` file that is opened in the window shows its charts (`analysispage.py
 - **Run** reads everything anew, draws all charts and leaves a record, as `mentat run` does. In a ghost chat it leaves none. Stop ends it, and so does closing the tab. Another tab doesn't.
 - **Inputs** stand over the charts. After a change, the charts of other inputs are dimmed until they are drawn anew: at once from small or kept rows, else after Run or Enter.
 - **Pages** of charts that don't fit the window are split further, so a chart never gets too small. What was left out and the notes of a run unfold from the last line.
-- **Databases:** only with a sign-in that you already made in a terminal. The page never asks for one, and names the `mentat run` command instead. A query that names another database runs only if you signed in there the same way.
+- **Databases:** before a query goes out for the first time, the page shows it whole, with the server, the database and who signs in. Only your click there sends it, and a file that reads several databases shows all of them first. mentat remembers that yes
+  for this query on this database (`queries.json`), so a changed query is shown again.
+- **Snowflake's first sign-in** is that same click: in the browser, or with a key file. So is a new one when the old one has ended; no run opens the browser by itself.
+  A key file with a password, a first sign-in on the company's own page (`--company`) and the first one to a SQL Server still take `mentat run` in a terminal.
 - **Data files** are found as the chat's charts find theirs: in the project or the chat's own copy of it. A link that leads out of it is refused.
 
 ## Two hashes

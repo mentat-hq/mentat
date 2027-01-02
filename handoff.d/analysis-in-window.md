@@ -5,12 +5,11 @@ mentat's side is `src/mentat/analysispage.py`, the page's `ui/src/app/analyses.t
 Pictures the person approved: `/mnt/project-files/mentat-ui/jmp-convert/` (the-way, databases, wait).
 
 Left for later, in the order of the README there:
-- The first sign-in to a database on the page. Until then a run names the `mentat run` command.
-- Before a `.mentat` can be dropped (Fable, Jan 2): a stranger's file could send its SELECT, as the person, to any database with a kept sign-in, on one click on Run.
-  So first a yes per file (its `meaning`), with server and query shown, then `.mentat` in `TEXTS` of `webdrop.py`, parsed and at most 1 MB.
+- SQL Server's first sign-in on the page (`SignIn.tsx` is made for both; COMPANY\name needs its deciding test first), and the password of a key file.
+- Dropping a `.mentat`: a query is shown before it goes out since the Snowflake sign-in came, so what is left is `.mentat` in `TEXTS` of `webdrop.py`, parsed and at most 1 MB.
 - "Drop or find it" for a missing data file.
 - Dropping `.jsl` and `.jmp` files, Analyses on the left, the pen on a chart, filters, saving from the Chart Builder.
 
 Traps:
-- Two recipes check it: `analysis.json` runs the real thing, `analysis-run.json` plays a long run's messages.
+- Three recipes check it: `analysis.json` runs the real thing, `analysis-run.json` plays a long run's messages, `analysis-signin.json` the sign-in's.
 - A data file that is a link to a place outside the project is refused. The person wants mentat to ask once instead (Jan 1).

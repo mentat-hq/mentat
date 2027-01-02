@@ -108,17 +108,6 @@ def _calls(words: list[str]) -> None:
             raise ReadError("mentat only reads, and it doesn't know the function " + (f"{word.upper()}. " if word != "[]" else "in brackets or quotes. ") + "Take it out of the query.")
 
 
-def databases(sql: str, found: list[tuple[int, int, str]]) -> set[str]:
-    """Every name that could be a database: the first of three, as in FAB.dbo.LOTS, or of two with .. between. It can also be the schema of a column, as in
-    dbo.LOTS.NM. `sql` and `found`: the query from one() and its pieces()."""
-    named, words = set(), [word for *_, word in found]
-    for i, word in enumerate(words):
-        if (word == "[]" or _NAME.fullmatch(word)) and words[i + 1:i + 2] == ["."] and (not i or words[i - 1] != ".") and "." in words[i + 2:i + 4]:
-            name = sql[slice(*found[i][:2])]
-            named.add(name[1:-1].replace(name[-1] * 2, name[-1]) if word == "[]" else name)
-    return named
-
-
 def one(sql: str) -> str:
     """The query, if it is one SELECT and nothing else."""
     sql = sql.strip().lstrip(";").rstrip("; \t\r\n")
