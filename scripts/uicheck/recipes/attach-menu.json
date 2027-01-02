@@ -1,6 +1,6 @@
 {
   "name": "attach-menu",
-  "about": "The Add Context menu from the paperclip in the composer: active file, selection, pick file, git diff, attach image.",
+  "about": "The Add Context menu from the paperclip in the composer: pick file, git diff, attach image.",
   "model": { "model": "fake:1b", "turns": [], "default": "Done." },
   "steps": [
     { "click": "#addCtxBtn" },

@@ -39,7 +39,7 @@
     {"wait": "!window.__icon()?.dataset.play", "timeout": 500},
     {"assert": "window.__w.frames > 60 && Object.values(window.__w.seen).every((v) => v.size === 1)", "msg": "nothing on or around the line moves"},
     {"wait": "!s.busy", "timeout": 15000},
-    {"js": "document.body.classList.add('vscode-reduce-motion')"},
+    {"calm": true},
     {"send": "work again"},
     {"wait": "!!document.querySelector('#liveStatus .work-icon')", "timeout": 5000},
     {"sleep": 5000},

@@ -91,7 +91,7 @@ const Row = (p: { t: Queued }) => <div class="queue-item">
 export function mountQueueBar(): void {
   const bar = byId("queueBar");
   render(() => <Show when={s.queuedTasks.length}><Head /><For each={s.queuedTasks} keyed={(t) => t.id}>{(t) => <Row t={t()} />}</For></Show>, bar);
-  // The extension keeps the queue for a panel that opens later. Nothing at first: this one may be that panel.
+  // mentat keeps the queue for a panel that opens later. Nothing at first: this one may be that panel.
   let told = false;
   watch(() => ({ items: s.queuedTasks.map((t) => ({ ...t, images: [...t.images] })), paused: s.queuePaused }), (q) => {
     if (told || q.items.length) post({ type: "queue", ...q });

@@ -1,5 +1,5 @@
-// Settings (docs/settings-box.md): a box over the faded panel, at every size. What is in it is ui/src/settings; the
-// extension answers it.
+// Settings (docs/settings-box.md): a box over the faded panel, at every size. What is in it is ui/src/settings;
+// mentat answers it.
 import { byId, watch } from "../../shared/dom";
 import type { HostMsg } from "../../settings/messages";
 import { mount, visit } from "../../settings/page";

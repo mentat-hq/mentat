@@ -285,7 +285,7 @@ const Unload: Control = (p) => {
   return <div class="acts"><ActBtn icon="eject" onGo={act("unload")} disabled={off()} tip={off() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model")} /></div>;
 };
 
-// Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.
+// Version (read-only): one mono chip; when the running agent lags the installed one, both and an Update button.
 const Version: Control = (p) => {
   const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
   return <div class="acts">

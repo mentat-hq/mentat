@@ -6,7 +6,7 @@ import { chat } from "./views/Log";
 // The "New" line: it stands right before the first reply, report or error that came while the person wasn't looking. It is
 // drawn together with that text, never added later. Kept in memory only, on the item itself (Item.fresh).
 
-let looking = true;      // the extension says when that changes; until it does, the person is taken to be there
+let looking = true;      // app/look.ts says when that changes; until it does, the person is taken to be there
 let caughtUp = true;     // has the person seen the end of the chat since the last line came?
 let replaying = false;   // a run drawn again in a view that just opened is not news
 
@@ -40,10 +40,10 @@ function check(): void {
   if (isLooking() && log.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 40) caughtUp = chat.auto = true;
 }
 export function look(on: boolean): void { looking = on; check(); }
-/** For tests: true or false holds it, null gives it back to VS Code. */
+/** For tests: true or false holds it, null gives it back to app/look.ts. */
 export function pinLook(on: boolean | null): void { v.pinnedLook = on; check(); }
 
 export function mountFresh(): void {
   chat.log.addEventListener("scroll", check, { passive: true });
-  new ResizeObserver(check).observe(chat.log);  // after the scroller's own, which has put the line in view by then. VS Code keeps a hidden page at 300 x 150
+  new ResizeObserver(check).observe(chat.log);  // after the scroller's own, which has put the line in view by then.
 }

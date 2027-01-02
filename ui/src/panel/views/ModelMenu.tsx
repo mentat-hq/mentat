@@ -17,7 +17,7 @@ export function fitModel(): void {
   const part = (cls: string, text: string) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; return e; };
   const stem = part("mn-stem", name.slice(0, cut));
   badge.replaceChildren(stem, part("mn-tag", name.slice(cut)));
-  // Fractions of a pixel count: scrollWidth rounds, and VS Code then cuts the name itself and leaves a gap.
+  // Fractions of a pixel count: scrollWidth rounds, and the browser then cuts the name itself and leaves a gap.
   const text = document.createRange();
   const over = () => { text.selectNodeContents(stem); return text.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05; };
   if (over()) stem.textContent = name.slice(name.lastIndexOf("/", cut) + 1, cut);

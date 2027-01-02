@@ -1,4 +1,4 @@
-"""UI fidelity: how close each real VS Code state is to its approved mockup, 0 to 100. Gate: 90.
+"""UI fidelity: how close each state of the page is to its approved mockup, 0 to 100. Gate: 90.
 
     python3 scripts/mockups/fidelity.py MOCK_DIR REAL_DIR [--out scores.json] [--md summary.md] [--gate 90]
 

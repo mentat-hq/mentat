@@ -12,9 +12,6 @@ import { all, itemEl, jobOf, ofLog, ovPending, put, s, v } from "../store";
 import type { Job } from "../store";
 import { input } from "./Composer";
 import { cxClose, cxIsOpen } from "./Context";
-import type { Ev } from "../events";
-import { post } from "../host";
-import { inTab, isDetails } from "../place";
 import { escFor, showRight, sideSync } from "./Side";
 import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
@@ -28,10 +25,8 @@ import { closeUsage } from "./Usage";
 
 /** What hangs under a row: the pull request it opened, else the branch it works on. */
 interface Hang { ico: "pr" | "branch"; t: string; s: string; url: string }
-export interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
-export type OvRows = Record<"now" | "queue" | "done", OvRow[]>;
-/** What the chat's page tells Details. fresh: which new chat this is, 0 once it has a message (Welcome.tsx freshChat). */
-export interface OvSent { rows: OvRows; fresh: number }
+interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
+type OvRows = Record<"now" | "queue" | "done", OvRow[]>;
 interface OvModel extends OvRows { waits: number; hosts: HostRow[]; hostError: string }
 type SecId = "ovWork" | "ovQueue" | "ovDone";
 
@@ -42,9 +37,6 @@ const ovBtn = byId("ovBtn");
 const [open, setOpen] = createSignal(false);
 const [onHosts, setOnHosts] = createSignal(false);
 const tab = (): "ov" | "hosts" => (onHosts() && hasHosts() ? "hosts" : "ov");
-const [sent, setSent] = createSignal<OvRows>({ now: [], queue: [], done: [] });  // Details: the rows, from the chat's page
-const [told, setTold] = createSignal(!isDetails);  // Details shows no empty page before it knows
-const [sentFresh, setSentFresh] = createSignal(0);
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 const ovAgo = (t: number): string => (t ? shortDur((s.now - t) / 1000) : "");
@@ -98,29 +90,21 @@ function doneRows(jobs: Job[]): OvRow[] {
 }
 const waits = (now: OvRow[]): number => now.filter((r) => r.k === "wait").length;
 function ovModel(): OvModel {
-  const hosts = hostRows(), rows = isDetails ? sent() : ovRows(hosts);
+  const hosts = hostRows(), rows = ovRows(hosts);
   return { ...rows, waits: waits(rows.now), hosts, hostError: hostError() };
 }
-function ovRows(hosts: HostRow[] = hostRows()): OvRows {
+function ovRows(hosts: HostRow[]): OvRows {
   const jobs = chatJobs();
   const queue = s.queuedTasks.map((t): OvRow => ({ key: "queue:" + t.id, k: "queue", ico: "queue", t: t.text || "Image", s: t.mode === "steer" ? "Steers this run" : s.queuePaused ? "Paused" : "After this run", at: 0, act: "queue",
     open: () => { ovClose(); input.focus(); } }));
   return { now: nowRows(jobs, hosts), queue, done: doneRows(jobs) };
 }
-/** Details gets its rows from the chat's page; a click on one goes back there ("details_act"). */
-export function onDetails(ev: Ev<"details">): void {
-  const mine = (rows: OvRow[]) => rows.map((r): OvRow => ({ ...r, open: r.act ? () => post({ type: "details_act", key: r.key }) : undefined }));
-  setSent({ now: mine(ev.rows.now), queue: mine(ev.rows.queue), done: mine(ev.rows.done) });
-  setSentFresh(ev.fresh); setTold(true);
-}
-export function onDetailsAct(key: string): void { Object.values(ovRows()).flat().find((r) => r.key === key)?.open?.(); }
-
 const HangLine = (p: { h: Hang }): JSX.Element => {
   const inner = () => <><Icon name={p.h.ico} w={1.4} /><span><Show when={p.h.t}><b>{p.h.t}</b></Show>{p.h.s}</span></>;
   return <Show when={p.h.url} fallback={<div class="ov-hang">{inner()}</div>}>
     <a class="ov-hang" href={p.h.url} aria-label={"Pull request " + p.h.t}>{inner()}</a></Show>;
 };
-/** A click on the link inside is VS Code's to open, and it only sees one that nobody stopped. */
+/** A click on the link inside is the page's to open (host.js), and it only sees one that nobody stopped. */
 const Row = (p: { row: OvRow }): JSX.Element =>
   <li class={["ov-row", "k-" + p.row.k, { inert: !p.row.act }]} tabindex={p.row.act ? 0 : undefined} data-act={p.row.act || undefined}
     onClick={(e) => { if (!closest(e, "a")) p.row.open?.(); }} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && p.row.act && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } }}>
@@ -179,7 +163,7 @@ const Lists = (p: { m: OvModel }): JSX.Element => <>
   <List id="ovQueue" name="Queued" rows={p.m.queue} />
   <List id="ovDone" name="Done" rows={p.m.done} more={<More />} />
 </>;
-const Top = (p: { m: OvModel }): JSX.Element => <Show when={isEmpty(p.m)} fallback={<Lists m={p.m} />}><Show when={told()}><Empty /></Show></Show>;
+const Top = (p: { m: OvModel }): JSX.Element => <Show when={isEmpty(p.m)} fallback={<Lists m={p.m} />}><Empty /></Show>;
 const Page = (p: { m: OvModel }): JSX.Element =>
   <Show when={tab() === "hosts"} fallback={<Top m={p.m} />}><div id="ovHosts"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Show>;
 
@@ -190,20 +174,19 @@ export const tabsOpen = (): boolean => (ovIsOpen() || cxIsOpen()) && !document.b
 export function ovBadge(): void { flush(); }
 
 export const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
-export const waiting = (): number => isDetails ? waits(sent().now) : ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
+export const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
 function ovTip(): string {
   const n = waiting(), on = busyHosts();
   if (n) return n + " waiting on you";
   return on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : "Overview";
 }
-export function ovOpen(at: "ov" | "hosts" = "ov", focus = true): void {
-  if (inTab) { post({ type: "details_show", tab: at }); return; }
+export function ovOpen(at: "ov" | "hosts" = "ov"): void {
   hidePop(); closeUsage(); cxClose();
   showRight("ov-open"); sideSync();  // before the state: a page that isn't shown yet can't play its logo
   setOnHosts(at === "hosts"); setShowAll(false); setOpen(true);
   put((x) => { x.now = Date.now(); });
   askHosts();
-  if (focus) focusTab("overview");
+  focusTab("overview");
 }
 export function ovClose(): void { document.body.classList.remove("ov-open"); sideSync(); setOpen(false); flush(); }
 /** The Overview's button in the mode strip. */
@@ -217,7 +200,7 @@ export function mountOverview(): void {
     render(() => <Tabs on={tab()} />, byId("ovTabs"));
     watch(() => [model(), shut(), showAll(), tab()], fitDone);
     // A memo, since a watch runs again on every update, also when its value is the same.
-    const shown = createMemo(() => { const m = model(); return open() && told() && tab() === "ov" && !!m && isEmpty(m) ? (isDetails ? sentFresh() : freshChat()) : 0; });
+    const shown = createMemo(() => { const m = model(); return open() && tab() === "ov" && !!m && isEmpty(m) ? freshChat() : 0; });
     watch(shown, (n) => { if (n) rest.play(false); });
   });
   flush();  // fitDone sets state, which Solid forbids inside the next view's own drawing
@@ -230,8 +213,6 @@ export function mountOverview(): void {
     queueMicrotask(() => { if (ovIsOpen() && document.activeElement === document.body) focusTab("overview"); });
   });
   watch(ovTip, (tip) => { ovBtn.dataset.tip = tip; });
-  if (inTab) watch(() => JSON.stringify({ rows: ovRows(), fresh: freshChat() } satisfies OvSent), (text) => { const sent: OvSent = JSON.parse(text); post({ type: "details", ...sent }); });
-  if (isDetails) { ovOpen("ov", false); return; }  // it has no chat to go back to
   ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };
   byId("ovBack").onclick = () => { ovClose(); input.focus(); };

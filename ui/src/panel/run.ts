@@ -78,7 +78,7 @@ export function keepSaid(): void {
   if (v.curReply && out) settleReply(renderMarkdown(out, false), out);
 }
 
-export function submitTask(text: string, imgs: string[], ctx: string, re?: CardFor): void {
+export function submitTask(text: string, imgs: string[], re?: CardFor): void {
   setFirst("");  // used up
   const mid = newMid(), more = s.busy && s.hasOrchestrator;  // the conductor takes a message at any time
   if (!more) resetAssistant();
@@ -86,7 +86,7 @@ export function submitTask(text: string, imgs: string[], ctx: string, re?: CardF
   if (!more) leaveWelcome();
   addUserMsg(text, imgs, mid);
   if (!more) { setBusy(true); ensureWork(); }
-  post({ type: "task", text, images: imgs, ...(ctx ? { ctx } : {}), ...(re === undefined ? {} : { re }), mid });
+  post({ type: "task", text, images: imgs, ...(re === undefined ? {} : { re }), mid });
 }
 
 /** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. Until then a run that was

@@ -10,7 +10,7 @@
   const CHECK_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--m-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
 
   // A picture in the project: one path, no web address, no other computer's (\\host\share), no pattern such as *.png.
-  // A click opens it (extension.js, _openFile).
+  // A click opens it (ui/src/app/Files.tsx).
   const PICTURE = /^(?![a-z][\w+.-]*:\/\/|[\\/]{2})[^\s"'<>&*?|=\x00]+\.(?:png|jpe?g|gif|webp|bmp)$/i;
   const pictureLink = (file, name) => '<a class="file-link" role="link" tabindex="0" data-path="' + file + '">' + name + "</a>";
 

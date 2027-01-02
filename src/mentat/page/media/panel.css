@@ -84,7 +84,6 @@
   /* Dimmed text keeps 4.5:1 against the light sidebar (fidelity quality check, docs/mockups.md). */
   body.vscode-light .done-foot, body.vscode-light .wchip.done .wc-title,
   body.vscode-light .wchip.stopped .wc-title { opacity: 0.8; }
-  body.vscode-light .allow-pop .al-all { color: color-mix(in srgb, var(--mode-soft) 80%, var(--m-ink)); }  /* 6:1 */
   body.vscode-light .wchip.needs .wc-mark { color: var(--mode-ink); }
   /* Ghost chat (nothing is saved): the composer's outline goes dashed, in the mode's own accent. Same size
      everywhere; only the border style changes. */
@@ -284,7 +283,6 @@
     50% { opacity: 1; transform: scale(var(--pulse-hi, 1.06)); }
   }
   /* Reduced motion: the pulse only dims, it does not grow. */
-  body.vscode-reduce-motion { --pulse-lo: 1; --pulse-hi: 1; }
   @media (prefers-reduced-motion: reduce) { body { --pulse-lo: 1; --pulse-hi: 1; } }
   .work-icon {
     width: 13px; height: 13px; flex-shrink: 0; display: inline-block;
@@ -525,9 +523,6 @@
   @keyframes gilb-go { to { transform: translateX(calc(var(--n) * -16px)); } }
   @keyframes gilb-once { to { transform: translateX(calc((var(--n) - 1) * -16px)); } }
   /* Reduced motion: one still frame, the second of the chewing (mouth open) or the last. */
-  body.vscode-reduce-motion .gilb :is(b, u, svg), body.vscode-reduce-motion .gilb u::before, body.vscode-reduce-motion .gilb u::after { animation: none !important; }
-  body.vscode-reduce-motion .gilb svg { transform: translateX(calc((var(--n, 1) - 1) * -16px)); }
-  body.vscode-reduce-motion .gilb .gilb-work { transform: translateX(-16px); }
   @media (prefers-reduced-motion: reduce) {
     .gilb :is(b, u, svg), .gilb u::before, .gilb u::after { animation: none !important; }
     .gilb svg { transform: translateX(calc((var(--n, 1) - 1) * -16px)); }
@@ -617,15 +612,6 @@
   .st-btn:hover, .st-btn.open { opacity: 1; background: rgba(127,127,127,0.14); }
   .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--mode-accent) inset; }
   .st-btn svg { width: var(--m-icon); height: var(--m-icon); display: block; }
-  /* The eye: lit while the editor follows the edits, a dot when one waits. Neutral, because it says nothing about the
-     mode. Where mentat fills the window an editor would shrink it, so there is no eye (900 px, as in Side.ts). */
-  #followEye { display: contents; }
-  .eye.eye { padding: 0; border: 0; color: var(--vscode-descriptionForeground); }
-  .eye.eye:not(.open, :hover) { background: none; }
-  .eye.eye.open { color: var(--vscode-foreground); }
-  .eye.late::after { content: ""; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-foreground);
-    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background); }
-  @media (min-width: 900px) { body:not(.in-tab) .eye.eye { display: none; } }
   /* The count rides the icon's top right corner, mostly outside the drawing, so the icon stays readable. One
      glyph wide: the script shows 1 to 9, then "9+" (the tooltip has the exact number). */
   .st-n { position: absolute; left: 13px; top: -1px; min-width: 10px; height: 10px; padding: 0 2.5px; box-sizing: border-box;
@@ -751,67 +737,6 @@
   .mode-pop button.mp-chip.cur .mp-ico, .mode-pop button.mp-chip.cur .mp-name { color: var(--mp-on); }
   .mode-pop .mp-sep { width: 1px; height: 16px; margin: 0 3px; flex-shrink: 0; background: var(--vscode-panel-border); }
   .mode-pop.strip .mp-add { width: 26px; height: 26px; align-items: center; justify-content: center; flex-shrink: 0; }
-  /* Allowed commands manager: fixed-size popover so adding/removing tags never moves anything */
-  .allow-pop {
-    position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 31;
-    max-width: 420px; margin: 0 auto; padding: 11px 12px 9px; border-radius: 10px;
-    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
-    border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, var(--vscode-panel-border));
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-    max-height: var(--room, 100vh); overflow-y: auto;
-    display: none; flex-direction: column; gap: 8px; font-size: 11.5px;
-  }
-  .allow-pop.open { display: flex; }
-  .allow-pop .up-head { margin-bottom: 0; }
-  .allow-pop .al-count {
-    font-size: 10px; padding: 0 6px; border-radius: 999px; font-variant-numeric: tabular-nums;
-    color: var(--mode-soft); border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent);
-  }
-  .allow-pop .al-hint { opacity: 0.72; line-height: 1.4; margin: 0; }
-  .allow-pop .al-add { display: flex; gap: 6px; }
-  .allow-pop .al-add input {
-    flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px;
-    font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px;
-    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
-    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); outline: none;
-  }
-  .allow-pop .al-add input:focus { border-color: var(--mode-accent); }
-  .allow-pop .al-add button {
-    height: var(--m-btn); padding: 0 12px; border-radius: var(--m-r); opacity: 1; font-weight: 600;
-    border-color: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
-  }
-  .allow-pop .al-add button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
-  .allow-pop .al-tags {
-    display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px;
-    height: 116px; overflow-y: auto; padding: 6px; border-radius: 7px;
-    background: color-mix(in srgb, var(--mode-soft) 6%, transparent);
-    border: 1px dashed color-mix(in srgb, var(--mode-soft) 28%, transparent);
-    scrollbar-width: thin;
-  }
-  .allow-pop .al-empty { margin: auto; opacity: 0.55; font-style: italic; }
-  .allow-pop .al-tag {
-    display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 22px;
-    padding: 0 2px 0 8px; border-radius: 999px;
-    font-family: var(--vscode-editor-font-family, monospace); font-size: 11px;
-    color: var(--vscode-foreground);
-    background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
-    transition: box-shadow 0.2s;
-  }
-  .allow-pop .al-tag.flash { box-shadow: 0 0 0 2px var(--vscode-foreground); }
-  .allow-pop .al-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .allow-pop .al-tag button {
-    width: var(--m-btn-xs); height: var(--m-btn-xs); padding: 0; border-radius: 50%; flex-shrink: 0;
-    display: inline-flex; align-items: center; justify-content: center; opacity: 0.6;
-  }
-  .allow-pop .al-tag button svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
-  .allow-pop .al-tag button:hover { opacity: 1; color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 18%, transparent); }
-  .allow-pop .al-foot { display: flex; align-items: center; gap: 8px; min-height: 18px; }
-  .allow-pop .al-status { opacity: 0.8; font-size: 10.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .allow-pop .al-status.saved { color: var(--vscode-foreground); opacity: 1; }
-  .allow-pop .al-all { font-size: 10.5px; color: var(--mode-soft); padding: 1px 4px; opacity: 1; }
-  .allow-pop .al-all:hover { color: var(--vscode-foreground); }
   .up-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .up-head strong { font-size: 12.5px; color: var(--vscode-foreground); letter-spacing: 0.02em; }
   .up-head .up-model { opacity: 0.6; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; min-width: 0; }
@@ -1194,7 +1119,6 @@
     background: none; color: var(--vscode-descriptionForeground); font: inherit; white-space: nowrap; cursor: pointer; }
   .tb:hover, .tb:focus-visible { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); color: var(--vscode-foreground); outline: none; }
   .tb.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
-  body.vscode-high-contrast .tb.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
   .tb.on:focus-visible { box-shadow: inset 0 0 0 1px var(--mode-accent); }
   .ti { position: relative; display: inline-flex; }
   .ti svg { width: var(--m-icon); height: var(--m-icon); }
@@ -1210,8 +1134,6 @@
   .ov-empty { --up: 162px; position: absolute; left: 0; right: 0; top: max(52px, calc(round(down, 50vh, 1px) - var(--up))); display: flex; flex-direction: column;
     align-items: center; gap: 12px; font-size: 12.5px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
   .ov-empty .w-sigil-slot svg { color: var(--mode-soft); }
-  body.details .ov-empty { --up: 120px; }
-  @media (min-width: 640px) { body.details .ov-empty { --up: 69px; } }
   @media (min-width: 1280px) { body.side-open .ov-empty { --up: 105px; } }
   .ov-sh { display: flex; align-items: center; gap: 4px; width: 100%; height: 24px; padding: 0 10px; margin: 0; border: 0; background: none;
     font: inherit; font-size: 11px; color: var(--vscode-descriptionForeground); cursor: pointer; text-align: left; }
@@ -1243,7 +1165,7 @@
   .ov-hang span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ov-hang b { font-weight: 500; color: var(--vscode-foreground); }
   a.ov-hang:is(:hover, :focus-visible) b { text-decoration: underline; }
-  a.ov-hang:focus { outline: none; }  /* else VS Code draws an orange box after a click; the underline shows the keyboard */
+  a.ov-hang:focus { outline: none; }  /* else the browser draws a box after a click; the underline shows the keyboard */
   .ov-more { display: block; height: 24px; margin: 2px auto 0; padding: 0 10px; border: 0; background: none; font: inherit; font-size: 11.5px; color: var(--vscode-foreground); cursor: pointer; }
   .ov-more span { color: var(--vscode-descriptionForeground); }
   .ov-more:is(:hover, :focus-visible) { text-decoration: underline; }
@@ -1345,23 +1267,16 @@
     }
     body.side-open #log .msg.user.editing { width: min(78%, 520px); }
   }
-  /* mentat as an editor tab: its chats, ghost chat and Overview are a section of VS Code's Explorer; one icon brings that back
-     when it is away. The right side is a tab of its own (Details). */
-  body.in-tab { padding-top: 36px; }
-  body.in-tab :is(.ghost-bar, #ovBtn) { display: none !important; }
+  /* Brings the left side back where it is away (left.css). */
   #showChats { display: none; position: fixed; top: 5px; left: 8px; z-index: 60; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none;
     align-items: center; justify-content: center; opacity: 1; color: var(--mode-soft); cursor: pointer; }
-  body.in-tab.chats-away #showChats { display: inline-flex; }
   #showChats:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
   #showChats:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
   #showChats svg { width: var(--m-icon); height: var(--m-icon); }
-  /* Swaps chat and code: faint in the corner that touches the code, only while something is open there. Under the pointer
-     its two arrows change places. */
+  /* Swaps the chat and the column beside it: faint in the corner that touches the column, only while that is open (left.css).
+     Under the pointer its two arrows change places. */
   #swapSides { position: fixed; top: 1px; right: 4px; z-index: 40; width: 20px; height: 20px; padding: 0; display: none; place-items: center; border: 0;
     border-radius: 5px; background: none; color: var(--vscode-foreground); opacity: .45; cursor: pointer; transition: opacity .2s ease, background-color .2s ease; }
-  body.in-tab.split #swapSides { display: grid; }
-  body.swapped #swapSides { right: auto; left: 4px; }
-  body.swapped.split #showChats { left: 28px; }
   #swapSides:is(:hover, :focus-visible) { opacity: 1; background: var(--vscode-toolbar-hoverBackground); transition-duration: .12s; }
   #swapSides:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #swapSides svg { display: block; width: var(--m-icon); height: var(--m-icon); overflow: visible; }
@@ -1369,9 +1284,5 @@
   #swapSides:hover g { transition: transform .24s cubic-bezier(.3, 0, .2, 1); }
   #swapSides:hover .a { transform: translateY(7px); }
   #swapSides:hover .b { transform: translateY(-7px); }
-  body.vscode-reduce-motion #swapSides g { transform: none !important; transition: none; }
   @media (prefers-reduced-motion: reduce) { #swapSides g { transform: none !important; transition: none !important; } }
   @media (hover: none) and (pointer: coarse) { #swapSides { opacity: 1; } }
-  body.details > :not(.ov, script, .tip) { display: none !important; }
-  body.details .ov { left: 0; border: 0; }
-  body.details :is(#ovBack, #cxBack) { display: none; }

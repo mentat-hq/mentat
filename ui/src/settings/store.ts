@@ -5,8 +5,8 @@ import { send, type Spec, type State } from "./messages";
 export interface Card { name: string; keys: string[]; graph: boolean }
 export interface Section { id: string; title: string; cards: Card[] }
 
-export const [s, set] = createStore<{ rows: Record<string, Spec>; models: string[]; tab: string; changed: Record<string, boolean>; needsReload: Record<string, boolean> }>(
-  { rows: {}, models: [], tab: "", changed: {}, needsReload: {} });
+export const [s, set] = createStore<{ rows: Record<string, Spec>; models: string[]; tab: string; changed: Record<string, boolean> }>(
+  { rows: {}, models: [], tab: "", changed: {} });
 export const [layout, setLayout] = createSignal<Section[]>([]);
 /** Goes up with every state from the host: what a control shows for a moment (typed text, a hovered choice) gives way to it. */
 export const [rev, setRev] = createSignal(0);
@@ -45,10 +45,10 @@ export function applyState(m: State): boolean {
 }
 
 export function setValue(spec: Spec, value: unknown): void {
-  const { key, reload } = spec;
-  set((d) => { const r = d.rows[key]; if (r) r.value = value; if (reload) d.needsReload[key] = true; });
+  const { key } = spec;
+  set((d) => { const r = d.rows[key]; if (r) r.value = value; });
   flush();
-  send({ type: "set", key, value, reload: Boolean(reload) });
+  send({ type: "set", key, value });
 }
 
 export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

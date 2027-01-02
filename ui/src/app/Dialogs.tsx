@@ -1,5 +1,5 @@
-// Lists to pick from, questions, the folder browser and the notices: what VS Code's own quick pick, dialogs and
-// notifications did. One at a time, over the page; Esc and a click beside it close it with null.
+// Lists to pick from, questions, the folder browser and the notices. One at a time, over the page; Esc and a click
+// beside it close it with null.
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush, Show } from "solid-js";

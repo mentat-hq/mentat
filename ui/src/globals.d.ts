@@ -1,4 +1,4 @@
-// What the scripts that stay JavaScript put on the page, and what VS Code gives it.
+// What the scripts that stay JavaScript put on the page, and what page/host.js gives it.
 declare function acquireVsCodeApi(): VsCodeApi;
 interface VsCodeApi { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void }
 
@@ -20,13 +20,12 @@ interface MentatMd {
 declare const mentatMd: MentatMd;
 
 interface Window {
-  /** src/app, on mentat's own page only: page/host.js offers it each message first, and asks for what isn't saved when mentat has stopped. */
+  /** src/app: page/host.js offers it each message first, and asks for what isn't saved when mentat has stopped. */
   mentatPage?: { take(m: unknown): boolean; unsaved?: () => { path: string; text: string }[] };
   mentatPiece(word: string, body: ArrayBuffer): Promise<boolean>;  // page/host.js: a piece of a dropped file
   mentatLink?: (url: string) => void;  // page/host.js: a web page beside mentat
   mentatMd: MentatMd;
-  __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
-  __worker: unknown;
+  __mentat: unknown;  // for scripts/uicheck
   mentatEditor: typeof import("./editor/editor");  // page/editor.min.js, there with the first file
   mentatTerm?: typeof import("./term/term");  // page/term.min.js, there with the first terminal
 }

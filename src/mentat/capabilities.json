@@ -158,9 +158,7 @@
     "chat --allow-add"
    ],
    "ui": [
-    "setting:allowCommands",
-    "event:get_allow",
-    "event:set_allow"
+    "setting:allowCommands"
    ]
   },
   {

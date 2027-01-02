@@ -1,12 +1,11 @@
 // Worker transcript. The chat panel keeps every worker event on its job and shows this view inside itself: a drill-down
 // page with a back button in a narrow sidebar, a second column beside the chat when the view is wide (panel.css @media).
-// The same view fills an editor tab ("Open in editor", page.ts).
 import { createEffect, createMemo, createStore, flush, For, Match, Show, Switch } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { LEFT } from "../shared/chat/icons";
-import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, playFrom, Rail, Ring, scroller, turnDue, WORK_TURN } from "../shared/chat";
-import type { ComposerHandle, Turns } from "../shared/chat";
+import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, playFrom, Rail, Ring, scroller } from "../shared/chat";
+import type { ComposerHandle } from "../shared/chat";
 import { textClick } from "../shared/textclick";
 import type { TextMsg } from "../shared/textclick";
 import { apply, curRow, emptyLog } from "./model";
@@ -14,11 +13,8 @@ import type { WorkerEvent, WorkerJob, WorkerLog, WorkerMeta, WorkerStep } from "
 import { Transcript } from "./Transcript";
 
 export interface WorkerOptions {
-  /** An editor tab: it names the tab, and gets no progress events, only the job itself. */
-  standalone?: boolean;
   post?: (m: { type: "worker_reply"; job: number; text: string } | TextMsg) => void;
   onBack?: () => void;
-  onPopOut?: (job: number) => void;
   /** The live line was pressed while the worker waits for an answer. */
   onNeeds?: () => void;
 }
@@ -34,7 +30,7 @@ export interface WorkerView {
   /** Is the person using this view right now? */
   reading(): boolean;
   live(line: { act: string; detail: string } | null): void;
-  /** What the live line's logo plays, told by the chat panel. An editor tab keeps its own time. */
+  /** What the live line's logo plays, told by the chat panel. */
   play(next: string): void;
   sync(): void;
   focus(): void;
@@ -113,18 +109,14 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     // Only steps the worker set itself. The guessed phases say nothing the tool lines don't.
     const steps = createMemo((): WorkerStep[] => (!s.meta || s.meta.auto || !Array.isArray(s.meta.steps) ? [] : s.meta.steps.map((x) => ({ text: x.text, state: x.state }))),
       { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-    createEffect(() => ({ closed: !!s.meta && !isOpen(s.meta), needs: s.meta?.status === "needs", title: s.meta ? title() || "Worker" : "" }), (x) => {
+    createEffect(() => ({ closed: !!s.meta && !isOpen(s.meta), needs: s.meta?.status === "needs" }), (x) => {
       root.classList.toggle("closed", x.closed);
       root.classList.toggle("needs", x.needs);
-      if (opts.standalone && x.title) document.title = x.title;
     });
     return <>
       <header class="wk-head">
         <Show when={opts.onBack}><button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" onClick={() => opts.onBack?.()}><LineIcon d={LEFT} w={1.4} /></button></Show>
-        {/* An editor tab already says it, so the row stays blank there, like the chat's. */}
-        <Show when={!opts.standalone}><span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span></Show>
-        <Show when={opts.onPopOut}><button class="wk-pop" data-tip="Open in an editor tab" aria-label="Open in an editor tab" onClick={() => opts.onPopOut?.(jobId)}>
-          <LineIcon d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5" w={1.5} /></button></Show>
+        <span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span>
       </header>
       <div class="wk-body">
         <Show when={steps().length}><Steps steps={steps()} loads={s.loads} /></Show>
@@ -176,24 +168,12 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     const row = curRow(d.log);
     if (row && d.log.cur) row.time = since(d.log.cur.start);
   }
-  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) { put(tick); workTurn(); } }, 1000);
+  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) put(tick); }, 1000);
 
-  const turns: Turns = { last: 0 };
-  let playTimer = 0;
   function play(next: string): void {
-    clearTimeout(playTimer);
     if (next) playFrom(root.querySelector<SVGElement>(".wk-live .work-icon"));
     put((d) => { d.live.play = next; });
   }
-  function workTurn(): void {
-    if (!opts.standalone) return;
-    const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.meta?.start || 0, !rest && !s.live.play);
-    if (rest && s.live.play) play("");
-    if (!due) return;
-    play("work");
-    playTimer = window.setTimeout(() => play(""), WORK_TURN);
-  }
-
   function setLive(d: Store, line: { act: string; detail: string } | null): void {
     if (!line || !isOpen(d.meta)) { d.live.on = false; return; }
     d.live.act = line.act;
@@ -205,8 +185,6 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     const m = d.meta;
     if (!m) return;
     if (!isOpen(m)) d.live.on = false;
-    // An editor tab gets no progress events, only the job itself.
-    else if (opts.standalone) setLive(d, m.status === "needs" ? { act: "Needs you", detail: "in the chat" } : { act: m.now || "Working", detail: "" });
     tick(d);
   }
 
@@ -232,7 +210,6 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
       if (ev) { d.empty = false; apply(d.log, ev, true, d.meta?.start); }
       if (meta) { d.meta = meta; metaChanged(d); }
     });
-    workTurn();
     chat.scroll();
     chat.syncSoon();
   }
@@ -240,7 +217,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     flush();
     const all = (selector: string) => Array.from(root.querySelectorAll(selector));
     const live = root.querySelector(".live-status.on");
-    return { job: jobId, title: opts.standalone ? document.title : root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
+    return { job: jobId, title: root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
       check: all(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
       model: root.querySelector(".wk-model")?.textContent || "", groups: all(".wk-group > button").map((r) => r.textContent || ""),
       live: live ? plain(live) : "", steps: all(".st").map(plain), says: all(".msg").map((r) => plain(r).slice(0, 200)),
@@ -253,5 +230,5 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     live: (line) => put((d) => setLive(d, line)),
     play, sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
     get job() { return jobId; },
-    stop: () => { clearInterval(timer); clearTimeout(playTimer); dispose(); } };
+    stop: () => { clearInterval(timer); dispose(); } };
 }

@@ -1,6 +1,5 @@
 {
   "name": "worker-split",
-  "realSkip": "reload is a run.mjs-only step, and it asserts uicheck's 300px panel",
   "about": "Narrow sidebar: clicking a worker line's title opens its transcript as a drill-down page over the chat (back button, Esc). It has the checklist, narration, one fixed row per tool call and a reply box that reaches the running worker. Back returns to the chat; the chat gets a short report at the end.",
   "orchestrator": true,
   "fixed": [
@@ -167,8 +166,8 @@
       "msg": "transcript has the checklist and the worker's narration"
     },
     {
-      "assert": "s.worker.canReply && s.editorJob === 0",
-      "msg": "a running worker can be replied to, and no editor tab was opened"
+      "assert": "s.worker.canReply",
+      "msg": "a running worker can be replied to"
     },
     {
       "shot": "drilldown-live"

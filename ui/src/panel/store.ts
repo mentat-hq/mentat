@@ -80,7 +80,7 @@ export interface State {
   log: Item[]; welcome: boolean;
   editing: { id: number; wait: boolean } | null;
   pastJobs: PastJob[];   // workers of this chat from before this panel: only what the chat's record says
-  jobs: Job[]; curJob: number; splitJob: number; editorJob: number;
+  jobs: Job[]; curJob: number; splitJob: number;
   pop: { job: number; pinned: boolean } | null;
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
@@ -100,7 +100,7 @@ export const [s, set] = createStore<State>({
   curMode: "edit", autoPreset: null, handsOffFolders: null,
   log: [], welcome: false,
   editing: null,
-  pastJobs: [], jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
+  pastJobs: [], jobs: [], curJob: 0, splitJob: 0,
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "", gilb: false,

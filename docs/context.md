@@ -6,7 +6,7 @@ mentat gets with every message in this folder, and what it has saved. Every chat
 | Section | What it is | Sent to the model |
 |---|---|---|
 | Instructions | `.mentat/rules.md` and your rules (`~/.config/mentat/rules.md`, else the built-in list) | already in the system prompt; the page shows and opens them |
-| Pinned | files, line ranges and folders (+ offers the active file, the selection, or a picker) | small files whole, big files as an outline (names and lines), folders as a file list |
+| Pinned | files, line ranges and folders (+ opens a picker) | small files whole, big files as an outline (names and lines), folders as a file list |
 | Notes | one-line facts, from you (+) or from mentat's `note` tool (teal icon) | every note, newest first |
 | Saved | reports, plans, diffs (mentat's `save_item` tool) and screenshots | names only; mentat opens one with `read_saved` |
 

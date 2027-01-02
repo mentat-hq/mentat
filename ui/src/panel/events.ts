@@ -1,11 +1,10 @@
 import type { Chart } from "../shared/charts";
 import type { Queued } from "./store";
-import type { OvSent } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
 
-// The messages the panel handles, by type. The names are the ones in src/mentat/events.json, the contract with the
-// agent and extension.js; tests/test_events.py checks that file. The payloads are written here by hand. A field is
+// The messages the panel handles, by type. The names are the ones in src/mentat/events.json, the contract with
+// mentat; tests/test_events.py checks that file. The payloads are written here by hand. A field is
 // optional where the sender may leave it out.
 export type Name = keyof (typeof names)["events"];
 
@@ -17,7 +16,7 @@ export interface OldMessage { role: string; content?: string | null; images?: st
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
 export interface ChatRecord { jobs: PastJob[]; files?: string[] }
 export interface PastChat { id: string; title: string; ts: number }
-export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
+export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
 export interface SshRun { id: string; kind: string; what: string; host: string }
 export interface SshHost { alias: string; hostname: string; user?: string; port?: number; connected: boolean; mode: string; active?: Omit<SshRun, "host">[] }
@@ -44,7 +43,6 @@ export interface Stats {
 }
 
 export interface Shapes {
-  allow_list: { items?: string[]; pending?: boolean };
   secret_found: { found: { file: string; line: number; rule: string; commit: string }[]; more: number };
   approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
   approve_command: { id: string; command?: string; host?: string; remember?: Remember };
@@ -66,23 +64,16 @@ export interface Shapes {
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string; waited?: number; gone?: boolean };
-  details: OvSent;
-  details_act: { key: string };
-  details_show: { tab: "ov" | "cx" | "hosts" };
-  /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
-  follow: { on?: boolean; dot?: boolean };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
   incognito: { on?: boolean };
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
   job_start: { job?: number; title?: string; ack?: string; at?: number };
-  /** Is the person looking at the chat? In view, in the VS Code window they are using. */
+  /** Is the person looking at the chat? In view, in the window they are using. */
   looking: { on: boolean };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
-  notify: { title: string; text: string; ended: boolean };  // the person is in another program
-  open_allow: object;
   open_settings: { key?: string };
   orch_reply: { text?: string };
   plan: { steps?: string[]; done?: number };
@@ -102,7 +93,6 @@ export interface Shapes {
   say: { text: string };
   sessions: { sessions?: PastChat[]; current?: PastChat | null };
   settings: { msg: HostMsg };
-  split_closed: object;
   ssh_activity: { seq?: number; active?: SshRun[] };
   ssh_job_end: object;
   ssh_prompt: { id: string; kind: string; host?: string; user?: string; address?: string; command?: string; fingerprints?: string[] };
@@ -116,9 +106,7 @@ export interface Shapes {
   steered: { ids?: number[] };
   think: { text?: string };
   chats_act: { act: string; id: string };
-  chats_shown: { on: boolean };
-  keyboard: { late?: boolean };
-  sides: { split: boolean; swapped: boolean };
+  keyboard: object;
   touched: { path: string };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
