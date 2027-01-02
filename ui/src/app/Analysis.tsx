@@ -2,12 +2,13 @@
 // row (Files.tsx). Names, questions and sentences come from the file, which may be anyone's: they are only ever text here.
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { analysisOf, footOf, lacking, openIt, others, run, screens, stop } from "./analyses";
+import { analysisOf, footOf, isList, lacking, openIt, others, run, screens, stop, tooLong } from "./analyses";
 import type { Analysis, Drawn, Input } from "./analyses";
 import { Face } from "./ChartTab";
 import { Turning } from "./Copying";
 import { pick } from "./Dialogs";
 import { FileIcon } from "./fileicons";
+import { ListBox } from "./ListBox";
 import { many } from "./Many";
 import { RunScript, SignIn } from "./SignIn";
 
@@ -20,9 +21,9 @@ function Far(p: { of: Analysis; large?: boolean }): JSX.Element {
 }
 /** Run, and Stop in its place. How far a run is stands beside them while the charts of the last one are still there. */
 export function RunIt(p: { tab: string; path: string; keep: () => void }): JSX.Element {
-  const a = untrack(() => analysisOf(p.tab, p.path)), now = a.now, can = (): boolean => Boolean(now().holds && !now().holds?.missing && !now().holds?.open.length);
+  const a = untrack(() => analysisOf(p.tab, p.path)), now = a.now, can = (): boolean => Boolean(now().holds && !now().holds?.missing && !now().holds?.open.length && !tooLong(now()));
   return <><Show when={now().late && now().ran}><Far of={a} /></Show>
-    <button type="button" class="fv-btn an-run" disabled={!can()} aria-label={now().late ? "Stop" : "Run"} data-tip={now().late ? "Stop" : "Run"} onClick={() => { if (now().late) stop(a); else { p.keep(); void run(a, [], true); } }}><FileIcon name={now().late ? "stop" : "run"} /></button></>;
+    <button type="button" class="fv-btn an-run" disabled={!can() && !now().late} aria-label={now().late ? "Stop" : "Run"} data-tip={now().late ? "Stop" : "Run"} onClick={() => { if (now().late) stop(a); else { p.keep(); void run(a, [], true); } }}><FileIcon name={now().late ? "stop" : "run"} /></button></>;
 }
 
 /** One box. Enter runs it, leaving it or choosing looks whether the charts are already there for it. */
@@ -68,7 +69,7 @@ export function AnalysisView(p: { tab: string; path: string; fails: (why: string
   const lists = (): { id: string; says: string; lines: readonly string[] }[] => { const out = holds()?.left_out ?? [], said = now().ran?.said ?? []; return [{ id: "out", says: `${out.length} left out`, lines: out }, { id: "said", says: `${said.length} ${said.length === 1 ? "note" : "notes"}`, lines: said }].filter((l) => l.lines.length); };
   const Turn = (t: { by: number; name: string; icon: "prev" | "next" }): JSX.Element => <button type="button" class="ch-nav" aria-label={t.name} aria-disabled={pages()[at() + t.by] ? "false" : "true"} onClick={() => go(t.by)}><FileIcon name={t.icon} /></button>;
   return <div class="an">
-    <Show when={holds()?.inputs.length}><div class="an-in"><For each={holds()?.inputs}>{(i) => <Box input={i} of={a} look={look} keep={() => p.keep()} />}</For></div></Show>
+    <Show when={holds()?.inputs.length}><div class="an-in"><For each={holds()?.inputs}>{(i) => (isList(i) ? <ListBox input={i} of={a} look={look} run={() => { p.keep(); void run(a, [], true); }} /> : <Box input={i} of={a} look={look} keep={() => p.keep()} />)}</For></div></Show>
     <div class="an-charts" ref={(el) => { area = el; }}>
       <Show when={holds()?.missing}>{(name) => <div class="an-says"><h2>{name()} is missing</h2><p>It belongs in the folder of this analysis.</p></div>}</Show>
       <Show when={!holds()?.missing && holds()?.open.length}>{(n) => <div class="an-says"><h2>{n()} open {n() === 1 ? "question" : "questions"}</h2><For each={holds()?.open}>{(q) => <p>{q}</p>}</For></div>}</Show>

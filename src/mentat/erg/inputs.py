@@ -14,7 +14,7 @@ from .readonly import ReadError, one, pieces
 
 Value = str | int | float | Decimal | datetime.date  # a datetime is a date too
 _TEXT, _WIDE = "varchar(8000)", "nvarchar(4000)"
-MOST = 2000  # values. SQL Server takes 2,100 with its own
+MOST = 2090  # values. SQL Server takes 2,100 with its own: room for other inputs beside a list of 2,000 (analysis.LISTED)
 
 
 def listed(text: str) -> list[str]:

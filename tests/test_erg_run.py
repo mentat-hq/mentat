@@ -467,3 +467,14 @@ def test_limits_also_show_on_a_why_chart_without_y(place):
     out = place(f, a=a_csv)
     assert not out.wrong and "Limits of nm: low 5, high 30. 3 of 6 values are outside." in out.charts["w"].more
     assert "Limits of nm: low 5, high 30. 3 of 6 values are outside." in out.charts["with_y"].more
+
+
+
+@pytest.mark.parametrize(("where", "column"), [
+    ("WHERE lot IN ({lots})", "lot"), ("JOIN x ON x.a = w.a AND w.[LOT] IN ({lots})", "lot"), ("WHERE (\"Lot\" IN ({lots}) OR b = 1)", "lot"), ("WHERE Tool_ID IN ({lots})", "tool"),
+    ("WHERE lot NOT IN ({lots})", ""), ("WHERE NOT lot IN ({lots})", ""), ("WHERE upper(lot) IN ({lots})", ""), ("WHERE 'x' + lot IN ({lots})", ""),
+    ("WHERE other IN ({lots})", ""), ("WHERE n IN ({lots})", ""), ("WHERE lot IN ({lots}) AND tool_id IN ({lots})", ""), ("WHERE lot IN ({lots}) GROUP BY lot", ""), ("WHERE lot IN ({lots}) LIMIT 5", "")])
+def test_the_column_that_a_list_picks_in_a_query(where, column):
+    t = {"from": {"database": "snowflake/a/b", "sql": ["SELECT * FROM w", where]}, "expect": {**LOT, "tool": {"kind": "category", "column": "TOOL_ID"}}}
+    assert run._picked(t, "lots") == column
+    assert run._picked({**t, "steps": [{"step": "keep"}]}, "lots") == ""  # it may take the last row of a value

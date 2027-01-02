@@ -117,6 +117,18 @@ def test_a_database_with_a_kept_sign_in_runs_on_a_click_and_shows_again(place, m
     assert times == ["MARIA"] * 2  # Run reads it anew
 
 
+def test_a_list_says_which_of_its_values_gave_no_rows(place, monkeypatch):  # noqa: F811
+    runfile._save(_folder(runfile._file()), {MINE: {"user": "MARIA"}})
+    monkeypatch.setattr(fetched, "_snowflake", lambda run_, address, login, sql, given, tmp, to, ask: data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 1_798_000_000})
+    f = json.loads(json.dumps(DATABASE).replace("FROM tablets", "FROM tablets WHERE press IN ({presses})"))
+    f |= {"mentat": 4, "inputs": [{"name": "presses", "ask": "Presses", "type": "list", "start": ["P1"]}]}
+    f["tables"]["tablets"]["steps"] = []
+    yes = lambda: {"database": MINE, "mark": asked(place, "run", f, asked=True)["sign"]["mark"]}
+    got = asked(place, "run", f, asked=True, given={"presses": "P9\nP1, p2, P3; P4"}, sign=[yes()])
+    assert got["values"] == {"presses": "P9, P1, p2, P3, P4"} and got["empty"] == {"presses": ["P9"]}
+    assert asked(place, "run", f, asked=True, given={"presses": "P1, P9"})["empty"] == {}  # the result has others too: it isn't the column that the server compared
+
+
 def _folder(p):
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
