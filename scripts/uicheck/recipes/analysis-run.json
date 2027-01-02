@@ -1,0 +1,183 @@
+{
+ "name": "analysis-run",
+ "about": "A long run of a saved analysis: it waits for Run, shows how far it is, stops, and the charts before it stay, dimmed. Answers are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "tablets": true,
+ "mute": [
+  "analysis_run",
+  "analysis_stop"
+ ],
+ "sizes": [
+  "1440x900",
+  "1000x700"
+ ],
+ "files": {
+  "hardness.mentat": "{\n \"mentat\": 1,\n \"id\": \"h4rdn3ss01\",\n \"version\": 1,\n \"name\": \"Hardness by dryer\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"left_out\": [\n  \"Line 9: Smooth line\"\n ],\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})(); window.__runs = () => __sent.filter((m) => m.type === 'analysis_run')"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('hardness.mentat')"
+  },
+  {
+   "wait": "__runs().length === 1 && !__runs()[0].asked",
+   "timeout": 20000
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ waits: true } }, '*'); })()"
+  },
+  {
+   "wait": "__foot() === 'Not run yet'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "not-run"
+  },
+  {
+   "assert": "__q('.an-run').ariaLabel === 'Run' && __runs().length === 1",
+   "msg": "large data waits for Run"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__q('.an-run').ariaLabel === 'Stop' && __runs().length === 2 && __runs()[1].asked"
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "hardness.mentat",
+    "big": "",
+    "line": "Snowflake is working"
+   }
+  },
+  {
+   "wait": "__q('.cp-wait > span')?.textContent === 'Snowflake is working'"
+  },
+  {
+   "wait": "__q('.cp-wait b').textContent === '0:10'",
+   "timeout": 15000
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "hardness.mentat",
+    "big": "41%",
+    "line": "6.2 of 15 million rows"
+   }
+  },
+  {
+   "wait": "__q('.cp-wait b').textContent === '41%'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "first"
+  },
+  {
+   "assert": "__places() === __was && !__q('.an-page')",
+   "msg": "the wait moves nothing"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__sent.some((m) => m.type === 'analysis_stop' && m.path === 'hardness.mentat') && __q('.an-run').ariaLabel === 'Run' && !__q('.cp-wait')"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__runs().length === 3"
+  },
+  {
+   "js": "(async () => { const m = __runs().at(-1); const c = window.__chart; window.postMessage({ type: 'analysis_ran', id: m.id, charts: { hardness: { title: 'Nothing yet', about: '', text: 'd1 ▇▇▇▇\\nd2 ▇▇' } }, wrong: {}, values: {}, said: ['tablets: 3 rows without a dryer'], from: 'QA on Snowflake', rows: 15000000, read: 1767000000 }, '*'); })()"
+  },
+  {
+   "wait": "__foot() === 'From QA on Snowflake, 15,000,000 rows, read Dec 29, 2025, 4:20 AM' || /^From QA on Snowflake, 15,000,000 rows, read Dec \\d+, 2025, /.test(__foot())"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "terminal-kind"
+  },
+  {
+   "assert": "__q('.an-text pre').textContent.startsWith('d1') && [...document.querySelectorAll('.an-foot .fv-btn')].map((b) => b.textContent).join() === '1 left out,1 note'",
+   "msg": "a kind the page can't draw comes as text"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "hardness.mentat",
+    "big": "41%",
+    "line": "6.2 of 15 million rows"
+   }
+  },
+  {
+   "wait": "__q('.an-run').ariaLabel === 'Stop' && !!__q('.an-page.old')"
+  },
+  {
+   "host": {
+    "type": "analysis_far",
+    "path": "hardness.mentat",
+    "big": "42%",
+    "line": "6.3 of 15 million rows"
+   }
+  },
+  {
+   "wait": "__q('.an-say b')?.textContent === '42%'"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "again"
+  },
+  {
+   "assert": "__places() === __was",
+   "msg": "how far it is stands beside Stop and moves nothing"
+  },
+  {
+   "js": "(() => { const m = __runs().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, ...{ why: 'The server hung up.' } }, '*'); })()"
+  },
+  {
+   "wait": "__q('#notices').textContent.includes('The server hung up.') && !__q('.an-page.old') && !!__q('.an-text pre')"
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__q('.an-run').ariaLabel === 'Stop'"
+  },
+  {
+   "js": "window.__n = __sent.filter((m) => m.type === 'analysis_stop').length; __q('.fv-tab[aria-selected=true] button').click()"
+  },
+  {
+   "wait": "__sent.filter((m) => m.type === 'analysis_stop').length === __n + 1 && !__q('.an')"
+  }
+ ]
+}

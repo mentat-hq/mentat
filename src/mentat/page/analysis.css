@@ -1,0 +1,46 @@
+/* A saved analysis beside the chat (ui/src/app/Analysis.tsx): its inputs, its charts (chart.css) and the line below them. */
+.an { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--vscode-foreground); font-size: 13px; }
+.an h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.an p { margin: 0; font-size: 12px; line-height: 18px; color: var(--dim); overflow-wrap: anywhere; }
+.an-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; flex: none; min-height: 46px; box-sizing: border-box; padding: 7px 16px; border-bottom: 1px solid var(--line); }
+.an-in :is(label, .an-ask) { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.an-in :is(label, .an-ask) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fileView .an-in input, #fileView .an-box { flex: none; box-sizing: border-box; width: 160px; height: 30px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: var(--m-r); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: var(--m-text) var(--vscode-font-family); }
+#fileView .an-in input:focus { border-color: var(--vscode-focusBorder); }
+#fileView .an-in input:is(.date, .number) { width: 108px; font-variant-numeric: tabular-nums; }
+#fileView .an-box { display: inline-flex; align-items: center; gap: 8px; justify-content: space-between; width: calc(var(--longest) * 1ch + 42px); max-width: 220px; padding-right: 7px; cursor: pointer; }
+.an-box > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-box svg { flex: none; width: var(--m-icon-s); height: var(--m-icon-s); color: var(--dim); stroke-width: var(--m-line-s); }
+
+.an-charts { position: relative; flex: 1; min-height: 0; }
+.an-page { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 0.15s; }
+.an-page.old { opacity: 0.45; }
+.an-page > div { display: flex; flex: 1; min-height: 0; }
+.an-page > div + div { border-top: 1px solid var(--line); }
+#fileView .an-page .ch { position: relative; inset: auto; flex: 1; min-width: 0; }
+.an-page .ch + .ch { border-left: 1px solid var(--line); }
+.an-page .ch-top p b { margin-right: 8px; font-weight: 600; color: var(--vscode-foreground); }
+.an-page .an-text { overflow: hidden; }
+.an-text p { margin-top: 4px; }
+.an-text pre { flex: 1; min-height: 0; margin: 10px 0 0; overflow: auto; scrollbar-width: none; outline: none; font: 12px/18px var(--vscode-editor-font-family); }
+.an-text pre:focus-visible, .an-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.an-says { display: grid; gap: 4px; padding: 16px; }
+
+/* Of a run while the charts before it are still there (without them: drop.css .cp-wait). */
+.an-say { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; padding-right: 4px; font-size: 12px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.an-say .cp-logo { width: 16px; height: 16px; margin: 0; }  /* odd: the logo */
+.an-say b { min-width: 30px; font-weight: 600; text-align: right; color: var(--vscode-foreground); }
+.an-say > span { min-width: 122px; }
+@container (max-width: 519px) { .an-say > span { display: none; } }
+
+.an-foot { container-type: inline-size; display: flex; align-items: center; gap: 6px; flex: none; height: 34px; box-sizing: border-box; padding: 0 8px 0 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); white-space: nowrap; }
+.an-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.an-pages { display: flex; align-items: center; gap: 2px; flex: none; }
+.an output { padding: 0 4px; font-variant-numeric: tabular-nums; }
+#fileView .an-foot .fv-btn { height: var(--m-btn-s); padding: 0 8px; font-size: var(--m-text-s); }
+#fileView .an-foot .fv-btn svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
+#fileView .an-foot .fv-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
+@container (max-width: 459px) { .an output span { display: none; } }
+.an-list { position: absolute; right: 0; bottom: 0; left: 0; z-index: 2; display: grid; gap: 2px; max-height: 60%; box-sizing: border-box; padding: 10px 16px; overflow: auto; scrollbar-width: none; outline: none; border-top: 1px solid var(--line); background: var(--back); }
+.an-run { order: 1; }
+#fileView .an-run:disabled { opacity: 0.35; background: none; }

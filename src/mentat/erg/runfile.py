@@ -102,6 +102,7 @@ class SignIns:
         self.asks: dict[str, list[str]] = {}
         self.read: dict[str, dict] = {}  # for the record: who signs in to each database, and how
         self.commanded = bool(os.environ.get("MENTAT_RUNS_THIS"))  # by mentat, not typed by the person
+        self.window = False  # on mentat's page, which doesn't show the query
         self.now = self.paged = ""  # the database that is asked, and the one whose page was opened
         for n, t in f["tables"].items():
             if "database" in t["from"]:
@@ -170,13 +171,14 @@ class SignIns:
 
     def asking(self, address: Address, named: set[str]) -> None:
         """`named`: the databases in the query's own words. The person's yes was for this one, and for others of the account that the same sign-in is kept for."""
-        if not self.commanded or not (me := self.kept.get(address.name)):
+        if not (self.commanded and address.kind == SNOWFLAKE or self.window) or not (me := self.kept.get(address.name)):
             return
-        account, who = address.name.rpartition("/")[0], [me.get(k) for k in WHO]
-        known = {snowdriver.spelled(name.rpartition("/")[2]) for name, login in self.kept.items() if name.rpartition("/")[0] == account and [login.get(k) for k in WHO] == who}
-        if others := sorted(named - known - {snowdriver.spelled(address.database)}):
-            raise ReadError(f"The query names {clean(others[0])}, which could be another database. A command that mentat runs reads only databases where you signed in yourself, as the same user and role. "
-                            f"{_YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
+        plain = snowdriver.spelled if address.kind == SNOWFLAKE else str.casefold
+        account, who = address.name.rpartition("/")[0], [me.get(k) for k in (*WHO, "account")]
+        known = {plain(name.rpartition("/")[2]) for name, login in self.kept.items() if name.rpartition("/")[0] == account and [login.get(k) for k in (*WHO, "account")] == who}
+        if others := sorted(n for n in named if (n if address.kind == SNOWFLAKE else plain(n)) not in known | {plain(address.database)}):
+            raise ReadError(f"The query names {clean(others[0])}, which could be another database. {'The window' if self.window else 'A command that mentat runs'} reads only databases where you signed in yourself, as the same user and role. "
+                            f"{f'In a terminal, `mentat run {clean(self.path.name)}` reads it.' if self.window else _YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
 
     def _opened(self, login: snowflake.Login) -> snowflake.Login:
         """With the password of its key file, if that has one: from a variable, else from the password store, else typed."""
