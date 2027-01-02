@@ -302,9 +302,12 @@ def rows(where: list | None, columns: Columns) -> str:
                 raise duck.DataError("the filter hasn't been checked")
             name, texts = f"CAST({name} AS VARCHAR)", [_text(x) for x in values]
             if op in ("=", "!=", "in") and "" in texts:  # '' stands for an empty cell, as in steps.py
-                some = [duck.text(x) for x in texts if x != ""]
+                some = [x for x in texts if x != ""]
                 blank = f"nullif({name}, '') IS {'NOT ' if op == '!=' else ''}NULL"
-                said.append(f"({blank} OR {name} IN ({', '.join(some)}))" if some else blank)
+                said.append(f"({blank} OR {name} IN {duck.among(some)})" if some else blank)
+                continue
+            if op == "in":
+                said.append(f"{name} IN {duck.among(texts)}")
                 continue
             told = [duck.text(x) for x in texts]
         if op not in OPS:

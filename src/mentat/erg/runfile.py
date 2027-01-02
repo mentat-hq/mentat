@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import analysis, data, duck, fetched, keep, pick, record, run, script, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
+from .inputs import LETTERS
 from .readonly import ReadError
 from .winsql import clean
 
@@ -400,6 +401,22 @@ def _key_secret(key: bytes) -> str:
     return f"key file {hashlib.sha256(key).hexdigest()}"
 
 
+def _from_file(word: str) -> str:
+    """lots=@lots.txt with what is in that file, a value a line: a command takes no more than 128 KB itself."""
+    name, equals, file = word.partition("=@")
+    if not equals:
+        return word
+    if os.environ.get("MENTAT_RUNS_THIS"):  # it could be a file that mentat may not read, and goes to a database
+        raise ReadError(f"Only you can take a list from a file. {_YOURSELF}")
+    path = Path(file).expanduser()
+    try:
+        if path.stat().st_size > 4 * LETTERS:
+            raise ReadError(f"{file} is too long for a list.")
+        return f"{name}={path.read_text(encoding='utf-8-sig')}"
+    except (OSError, UnicodeError) as e:
+        raise ReadError(f"The list {file} can't be read: {getattr(e, 'strerror', '') or 'it is no text'}.") from None
+
+
 def _inputs(f: dict, words: list[str]) -> dict[str, object]:
     kinds, given = {i["name"]: i for i in f.get("inputs", [])}, {}
     for word in words:
@@ -531,8 +548,9 @@ def command(args) -> int:
     path, began = Path(args.file), record.now()
     try:
         f = analysis.read(path)
-        inputs, who = _inputs(f, args.inputs), SignIns(path, f, given, asks, line.say)
-        picks = pick.typed(f, args.only, lambda said: run._ago(said, run.this_day(f), ""))
+        lists = {i["name"] for i in f.get("inputs", []) if i["type"] == "list"}
+        inputs, who = _inputs(f, [_from_file(w) if w.partition("=")[0] in lists else w for w in args.inputs]), SignIns(path, f, given, asks, line.say)
+        picks = pick.typed(f, [*map(_from_file, args.only)], lambda said: run._ago(said, run.this_day(f), ""))
     except (analysis.Bad, ReadError, OSError) as e:
         print(e, file=sys.stderr)
         return 2

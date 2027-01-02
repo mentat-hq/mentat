@@ -72,8 +72,8 @@ const say = (text: string): void => notice({ notice: "analysis", text, level: "w
 const given = (s: State): Record<string, string> => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
 export const LIST = "list";  // of an input, no message
 export const isList = (i: Input): boolean => i.type === LIST;
-/** How many values a list may have (LISTED in src/mentat/erg/analysis.py). */
-export const MOST = 2000;
+/** How many values a list may have (LISTED in src/mentat/erg/inputs.py). */
+export const MOST = 100_000;
 /** "L0102 and 36 more" */
 export const brief = (list: string): string => { const [first = "", ...more] = valuesOf(list); return first + (more.length ? ` and ${more.length.toLocaleString("en")} more` : ""); };
 /** A list is too long to run. */

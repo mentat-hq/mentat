@@ -6,10 +6,11 @@ text apart, such as // or a comment in a comment, the query is refused. The othe
 that was asked for (snowdriver.py), and `Table.writes` says when that role could change something."""
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 
-from .inputs import places, typed
+from .inputs import long, places, typed
 from .readonly import _ODD, ReadError
 
 _PIECE = re.compile(r"""(?sa)(?P<text>'(?:[^'\\]|''|\\.)*+'|\$\$.*?\$\$)|(?P<name>"(?:[^"]|"")*+")|(?P<space>\s+|--[^\n]*|/\*(?:(?!/\*|\*/).)*+\*/)"""
@@ -163,9 +164,17 @@ def databases(sql: str, found: list[tuple[int, int, str]]) -> set[str]:
 
 
 def bind(sql: str, inputs: Mapping | None = None) -> tuple[str, list[tuple[str, str]]]:
-    """The query with a ? for each value, and the values in their order, each with its type and as text. The rules for inputs are those of SQL Server."""
+    """The query with a ? for each value, and the values in their order, each with its type and as text. The rules for inputs are those of SQL Server.
+    A long list is one text, which Snowflake takes apart."""
     (sql, found), out, values, at = one(sql), [], [], 0
-    for start, end, name, value in places(sql, found, inputs):
+    spots = list(places(sql, found, inputs))
+    far = long({name: value for _, _, name, value in spots})
+    for start, end, name, value in spots:
+        if name in far:
+            values += [("varchar", json.dumps(value))]
+            out += [sql[at:start], "SELECT VALUE::VARCHAR FROM TABLE(FLATTEN(PARSE_JSON(?)))"]
+            at = end
+            continue
         every = [typed(name, v) for v in (value if isinstance(value, (list, tuple)) else [value])]
         values += [(re.match(r"[a-z]+", kind)[0], text) for kind, text in every]
         out += [sql[at:start], ", ".join("?" * len(every))]

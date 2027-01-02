@@ -22,7 +22,7 @@ from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
 FORMAT, MOST_BYTES = 11, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
-CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
+CHARTS_A_PAGE, PAGES = 6, 6
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
 KEPT = ("now", "today")  # no input can be called that
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -243,7 +243,7 @@ def _sql_secret(sql: list[str]) -> bool:
 
 def _input(x: dict) -> Shape:
     kind = x.get("type")
-    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number, "list": _list(_text(300), 0, LISTED)}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
+    one = {"date": _like(DATE.pattern, "A date is written like 2026-01-31, today or today-30d (d, w, m or y)."), "number": _number, "list": _list(_text(300), 0, 2000)}.get(kind if isinstance(kind, str) else "", _scalar if kind == "choice" else _text(least=0))
     start = (lambda v, at: None if v is None else one(v, at)) if "empty" in x else one
     return _object({"name": _name, "ask": _text(), "type": _of("date", "number", "text", "choice", "list"), "start": start, **({"choices": _list(_scalar, 1, 500)} if kind == "choice" else {})}, {} if kind == "list" else {"empty": _text()})
 

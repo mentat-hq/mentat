@@ -165,7 +165,8 @@ def read(address: Address, sql: str, to: Path, *, inputs: Mapping | None = None,
         sql.encode()
         what = "address"
         ask = " ".join(base64.b64encode(s.encode()).decode() for s in (
-            address.server, address.database, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@p0", "@p1"), "yes" if unproven else "no", query.call("@p{}"), query.sql, query.types, *query.values.values()))
+            address.server, address.database, WHO + ", ORIGINAL_LOGIN()", DESCRIBE.format("@look0", "@look1"), "yes" if unproven else "no", query.call("@p{}"), *query.look,
+            str(len(query.lists)), query.make(), *(x for fill, (_, xml) in zip(query.fill("@x0"), query.lists.values(), strict=True) for x in (fill, xml)), query.sql, query.types, *query.values.values()))
     except UnicodeError:
         raise ReadError(f"The {what} holds a character that the database can't take.") from None
     part, handle = beside(to)

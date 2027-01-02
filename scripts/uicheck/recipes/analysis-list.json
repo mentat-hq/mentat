@@ -267,10 +267,10 @@
    "mouse": ".lb input"
   },
   {
-   "js": "__paste(Array.from({ length: 2400 }, (_, i) => 'W' + i).join('\\n'))"
+   "js": "__paste(Array.from({ length: 100400 }, (_, i) => 'W' + i).join('\\n'))"
   },
   {
-   "wait": "__head() === '2,438 given, 2,000 fit'"
+   "wait": "__head() === '100,438 given, 100,000 fit'"
   },
   {
    "assert": "__q('.an-run').disabled",
@@ -289,7 +289,7 @@
    "key": "Enter"
   },
   {
-   "wait": "!__pop() && __q('.lb-warn').dataset.tip === '2,438 given, 2,000 fit'"
+   "wait": "!__pop() && __q('.lb-warn').dataset.tip === '100,438 given, 100,000 fit'"
   },
   {
    "assert": "__sentRuns().length === __n",

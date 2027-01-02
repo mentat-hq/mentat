@@ -157,11 +157,12 @@ def picked(f, accepted, alone):
     plain, since = f["tables"]["r"]["from"]["sql"], "FROM lots WHERE made >= '20260102'"
     for picks, where in (([["lot", "in", ["L500000", "l500001", "L7", "L0"]]], "lot IN ('L500000', 'L500001', 'L7')"),
                          ([["lot", "not in", ["L500000", "l500001"]], ["tool", "in", ["etch01"]]], "lot NOT IN ('L500000', 'L500001') AND tool = 'ETCH01'"),
+                         ([["lot", "in", [f"l{i * 7}" for i in range(1, 100_001)]]], "id % 7 = 0 AND id <= 700000"), ([["note", "not in", ["", " a ", *(f"晶{i}" for i in range(50_000))]]], "note <> '' AND note <> ' a '"),
                          ([["note", "in", [""]]], "(note IS NULL OR note = '')"), ([["note", "not in", [""]]], "note <> ''"),
                          ([["nm", "<=", "104.25"], ["nm", ">=", "104"]], "nm BETWEEN 104 AND 104.25"), ([["nm", "not in", ["104.25"]]], "(nm IS NULL OR nm <> 104.25)"),
                          ([["made", ">=", "2026-01-10"], ["made", "<=", "2026-01-11"]], "made >= '20260110' AND made < '20260112'")):
         want, (n, notes) = alone(f"SELECT COUNT(*) {since} AND {where}")[0][0], rows(picks)
-        say(n == want and not any("filtered here" in x for x in notes), f"filter {picks}", f"{n} {want} {notes}")
+        say(n == want and not any("filtered here" in x for x in notes), f"filter {str(picks)[:200]}", f"{n} {want} {notes}")
     f["tables"]["r"]["from"]["sql"] = ["WITH a AS (SELECT * FROM lots) SELECT lot, made, tool, nm, note FROM a WHERE made >= {since} AND ({tool} IS NULL OR tool = {tool})"]
     n, notes = rows([["lot", "in", ["L500000", "L500001"]]])
     say(n == alone(f"SELECT COUNT(*) {since} AND lot IN ('L500000', 'L500001')")[0][0] and any("WITH" in x for x in notes), "a query with WITH is read whole and filtered here", f"{n} {notes}")

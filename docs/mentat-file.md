@@ -69,7 +69,7 @@ can see. `writes` is a CSV, TSV or Parquet file that it writes into its own fold
 ## Inputs and formulas
 
 - `{name}` puts an input into a query, formula, condition or title. In a query it is a bound value, so it never stands in quotes, brackets or a comment.
-  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. In a terminal a column of a file goes in with `--with lots="$(cat lots.txt)"`. A run says which values gave no rows, where the query compares a text column of its result with the list. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
+  In a condition it stands alone. A `list` holds several texts, typed with commas, semicolons, tabs or new lines between them. It stands only in a query, as `IN ({lots})`, or in a title. It takes up to 100,000. In a terminal a file with one a line goes in with `--with lots=@lots.txt`, and so does a filter with `--only "lot=@lots.txt"`. A run says which values gave no rows, where the query compares a text column of its result with the list. `{now}` in a query is the start of the run (not filled in yet: a run refuses it).
 - A formula has `[columns]`, `{inputs}`, `'texts'`, numbers, `+ - * /`, `= != < <= > >=`, `and or not`, and the functions `abs`, `round`, `ln`, `exp`, `power(x, 4)`, `sqrt`,
   `if(test, a, b)`, `is_empty`, `part(text, start, length)`, `word(text, n, '-')`, `find(text, 'y')` (where it begins, 0 if it isn't there), `join(a, b)`, `upper`, `lower`, `trim`, `length`,
   `number(text)` (empty if it isn't one), `year`, `month`, `day` and `hour` of a time on the file's own clock, `days(later, earlier)`, `start(time, 'week')`, `later(time, 2, 'day')` and `match(x, a, b, ..., else)`.
@@ -144,6 +144,8 @@ running anything, and says when the last good one was.
   `({tool} IS NULL OR tool = {tool})`, a condition of its own beside others, where every row passes. Anywhere else it stops the run.
 - **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
   The newest 2 of each table are kept, up to 30 days after their last use.
+- **A list of more than 2,000 texts** goes out as one (`inputs.py`). On a SQL Server mentat puts it into a temporary table, which needs no right to change anything, is seen by this connection only and is gone with it.
+  Snowflake takes the one text apart within the query, so nothing is made there. 100,000 need about 4 s more on a SQL Server. On a column with another collation than the database's, write `COLLATE DATABASE_DEFAULT` behind it, before `IN`.
 - **Filters before the query** (`mentat run FILE --only "lot=L0001,L0002" "nm<=105"`, `pick.py`) go around it, `SELECT q.* FROM (the query) q WHERE ...`, with their values bound, so only those rows travel.
   Any column that the query gives can be used, with `=`, `!=`, `>=` and `<=`, several filters hold together, and `lot=` finds the empty ones. A value can't hold a comma or semicolon.
   - **The database says which texts are the same:** a SQL Server often takes l0005 for L0005 and ignores blanks at the end, Snowflake doesn't. mentat doesn't compare them again, since a case-blind server shows any one of the spellings after DISTINCT or GROUP BY.

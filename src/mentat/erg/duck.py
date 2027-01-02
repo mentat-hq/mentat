@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import ctypes
+import hashlib
 import json
 import os
 import platform
@@ -135,6 +136,27 @@ def text(value: str | Path) -> str:
     return _quoted(str(value), "'")
 
 
+_lists: dict[str, str] = {}  # the last long lists, by their names in a question
+
+
+def among(values: list[str]) -> str:
+    """Texts as SQL for what stands behind IN. A long list doesn't fit into an argument: it goes as a file, which query() lays beside the question."""
+    if sum(map(len, values)) <= 20_000:
+        return f"({', '.join(map(text, values))})"
+    return f"({listing(values)})"
+
+
+def listing(values: list[str]) -> str:
+    """A SELECT of these texts, as the column v."""
+    held = json.dumps(values)
+    name = f"mentat-list-{hashlib.sha256(held.encode()).hexdigest()}"
+    _lists.pop(name, None)
+    _lists[name] = held
+    for old in list(_lists)[:-32]:
+        _lists.pop(old, None)
+    return f"SELECT unnest(from_json(content, '[\"VARCHAR\"]')) AS v FROM read_text('{name}')"
+
+
 def _pattern(path: str | Path) -> str:
     """The path of one file for DuckDB, which would take [ * ? in it as a pattern for several files."""
     return "".join(f"[{c}]" if c in "[*?" else c for c in str(Path(path).absolute()))
@@ -197,8 +219,10 @@ def query(sql: str | list[str], files: Iterable[Path] = (), *, write: Path | Non
     install(say)
     try:
         with scratch() as tmp:
-            settings = _settings([*files, *([write] if write else [])], tmp)
-            return _run([settings, *([sql] if isinstance(sql, str) else sql)], Path(tmp), timeout, stopped)
+            settings, parts = _settings([*files, *([write] if write else [])], tmp), [sql] if isinstance(sql, str) else sql
+            for listed in {found for part in parts for found in re.findall(r"mentat-list-[0-9a-f]{64}", part)} & _lists.keys():
+                Path(tmp, listed).write_text(_lists[listed], encoding="ascii")
+            return _run([settings, *parts], Path(tmp), timeout, stopped)
     except (OSError, UnicodeError) as e:
         raise DataError(f"DuckDB couldn't start: {e}") from None
 

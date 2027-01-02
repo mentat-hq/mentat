@@ -147,7 +147,7 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
             ways.asking(address, snowonly.databases(asked, found))
         else:
             query = inputs.bind(sql, given)
-            filled, bound = query.sql, [query.types, query.values]
+            filled, bound = query.sql, [query.types, query.values, *([query.lists] if query.lists else [])]
         login = ways.sign_in(address)
         if kind == SNOWFLAKE and not login.user:  # first who it is, as the rows are kept for that person
             with duck.scratch(run.home) as tmp:

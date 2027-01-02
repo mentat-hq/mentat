@@ -69,6 +69,9 @@ def real(server, account):
     _, got, took = rows(where, "SELECT @odd a, @wide b, @moment c, @x d, COUNT(*) e, MIN(made) f, MAX(made) g, @stmt h, @params i, @p0 j FROM lots WHERE made BETWEEN @from AND @to AND id NOT IN (@ids)",
                         odd=odd, wide="晶\"😀", moment=datetime.datetime(2026, 2, 1, 9, 5), x=5.2, stmt="SELECT 99 z", params="", p0="p", ids=list(range(1, 1991)), **{"from": days[0], "to": days[1]})
     _, [[want]], _ = rows(where, "SELECT COUNT(*) n FROM lots WHERE made BETWEEN '19010201' AND '19011231' AND id > 1990")
+    many = [f"L{i}" for i in range(99_990)] + ["晶", "it's <&\">", *map(str, range(8))]
+    _, got, took = rows(where, "SELECT COUNT(*) n FROM (VALUES (N'l7'), (N'晶'), (N'it''s <&\">'), (N'x'), (N'3')) t(v) WHERE v IN (@many) AND v IN (@many)", many=many)
+    say(got == [["4"]], "a list of 100,000", f"{took} {got}")
     say(int(want) > 3000 and got == [[odd, "晶\"😀", "2026-02-01 09:05:00", "5.2", want, *map(str, days), "SELECT 99 z", "", "p"]], "inputs arrive as they are", f"{took} {got} {want}")
     _, [want], _ = rows(where, """SELECT COUNT_BIG(*) a, SUM(CAST(big AS decimal(38,0))) b, SUM(CAST(id AS decimal(10,0)) * dose) c, SUM(CAST(DATEDIFF(day, '1900-01-01', made) AS bigint)) d,
         SUM(CAST(DATALENGTH(note) AS bigint)) e, SUM(CAST(ok AS bigint)) f, COUNT(note) g, COUNT(yield) h FROM lots""")

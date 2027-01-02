@@ -14,7 +14,7 @@ from decimal import Decimal
 from . import duck, readonly, spec
 from .analysis import DATE, Bad
 from .formula import near
-from .inputs import MOST, listed
+from .inputs import LISTED, LONG, listed
 from .jsl import key as plain_key
 
 # What can stand behind SELECT, outside all brackets, and keeps a condition from going around it: it says which rows are taken, or is no single SELECT. A WITH there is a hint or ROLLUP
@@ -55,6 +55,8 @@ def check(at: str, picks: list[Pick], kinds: dict[str, str]) -> None:
         if (kind := kinds.get(column)) is None:
             continue
         values = value if isinstance(value, list) else [value]
+        if len(values) > (most := LISTED if kind == "category" else LONG):
+            raise Bad(at, f"{column}: a filter takes {most:,} {'texts' if most == LISTED else f'{kind}s'} at most, and here are {len(values):,}.")
         if op not in OPS or op in (">=", "<=") and kind == "category":
             raise Bad(at, f"{column} counts as text here, so use = or != with it.")
         if odd := next((v for v in values if kind == "number" and spec._number(v) is None or kind == "time" and ((t := spec._time(v)) is None or t.tzinfo)), None):
@@ -110,8 +112,6 @@ def around(sql: str, columns: dict[str, str], picks: list[Pick], kinds: dict[str
         said += [f"{c} {sign} {put(end)}" for sign, end in ((">=", low), ("<=", high)) if end is not None and op in (sign, "=", "in")]
     if not said:
         return sql, {}, left
-    if len(given) + sum(len(v) for v in given.values() if isinstance(v, list)) > MOST:
-        raise readonly.ReadError(f"A filter takes {MOST - 90:,} values at most so far.")
     return f"SELECT q.* FROM (\n{sql.strip().rstrip('; ' + chr(9) + chr(13) + chr(10))}\n) q WHERE {' AND '.join(said)}", given, left
 
 
@@ -126,13 +126,18 @@ def here(picks: list[Pick], rows: str, cell: Callable[[str], tuple[str, str]]) -
     """`rows`, what to read FROM, with only those that pass. `cell` gives a column's kind and the SQL of it as a person sees it."""
     if not picks:
         return rows
-    cells, where = {}, []
+    cells, where, never = {}, [], []
     for column, op, value in picks:
         cells.setdefault(column, (f"mentat pick {len(cells)}", *cell(column)))
+        if op == "not in" and cells[column][1] == "category":  # a long list as one
+            c = duck.name(cells[column][0])
+            never += [f"({c} IS NULL OR {c} NOT IN {duck.among(some)})"] if (some := [str(v) for v in value if v != ""]) else []
+            never += [f"nullif({c}, '') IS NOT NULL"] if "" in value else []
+            continue
         where += [[cells[column][0], "!=", v] for v in value] if op == "not in" else [[cells[column][0], op, value]]
     kinds = {name: _Kind(kind) for name, kind, _ in cells.values()}
     made = ", ".join(f"{sql} AS {duck.name(name)}" for name, _, sql in cells.values())
-    return f"(SELECT * FROM (SELECT *, {made} FROM {rows}) WHERE {spec.rows(where, kinds)})"
+    return f"(SELECT * FROM (SELECT *, {made} FROM {rows}) WHERE {' AND '.join([spec.rows(where, kinds), *never])})"
 
 
 class _Kind:

@@ -95,7 +95,8 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, inpu
             # Only the certificate that was just looked at, so that the password can't go to another server
             connect = {"Server": f"tcp:{address.host},{port}", "Database": address.database, "UID": user, "PWD": password, "Encrypt": "yes", "ServerCertificate": proof.name, "APP": "mentat"}
             got = _ask({"driver": str(driver), "connect": ";".join(f"{k}={{{v.replace('}', '}}')}}}" if k in ("Database", "UID", "PWD", "ServerCertificate") else f"{k}={v}" for k, v in connect.items()),
-                        "who": WHO, "describe": DESCRIBE.format("?", "?"), "query": query.call("?"), "values": [query.sql, query.types, *query.values.values()]}, file.fileno(), to, timeout, stopped, say, look)
+                        "who": WHO, "describe": DESCRIBE.format("?", "?"), "look": query.look, "make": query.make(), "fill": [*zip(query.fill("?"), (x for _, x in query.lists.values()), strict=True)],
+                        "query": query.call("?"), "values": [query.sql, query.types, *query.values.values()]}, file.fileno(), to, timeout, stopped, say, look)
         if not look:
             os.replace(part, to)
         return got
@@ -230,5 +231,6 @@ def plain(e: Exception, address: Address, user: str, connected: bool = True) -> 
             4060: f"{user} can't open {address.database} on {server}: it doesn't exist, or {user} may not use it.",
             207: f"There is no column {name}.",
             208: f"There is no table {name} in {address.database}.",
+            468: f"The query compares texts of two collations: {said[:200]} For a list of more than 2,000 values, write COLLATE DATABASE_DEFAULT behind its column, as in lot COLLATE DATABASE_DEFAULT IN (...).",
             229: f"{user} may not read {name}. Ask its owner, or sign in as someone else.",
             }.get(number if name or not 0 < number < 300 else 0) or f"{server} says: {' '.join(said.split())[:300]}"

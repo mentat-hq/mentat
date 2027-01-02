@@ -37,8 +37,15 @@ def test_numbers_and_times_go_out_wider_and_are_looked_at_again():
     assert around(["lot", ">=", "5"], kinds=KINDS | {"lot": "number"}) == ("", {}, [["lot", ">=", "5"]])  # a text that the file takes for a number
     assert around(["made", "<=", "9999-12-31"])[0] == ""
     assert around(["nm", "<=", "1e40"]) == ("", {}, [["nm", "<=", "1e40"]])
-    with pytest.raises(ReadError, match="values at most"):
-        around(["lot", "in", [f"L{i}" for i in range(5000)]])
+    assert len(around(["lot", "in", [f"L{i}" for i in range(5000)]])[1]["pick0"]) == 5000
+
+
+def test_a_long_list_is_compared_here_as_a_short_one():
+    column = lambda name: ("category", f'"{name}"')
+    rows = lambda op, values: [r["a"] for r in duck.query(f"SELECT a FROM {pick.here([['a', op, values]], '(VALUES (NULL), (chr(39)), (chr(10)), (chr(0x6676)), (chr(120))) t(a)', column)} ORDER BY a NULLS FIRST")[0]]
+    for more in ([], [f"long name {i}" for i in range(9000)]):
+        assert rows("in", ["'", "晶", *more]) == ["'", "晶"] and rows("in", ["", "x", *more]) == [None, "x"]
+        assert rows("not in", ["'", "x", "\n", *more]) == [None, "晶"] and rows("not in", ["", "x", *more]) == ["\n", "'", "晶"]
 
 
 def test_what_does_not_fit_its_column():

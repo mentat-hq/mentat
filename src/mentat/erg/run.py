@@ -18,9 +18,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import chart, columns, data, duck, fetched, pick, script, spec
-from .analysis import DATE, LISTED, Bad, _digest, _is_day, needs, shape, table_hashes
+from .analysis import DATE, Bad, _digest, _is_day, needs, shape, table_hashes
 from .formula import MARK, near
-from .inputs import listed
+from .inputs import LISTED, listed
 from .readonly import pieces
 from .steps import STOP, ZONED, Steps, clock, view
 
@@ -93,6 +93,11 @@ def _value(i: dict, v: object, today: datetime.date) -> object:
     return v
 
 
+def brief(values: list[str]) -> str:
+    """A list for a title or the line under a chart."""
+    return ", ".join(values) if len(values) <= 20 else f"{', '.join(values[:3])} and {len(values) - 3:,} more"
+
+
 def _without_rows(f: dict, name: str, out: Result, stopped: Callable[[], bool]) -> list[str] | None:
     """The values of a list that no row has, in any table whose query picks rows by it. None where that can't be told: a wrong "no rows" is worse than none."""
     left, uses = list(out.values[name]), [n for n, t in f["tables"].items() if f"{{{name}}}" in json.dumps(t, ensure_ascii=False)]
@@ -101,7 +106,7 @@ def _without_rows(f: dict, name: str, out: Result, stopped: Callable[[], bool]) 
             return None
         plain = "lower(ltrim(trim(CAST({} AS VARCHAR)), '0'))".format  # a server may take l0102 and 102 for L0102 and 0102
         file, has = out.tables[n].files[0], duck.name(column)
-        both = f"WITH l AS (SELECT unnest([{', '.join(map(duck.text, out.values[name]))}]) AS v), h AS (SELECT DISTINCT {has} AS v FROM read_parquet({duck.file(file)}) WHERE {has} IS NOT NULL) SELECT v FROM {{}} WHERE {plain('v')} NOT IN (SELECT {plain('v')} FROM {{}}){{}};"
+        both = f"WITH l AS ({duck.listing(out.values[name])}), h AS (SELECT DISTINCT {has} AS v FROM read_parquet({duck.file(file)}) WHERE {has} IS NOT NULL) SELECT v FROM {{}} WHERE {plain('v')} NOT IN (SELECT {plain('v')} FROM {{}}){{}};"
         try:
             others, none = duck.query(both.format("h", "l", " LIMIT 1") + both.format("l", "h", ""), [file], stopped=stopped)
         except duck.DataError:
@@ -365,7 +370,7 @@ class Run:
     def _chart(self, f: dict, n: str, plan: Steps, keys: dict[str, str], out: Result, picture: bool) -> None:
         c = f["charts"][n]
         name, d, table = c["table"], dict(c["chart"]), out.tables[c["table"]]
-        shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else ", ".join(v) if isinstance(v := out.values[i["name"]], list) else str(v) for i in f.get("inputs", [])}
+        shown = {i["name"]: i["empty"] if out.values[i["name"]] is None else brief(v) if isinstance(v := out.values[i["name"]], list) else str(v) for i in f.get("inputs", [])}
         out.titles[n] = MARK.sub(lambda m: shown[m[1]], c["title"])
         out.under[n] = _under(f, n, plan, out.tables, shown, self.picks)
         if "where" in d:

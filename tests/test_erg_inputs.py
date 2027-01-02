@@ -1,9 +1,12 @@
 """A query's inputs go out beside its text, never in it (src/mentat/erg/inputs.py). On real servers: test_erg_sqlserver.py and winsql_check.py."""
 import datetime
+import json
+from xml.etree import ElementTree
 from decimal import Decimal
 
 import pytest
 
+from mentat.erg import snowonly
 from mentat.erg.inputs import bind
 from mentat.erg.readonly import ReadError, one
 
@@ -42,10 +45,27 @@ def test_a_value_that_no_server_takes(value):
 @pytest.mark.parametrize("sql, inputs, words", [
     ("SELECT @a a", {}, "asks for @a"), ("SELECT @a a", {"b": 1}, "asks for @a"), ("SELECT 1 a", {"b": 1}, "doesn't use the input b"), ("SELECT '@b' a", {"b": 1}, "without quotes"),
     ("SELECT 1 a FROM t WHERE b = @b", {"b": ["x"]}, r"Write IN \(@b\)"), ("SELECT 1 a FROM t WHERE b IN (@b, 'y')", {"b": ["x"]}, r"Write IN \(@b\)"),
-    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": []}, "is empty"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x"] * 2091}, "2,091 values"),
-    ("SELECT 1 a FROM t WHERE b IN (@b) OR c IN (@c)", {"b": ["x"] * 1500, "c": ["x"] * 591}, "2,091 values together"),
+    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": []}, "is empty"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": [1] * 2091}, "2,091 values"),
+    ("SELECT 1 a FROM t WHERE b IN (@b) OR c IN (@c)", {"b": [1] * 1500, "c": [1] * 591}, "2,091 values together"),
+    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x"] * 100_001}, "takes 100,000"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x" * 401] * 2001}, "at most 400"),
+    ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["x" * 300] * 20_000}, "too long together"), ("SELECT 1 a FROM t WHERE b IN (@b)", {"b": ["\x01"] * 2001}, "can't take"),
     ("SELECT 1 a", {"b, @c": 1}, "can't be called"), ("SELECT 1 a", {1: 1}, "can't be called"), ("SELECT 1 a", {"b#1": 1}, "can't be called"), ("SELECT @b a", {"b": 1, "B": 2}, "each name once"),
     ("DELETE lots WHERE a = @a", {"a": 1}, "only reads")])
 def test_what_does_not_fit_is_said(sql, inputs, words):
     with pytest.raises(ReadError, match=words):
         bind(sql, inputs)
+
+
+def test_a_long_list_goes_as_one_text():
+    """A temporary table for SQL Server, which DESCRIBE can't know, and for Snowflake the list itself."""
+    lots, sql = [f"L{i}" for i in range(2000)] + ['<"é&'], "SELECT 1 a FROM t WHERE b IN (@lots) AND c > @n AND d IN (@lots) AND e IN (@few)"
+    q = bind(sql, {"lots": lots, "n": 5, "few": ["x"]})
+    assert q.sql == "SELECT 1 a FROM t WHERE b IN (SELECT v FROM #mentat_list1) AND c > @n AND d IN (SELECT v FROM #mentat_list1) AND e IN (@few#1)" and (q.types, q.values) == ("@n int, @few#1 varchar(8000)", {"@n": "5", "@few#1": "x"})
+    assert q.look == ("SELECT 1 a FROM t WHERE b IN (@lots#1) AND c > @n AND d IN (@lots#1) AND e IN (@few#1)", "@n int, @few#1 varchar(8000), @lots#1 nvarchar(4000)")
+    assert q.make() == "CREATE TABLE #mentat_list1 (v nvarchar(5) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY)" and len(q.fill("?")) == 1 and "#mentat_list1" in q.fill("?")[0]
+    [(_, xml)] = q.lists.values()
+    assert [v.get("v") for v in ElementTree.fromstring(xml)] == lots
+    asked, values = snowonly.bind(sql, {"lots": lots, "n": 5, "few": ["x"]})
+    assert asked.count("IN (SELECT VALUE::VARCHAR FROM TABLE(FLATTEN(PARSE_JSON(?))))") == 2 and [k for k, _ in values] == ["varchar", "int", "varchar", "varchar"] and json.loads(values[0][1]) == json.loads(values[2][1]) == lots
+    assert list(bind("SELECT 1 a FROM t WHERE b IN (@b) OR c IN (@c)", {"b": ["x"] * 1500, "c": ["x"] * 591}).lists) == ["#mentat_list1", "#mentat_list2"]  # too many together
+    assert not bind("SELECT 1 a FROM t WHERE b IN (@b)", {"b": lots[:2000]}).lists

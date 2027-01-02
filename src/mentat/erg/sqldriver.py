@@ -57,11 +57,15 @@ def answer(q: dict, file) -> None:
     connection = driver.connect(q["connect"], autocommit=False)
     database, writes = ask(connection.cursor(), q["who"]).fetchone()
     tell("in", database=database, writes=bool(writes))
-    found = [list(row) for row in ask(connection.cursor(), q["describe"], *q["values"][:2]).fetchall()]
+    found = [list(row) for row in ask(connection.cursor(), q["describe"], *q["look"]).fetchall()]
     tell("columns", columns=found)
     looked.wait()
     kinds = {name: made(said) for name, said, *_ in found}
     schema = pa.schema([(name, kind) for name, (kind, _) in kinds.items()])
+    if q["make"]:  # a temporary table for each long list (inputs.py), which goes with the connection
+        ask(connection.cursor(), q["make"])
+        for sql, listed in q["fill"]:
+            ask(connection.cursor(), sql, listed)
     cursor = ask(connection.cursor(), q["query"], *q["values"])
     held, size, rows = [], 0, 0
     with pq.ParquetWriter(file, schema, compression="zstd") as parquet:

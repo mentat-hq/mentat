@@ -64,7 +64,7 @@ def test_rows_and_who_read_them(monkeypatch, tmp_path):
     options, asked, go = (tmp_path / "bin" / "told").read_text().splitlines()
     asked = [base64.b64decode(x).decode() for x in asked.split(" ")]
     assert "lots" not in options and asked[:2] == ["sql01", "Factory"] and go == "go"
-    assert asked[4:] == ["no", "EXEC sys.sp_executesql @p0, @p1, @lots#1 = @p2, @lots#2 = @p3", "SELECT a, b FROM lots WHERE lot IN (@lots#1, @lots#2)", "@lots#1 varchar(8000), @lots#2 varchar(8000)", "L1", ""]
+    assert asked[4:] == ["no", "EXEC sys.sp_executesql @p0, @p1, @lots#1 = @p2, @lots#2 = @p3", *(query := ["SELECT a, b FROM lots WHERE lot IN (@lots#1, @lots#2)", "@lots#1 varchar(8000), @lots#2 varchar(8000)"]), "0", "", *query, "L1", ""]
 
 
 def test_one_missing_value_alone_is_still_a_row(monkeypatch, tmp_path):

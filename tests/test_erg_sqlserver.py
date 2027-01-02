@@ -140,7 +140,7 @@ def connect(*_, **__):
     at("connect")
     return It()
 """)
-    question = {"driver": str(tmp_path), "connect": "", "who": "", "describe": "", "query": "", "values": ["", ""]}
+    question = {"driver": str(tmp_path), "connect": "", "who": "", "describe": "", "look": ["", ""], "make": "", "fill": [], "query": "", "values": ["", ""]}
     with open(tmp_path / "rows", "wb") as file, subprocess.Popen([sys.executable, "-I", "-S", sqlserver._HELPER, str(file.fileno())], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, pass_fds=[file.fileno()]) as p:
         try:
             p.stdin.write(json.dumps(question).encode() + b"\n")

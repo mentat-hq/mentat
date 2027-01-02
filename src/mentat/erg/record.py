@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from .. import __version__
 from . import analysis, chart, data, run
+from .inputs import LONG, listed
 
 FORMAT = 1
 KEEP = 90  # days. The newest run of an analysis and its newest good one stay longer
@@ -46,7 +48,7 @@ def write(path: Path, f: dict, began: datetime.datetime, *, out: run.Result | No
     `asked`: the inputs that somebody gave, as typed. `picks`: the rows that they wanted of each table. `only`: the charts that were asked for, if not all. `databases`: as SignIns.read tells them. `slot`: for which time of a schedule."""
     databases = databases or {}
     told = {"format": FORMAT, "file": str(path.resolve()), "id": f["id"], "name": f["name"], "version": f["version"], "meaning": analysis.meaning(f), "mentat": __version__, "by": by, "slot": slot,
-            "start": _iso(began), "end": _iso(now()), "state": state or state_of(out, databases), "why": why, "only": list(only), "asked": _plain(asked or {}, None), "picks": _plain(picks or {}, None), "inputs": _plain(out.values if out else {}, None), "databases": databases,
+            "start": _iso(began), "end": _iso(now()), "state": state or state_of(out, databases), "why": why, "only": list(only), "asked": _brief(asked or {}), "picks": _brief(picks or {}), "inputs": _brief(out.values if out else {}), "databases": databases,
             "tables": {n: {"from": f["tables"][n]["from"].get("database", ""), "read": _iso(datetime.datetime.fromtimestamp(t.read, datetime.UTC)) if t.read else "", "rows": t.rows, "said": t.said} for n, t in out.tables.items()} if out else {},
             "charts": {n: {"title": out.titles[n], "under": out.under[n], "chart": f["charts"][n]["chart"], "from": f["charts"][n]["table"], **_chart(found)} for n, found in out.charts.items()} if out else {},
             "wrong": out.wrong if out else {}, "scripts": out.scripts if out else {}}
@@ -98,6 +100,16 @@ def _plain(x: object, longest: int | None = LONGEST) -> object:
     if isinstance(x, (list, tuple)):
         return [_plain(v, longest) for v in x]
     return (x.isoformat() if isinstance(x, (datetime.date, datetime.time)) else str(x))[:longest]
+
+
+def _brief(x: object) -> object:
+    """What somebody typed, whole, but for a very long list: its first values, how many there are, and the SHA-256 by which two runs can be compared."""
+    if isinstance(x, dict):
+        return {str(k): _brief(v) for k, v in x.items()}
+    values = listed(x) if isinstance(x, str) and len(x) > LONG else x
+    if isinstance(values, (list, tuple)) and len(values) > LONG:
+        return {"first": _plain(values[:3], None), "of": len(values), "sha256": hashlib.sha256(json.dumps(values, default=str).encode()).hexdigest()}
+    return [_brief(v) for v in x] if isinstance(x, (list, tuple)) else _plain(x, None)
 
 
 def _sweep() -> None:
