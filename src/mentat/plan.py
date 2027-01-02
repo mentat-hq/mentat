@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import bigfile
+from . import bigfile, switches
 from . import outline as outline_mod
 
 HUGE_FILE = 1500      # lines; a plan touching a file this big runs one step per worker
@@ -180,7 +180,7 @@ def needs_plan(path: Path, tool: str = "", args: dict | None = None) -> bool:
             lines = sum(1 for _ in fh)
         if lines <= outline_mod.BIG_FILE:
             return False
-        if lines <= HUGE_FILE and _is_small_hunk(tool, args):
+        if (lines <= HUGE_FILE or switches.on("HUGE_SMALL")) and _is_small_hunk(tool, args):
             return False
         return True
     except OSError:
