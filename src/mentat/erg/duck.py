@@ -153,12 +153,9 @@ def name(column: str) -> str:
 def limits() -> tuple[int, int]:
     """Threads and memory in MB: half of the threads, and at most a quarter of the memory or half of what is free. The model
     and the editor keep theirs."""
-    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 2
-    free = 0.0
-    with contextlib.suppress(OSError, StopIteration, ValueError):
-        free = next(int(line.split()[1]) / 1024 for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemAvailable"))
-    total = (system.detect_ram() or 4) * 1024
-    return max(1, cores // 2), int(max(512, min(8192, total / 4, (free or total) / 2)))
+    total, free = system.memory()
+    total = total or 4096
+    return max(1, system.cpus() // 2), int(max(512, min(8192, total / 4, (total if free is None else free) / 2)))
 
 
 def _settings(files: Iterable[Path], tmp: str, more: str = "") -> str:

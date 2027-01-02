@@ -1084,6 +1084,8 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
         def fake_read_text(self, *args, **kwargs):
             if str(self) == "/proc/meminfo":
                 return f"MemTotal:       {kb * 2} kB\nMemAvailable:   {kb} kB\n"
+            if str(self) == "/proc/self/cgroup":  # the limit of the container that the tests run in
+                return ""
             return real_read_text(self, *args, **kwargs)
 
         monkeypatch.setattr(Path, "read_text", fake_read_text)
@@ -1142,6 +1144,32 @@ def test_processors_are_counted_as_a_container_allows(tmp_path, monkeypatch, own
     if own is not None:
         (tmp_path / "own").write_bytes(own.encode(errors="surrogateescape"))
     assert system.cpus(tmp_path / "cg", tmp_path / "own") == allowed
+
+
+@pytest.mark.parametrize("own, files, want", [
+    ("0::/\n", {"memory.max": "3221225472\n", "memory.current": "1610612736\n", "memory.stat": "anon 5\ninactive_file 268435456\nactive_file 268435456\n"}, (3072, 2048)),
+    ("0::/\n", {"memory.max": "3221225472\n", "memory.current": "1073741824\n"}, (3072, 2048)),
+    ("0::/\n", {"memory.max": "3221225472\n", "memory.current": "4221225472\n"}, (3072, 0)),
+    ("0::/\n", {"memory.max": "3221225472\n"}, (3072, 3072)),
+    ("0::/\n", {"memory.max": "max\n", "memory.current": "1073741824\n"}, (128000, 64000)),
+    ("0::/\n", {}, (128000, 64000)),
+    ("0::/work/job\n", {"work/memory.max": "3221225472\n", "work/memory.current": "1073741824\n", "work/job/memory.max": "max\n"}, (3072, 2048)),
+    ("7:memory:/docker/ab\n", {"memory/memory.limit_in_bytes": "3221225472\n", "memory/memory.usage_in_bytes": "1610612736\n",
+                               "memory/memory.stat": "inactive_file 1\ntotal_inactive_file 268435456\ntotal_active_file 268435456\n"}, (3072, 2048)),
+    ("7:memory:/\n", {"memory/memory.limit_in_bytes": "9223372036854771712\n", "memory/memory.usage_in_bytes": "1610612736\n"}, (128000, 64000)),
+])
+def test_memory_is_counted_as_a_container_allows(tmp_path, monkeypatch, own, files, want):
+    from mentat import system
+
+    real = Path.read_text
+    monkeypatch.setattr(system, "detect_ram", lambda: 125.0)
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: f"MemAvailable: {64000 * 1024} kB\n" if str(self) == "/proc/meminfo" else real(self, *a, **k))
+    (tmp_path / "own").write_text(own)
+    for name, text in files.items():
+        at = tmp_path / "cg" / name
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(text)
+    assert system.memory(tmp_path / "cg", tmp_path / "own") == want
 
 
 @pytest.mark.parametrize("gone", [True, False])

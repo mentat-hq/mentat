@@ -17,28 +17,56 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def cpus(mount: Path = Path("/sys/fs/cgroup"), own: Path = Path("/proc/self/cgroup")) -> int:
+CGROUPS, OWN_CGROUP = Path("/sys/fs/cgroup"), Path("/proc/self/cgroup")
+
+
+def _limited(kind: str, mount: Path, own: Path) -> list[tuple[Path, bool]]:
+    """The folders that can hold a container's limit for `kind`, and whether they are version 1's."""
+    lines: list[str] = []
+    with suppress(OSError, ValueError):
+        lines = own.read_text().splitlines()
+    found = []
+    for line in lines:
+        _, kinds, path = (line.split(":", 2) + ["", ""])[:3]
+        if kinds and kind not in kinds.split(","):
+            continue
+        top = mount / kind if kinds else mount  # version 1 has a folder for each kind
+        at = top / path.strip("/")
+        # a limit further up holds too. In a container `path` can be the host's, and only `top` is there
+        found += [(folder, bool(kinds)) for folder in (at, *at.parents) if folder.is_relative_to(top)]
+    return found
+
+
+def cpus(mount: Path = CGROUPS, own: Path = OWN_CGROUP) -> int:
     """Processors this process may use. In a container os.cpu_count() is the whole machine's: one rented card had 128, and 16 allowed."""
     may = float(os.cpu_count() or 1)
     with suppress(OSError, AttributeError):  # some systems don't have it, and a sandbox can refuse it
         may = float(len(os.sched_getaffinity(0)))
-    lines: list[str] = []
-    with suppress(OSError, ValueError):
-        lines = own.read_text().splitlines()
-    for line in lines:
-        _, kinds, path = (line.split(":", 2) + ["", ""])[:3]
-        if kinds and "cpu" not in kinds.split(","):
-            continue
-        top = mount / "cpu" if kinds else mount  # version 1 has a folder for each kind
-        at = top / path.strip("/")
-        for folder in (at, *at.parents):  # a limit further up holds too. In a container `path` can be the host's, and only `top` is there
-            if not folder.is_relative_to(top):
-                break
-            with suppress(OSError, ValueError, ArithmeticError):
-                quota, period = ((folder / "cpu.cfs_quota_us").read_text(), (folder / "cpu.cfs_period_us").read_text()) if kinds else (folder / "cpu.max").read_text().split()
-                if float(quota) > 0:  # "max" and -1: no limit
-                    may = min(may, float(quota) / float(period))
+    for folder, old in _limited("cpu", mount, own):
+        with suppress(OSError, ValueError, ArithmeticError):
+            quota, period = ((folder / "cpu.cfs_quota_us").read_text(), (folder / "cpu.cfs_period_us").read_text()) if old else (folder / "cpu.max").read_text().split()
+            if float(quota) > 0:  # "max" and -1: no limit
+                may = min(may, float(quota) / float(period))
     return max(1, math.ceil(may))
+
+
+def memory(mount: Path = CGROUPS, own: Path = OWN_CGROUP) -> tuple[float | None, float | None]:
+    """All the memory this process may use and what is free of it, in MB. In a container /proc/meminfo is the whole machine's."""
+    total, free = (detect_ram() or 0) * 1024 or None, None
+    with suppress(OSError, StopIteration, ValueError, IndexError):
+        free = next(int(line.split()[1]) / 1024 for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemAvailable:"))
+    for folder, old in _limited("memory", mount, own):
+        limit, used, cached = ("memory.limit_in_bytes", "memory.usage_in_bytes", "total_") if old else ("memory.max", "memory.current", "")
+        with suppress(OSError, ValueError, ArithmeticError):
+            most = int((folder / limit).read_text()) / 2**20  # "max" is a ValueError; version 1's "no limit" is a huge number
+            total, free = min(total or most, most), None if free is None else min(free, most)
+            left = most - int((folder / used).read_text()) / 2**20
+            with suppress(OSError, ValueError, KeyError):  # files it has read count as used, but go when memory is needed, as MemAvailable has it
+                stat = dict(line.split() for line in (folder / "memory.stat").read_text().splitlines())
+                left += (int(stat[cached + "inactive_file"]) + int(stat[cached + "active_file"])) / 2**20
+            if free is not None:
+                free = max(0.0, min(free, left))
+    return total, free
 
 
 @dataclass
