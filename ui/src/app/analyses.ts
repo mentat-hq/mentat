@@ -62,14 +62,16 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
 const say = (text: string): void => notice({ notice: "analysis", text, level: "warn", gone: !text });
 /** The inputs that aren't as the file has them. */
 const given = (s: State): Record<string, string> => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
+const LIST = "list";  // of an input, no message
+export const isList = (i: Input): boolean => i.type === LIST;
 /** How many values a list may have (LISTED in src/mentat/erg/analysis.py). */
 export const MOST = 2000;
 /** "L0102 and 36 more" */
 export const brief = (list: string): string => { const [first = "", ...more] = valuesOf(list); return first + (more.length ? ` and ${more.length.toLocaleString("en")} more` : ""); };
 /** A list is too long to run. */
-export const tooLong = (s: State): boolean => (s.holds?.inputs ?? []).some((i) => i.type === "list" && valuesOf(s.typed[i.name] ?? "").length > MOST);
+export const tooLong = (s: State): boolean => (s.holds?.inputs ?? []).some((i) => isList(i) && valuesOf(s.typed[i.name] ?? "").length > MOST);
 /** The last run had other inputs than the boxes: what those were. */
-export const others = (s: State): string[] => (s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${i.type === "list" ? brief(s.ran?.values[i.name] ?? "") : s.ran?.values[i.name] ?? ""}`) : []);
+export const others = (s: State): string[] => (s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${isList(i) ? brief(s.ran?.values[i.name] ?? "") : s.ran?.values[i.name] ?? ""}`) : []);
 /** Of these charts the ones that were neither drawn nor failed. */
 export const lacking = (s: State, charts: readonly string[]): string[] => charts.filter((n) => !s.ran || !(n in s.ran.charts || n in s.ran.wrong));
 

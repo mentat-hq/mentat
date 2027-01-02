@@ -17936,13 +17936,15 @@
   }
   var say2 = (text3) => notice({ notice: "analysis", text: text3, level: "warn", gone: !text3 });
   var given = (s) => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
+  var LIST = "list";
+  var isList = (i) => i.type === LIST;
   var MOST8 = 2e3;
   var brief2 = (list5) => {
     const [first5 = "", ...more2] = valuesOf(list5);
     return first5 + (more2.length ? ` and ${more2.length.toLocaleString("en")} more` : "");
   };
-  var tooLong = (s) => (s.holds?.inputs ?? []).some((i) => i.type === "list" && valuesOf(s.typed[i.name] ?? "").length > MOST8);
-  var others = (s) => s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${i.type === "list" ? brief2(s.ran?.values[i.name] ?? "") : s.ran?.values[i.name] ?? ""}`) : [];
+  var tooLong = (s) => (s.holds?.inputs ?? []).some((i) => isList(i) && valuesOf(s.typed[i.name] ?? "").length > MOST8);
+  var others = (s) => s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${isList(i) ? brief2(s.ran?.values[i.name] ?? "") : s.ran?.values[i.name] ?? ""}`) : [];
   var lacking = (s, charts) => charts.filter((n2) => !s.ran || !(n2 in s.ran.charts || n2 in s.ran.wrong));
   async function run2(a, charts, asked5, yes) {
     const from4 = untrack(a.now), holds2 = from4.holds;
@@ -19075,7 +19077,7 @@
             get each() {
               return holds2()?.inputs;
             },
-            children: (i) => i.type === "list" ? createComponent(ListBox, {
+            children: (i) => isList(i) ? createComponent(ListBox, {
               input: i,
               of: a,
               look: look2,
