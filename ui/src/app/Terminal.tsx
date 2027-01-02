@@ -164,6 +164,9 @@ export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
   return <section id="term" class={{ on: shown() }} aria-label="Terminal" ref={(el) => { pane = el; }}>
     <div class="tm-head"><FileIcon name="terminal" /><span class="tm-where">{says().folder}</span>
       {p.children}
+      <Show when={sought() !== null}><div class="fv-find">
+        <input type="text" spellcheck="false" autocomplete="off" placeholder="Find in terminal" aria-label="Find in the terminal" value={sought() ?? ""} onInput={(e) => seek(e.currentTarget.value)} onKeyDown={findKeys} />
+        <span data-tip="Enter: older, Shift+Enter: newer" aria-live="polite">{found()}</span></div></Show>
       <Show when={runs()}><Button icon="find" tip={`Find (${MAC ? "⌘F" : "Ctrl+Shift+F"})`} press={openFind} /></Show>
       <Show when={runs() && says().push}><Button icon="push" tip="Push commits" press={() => post({ type: "term_push", turn: its })} /></Show>
       <Show when={says().own}><Button icon="out" tip="Own terminal, outside Sietch" press={() => post({ type: "term_own" })} /></Show>
@@ -174,9 +177,6 @@ export const TerminalPane = (p: { children: JSX.Element }): JSX.Element => {
       <Show when={mark()}>{(its) => <><i class="tm-run" style={{ top: its().top + "px", height: its().height + "px" }} />
         <Show when={its().copies}><div class="tm-copy" style={{ top: its().top + "px" }}><Button icon={copied() ? "done" : "copy"} tip={copied() ? "Copied" : "Copy output"} press={() => { screen?.copy(); screen?.focus(); }} /></div></Show></>}</Show>
       <Show when={list()}>{(now) => <Next its={now()} />}</Show>
-      <Show when={sought() !== null}><div class="fv-find">
-        <input type="text" spellcheck="false" autocomplete="off" placeholder="Find" aria-label="Find in the terminal" value={sought() ?? ""} onInput={(e) => seek(e.currentTarget.value)} onKeyDown={findKeys} />
-        <span data-tip="Enter: older, Shift+Enter: newer" aria-live="polite">{found()}</span></div></Show>
       <Show when={says().why}>{(why) => <div class="fv-why"><p>{why()}</p><Button icon="again" tip="New shell" press={() => void open().then(focusTerminal)} /></div>}</Show>
       <Show when={says().note}>{(note) => <p class="fv-foot" role="status">{note()}</p>}</Show></div>
   </section>;

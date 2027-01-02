@@ -14967,10 +14967,10 @@
   var _tmpl$320 = /* @__PURE__ */ template(`<div role=option><span></span><i>`);
   var _tmpl$417 = /* @__PURE__ */ template(`<kbd>Tab`);
   var _tmpl$514 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$614 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!><!>`);
-  var _tmpl$713 = /* @__PURE__ */ template(`<i class=tm-run>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<div class=tm-copy>`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in the terminal"><span data-tip="Enter: older, Shift+Enter: newer"aria-live=polite>`);
+  var _tmpl$614 = /* @__PURE__ */ template(`<section id=term aria-label=Terminal><div class=tm-head><span class=tm-where></span><!><!><!><!><!><!><!></div><div class=tm-body><div class=tm-in></div><!><!><!><!>`);
+  var _tmpl$713 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder="Find in terminal"aria-label="Find in the terminal"><span data-tip="Enter: older, Shift+Enter: newer"aria-live=polite>`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<i class=tm-run>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<div class=tm-copy>`);
   var _tmpl$1010 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var _tmpl$1110 = /* @__PURE__ */ template(`<p class=fv-foot role=status>`);
   var PIECE3 = 64e3;
@@ -15329,9 +15329,9 @@
     var _el$14 = _el$13.nextSibling;
     var _el$15 = _el$14.nextSibling;
     var _el$16 = _el$15.nextSibling;
-    var _el$17 = _el$9.nextSibling;
-    var _el$18 = _el$17.firstChild;
-    var _el$19 = _el$18.nextSibling;
+    var _el$17 = _el$16.nextSibling;
+    var _el$18 = _el$9.nextSibling;
+    var _el$19 = _el$18.firstChild;
     var _el$20 = _el$19.nextSibling;
     var _el$21 = _el$20.nextSibling;
     var _el$22 = _el$21.nextSibling;
@@ -15350,22 +15350,41 @@
     }, _el$11);
     insert(_el$9, (() => {
       var _c$2 = memo(() => {
+        return sought() !== null;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$24 = _tmpl$713();
+          var _el$25 = _el$24.firstChild;
+          var _el$26 = _el$25.nextSibling;
+          _el$25.addEventListener("keydown", findKeys);
+          _el$25.addEventListener("input", (e) => seek(e.currentTarget.value));
+          insert(_el$26, found2);
+          effect2(() => sought() ?? "", (_v$) => {
+            _el$25.value = _v$ ?? "";
+          });
+          return _el$24;
+        })() : void 0;
+      };
+    })(), _el$12);
+    insert(_el$9, (() => {
+      var _c$3 = memo(() => {
         return !!runs2();
       });
       return () => {
-        return _c$2() ? createComponent(Button2, {
+        return _c$3() ? createComponent(Button2, {
           icon: "find",
           tip: `Find (${MAC2 ? "⌘F" : "Ctrl+Shift+F"})`,
           press: openFind2
         }) : void 0;
       };
-    })(), _el$12);
+    })(), _el$13);
     insert(_el$9, (() => {
-      var _c$3 = memo(() => {
+      var _c$4 = memo(() => {
         return !!(runs2() && says3().push);
       });
       return () => {
-        return _c$3() ? createComponent(Button2, {
+        return _c$4() ? createComponent(Button2, {
           icon: "push",
           tip: "Push commits",
           press: () => post({
@@ -15374,67 +15393,67 @@
           })
         }) : void 0;
       };
-    })(), _el$13);
+    })(), _el$14);
     insert(_el$9, (() => {
-      var _c$4 = memo(() => {
+      var _c$5 = memo(() => {
         return !!says3().own;
       });
       return () => {
-        return _c$4() ? createComponent(Button2, {
+        return _c$5() ? createComponent(Button2, {
           icon: "out",
           tip: "Own terminal, outside Sietch",
           press: () => post({ type: "term_own" })
         }) : void 0;
       };
-    })(), _el$14);
+    })(), _el$15);
     insert(_el$9, createComponent(Button2, {
       icon: "hide",
       tip: "Hide",
       cls: "tm-hide",
       press: hideTerminal
-    }), _el$15);
+    }), _el$16);
     insert(_el$9, createComponent(Button2, {
       icon: "close",
       get tip() {
         return runs2() ? "End shell" : "Close";
       },
       press: () => void end()
-    }), _el$16);
-    _el$17.addEventListener("pointerup", (e) => {
+    }), _el$17);
+    _el$18.addEventListener("pointerup", (e) => {
       if (e.pointerType === "touch" && !onCopy(e)) screen?.over(e.clientY, true);
     });
-    _el$17.addEventListener("pointerleave", (e) => {
+    _el$18.addEventListener("pointerleave", (e) => {
       if (e.pointerType !== "touch") screen?.over(null);
     });
-    _el$17.addEventListener("pointermove", moved5);
+    _el$18.addEventListener("pointermove", moved5);
     ref(() => {
       return (el) => {
         box4 = el;
       };
-    }, _el$18);
-    insert(_el$17, (() => {
-      var _c$5 = memo(() => {
+    }, _el$19);
+    insert(_el$18, (() => {
+      var _c$6 = memo(() => {
         return !!mark2();
       });
       return () => {
-        return _c$5() ? [(() => {
-          var _el$24 = _tmpl$713();
+        return _c$6() ? [(() => {
+          var _el$27 = _tmpl$812();
           effect2(() => {
             return {
               e: mark2().top + "px",
               t: mark2().height + "px"
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setStyleProperty(_el$24, "top", e);
-            t !== _p$?.t && setStyleProperty(_el$24, "height", t);
+            e !== _p$?.e && setStyleProperty(_el$27, "top", e);
+            t !== _p$?.t && setStyleProperty(_el$27, "height", t);
           });
-          return _el$24;
+          return _el$27;
         })(), memo(() => {
           return memo(() => {
             return !!mark2().copies;
           })() ? (() => {
-            var _el$25 = _tmpl$812();
-            insert(_el$25, createComponent(Button2, {
+            var _el$28 = _tmpl$911();
+            insert(_el$28, createComponent(Button2, {
               get icon() {
                 return copied() ? "done" : "copy";
               },
@@ -15447,43 +15466,24 @@
               }
             }));
             effect2(() => mark2().top + "px", (_v$) => {
-              setStyleProperty(_el$25, "top", _v$);
+              setStyleProperty(_el$28, "top", _v$);
             });
-            return _el$25;
+            return _el$28;
           })() : void 0;
         })] : void 0;
       };
-    })(), _el$19);
-    insert(_el$17, (() => {
-      var _c$6 = memo(() => {
+    })(), _el$20);
+    insert(_el$18, (() => {
+      var _c$7 = memo(() => {
         return !!list3();
       });
       return () => {
-        return _c$6() ? createComponent(Next, { get its() {
+        return _c$7() ? createComponent(Next, { get its() {
           return list3();
         } }) : void 0;
       };
-    })(), _el$20);
-    insert(_el$17, (() => {
-      var _c$7 = memo(() => {
-        return sought() !== null;
-      });
-      return () => {
-        return _c$7() ? (() => {
-          var _el$26 = _tmpl$911();
-          var _el$27 = _el$26.firstChild;
-          var _el$28 = _el$27.nextSibling;
-          _el$27.addEventListener("keydown", findKeys);
-          _el$27.addEventListener("input", (e) => seek(e.currentTarget.value));
-          insert(_el$28, found2);
-          effect2(() => sought() ?? "", (_v$) => {
-            _el$27.value = _v$ ?? "";
-          });
-          return _el$26;
-        })() : void 0;
-      };
     })(), _el$21);
-    insert(_el$17, createComponent(Show, {
+    insert(_el$18, createComponent(Show, {
       get when() {
         return says3().why;
       },
@@ -15499,7 +15499,7 @@
         return _el$29;
       })()
     }), _el$22);
-    insert(_el$17, createComponent(Show, {
+    insert(_el$18, createComponent(Show, {
       get when() {
         return says3().note;
       },
