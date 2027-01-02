@@ -398,7 +398,7 @@ def _plain(e: Said, address: Address, login: Login, signed: bool) -> str:
                             f"Is it the same person under a new name? Then add --user {shlex.quote(said)}.",
             snowdriver.FAILED: said,
             390100: f"{address.host} refuses {login.user}.",
-            390144: f"{address.host} refuses this key for {login.user}. Its public half has to be set for this user.",
+            390144: f"{address.host} refuses this key for {login.user}. Check the user name. If it is right, the public half of this key has to be set for it.",
             390189: f"{login.user} may not use the role {login.role}, or it doesn't exist.",
             606: "Snowflake needs a warehouse to run a query, and none is set. Which one may you use?",
             904: f"There is no column {name}." if name else "",

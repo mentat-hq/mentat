@@ -76,6 +76,17 @@ async function main() {
   ok(true, "closing the tab of what can't be saved says so");
   for (let i = 0; i < 10; i++) { await key("w", CTRL); await sleep(60); }
   await gone("#fileView"); ok(await run(`!document.body.classList.contains("fv-open")`), "with the last tab the column closes");
+
+  // A saved analysis whose query another program changed: Run asks about the new one. Without the person's yes nothing goes out.
+  const query = (table) => fs.writeFileSync(file("yield.mentat"), JSON.stringify({ mentat: 1, id: "y13ldt4bs1", version: 1, name: "Yield", tables: { t: { from: { database: "snowflake/acme-plant1/fab", sql: [`SELECT lot, pct FROM ${table}`] }, expect: { lot: { kind: "category" }, pct: { kind: "number" } } } },
+    charts: { c: { title: "Yield", table: "t", chart: { chart: "compare", y: "pct", group: "lot" } } } }));
+  const asks = (table) => until("the question about " + table, () => run(`(document.querySelector(".an-query")?.innerText || "").includes("FROM ${table}") && document.querySelector(".an-run").ariaLabel === "Run"`));
+  query("wafers"); await run(`mentatApp.Files.openFile("yield.mentat")`);
+  await until("the analysis", () => run(`document.querySelector(".an-from")?.innerText === "Not run yet"`)); await click(".an-run"); await asks("wafers");
+  await click(".an-sign .yn:not(.yes)"); await gone(".an-sign");
+  query("lots"); await click(".an-run"); await asks("lots"); await sleep(600); await asks("lots");
+  ok(true, "a query that changed since the file was opened is asked about, and the question stays"); await shot("query");
+  await key("w", CTRL); await gone("#fileView");
   await size(700); await key("p", CTRL); await until("the list", () => spot("#dialogs", "part_02.py")); await key("Enter"); await until("a file", () => run(`Boolean(document.querySelector("#fileView .cm-content"))`)); await shot("narrow"); await seen();
   ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   b.close();

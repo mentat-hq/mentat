@@ -41,8 +41,8 @@ export function onlyOpen(tabs: readonly string[]): void {
   if ([...untrack(names).keys()].some((t) => !all.has(t))) { setNames((was) => new Map([...was].filter(([t]) => all.has(t)))); flush(); }
 }
 
-/** Reads what the file holds, again when it may have changed. fails: it is no analysis that mentat can read. */
-export async function openIt(tab: string, a: Analysis, fails: (why: string) => void): Promise<void> {
+/** Reads what the file holds, again when it may have changed. fails: it is no analysis that mentat can read. ran: a run that the person asked for just ended, so its form is about the file as it is now. */
+export async function openIt(tab: string, a: Analysis, fails: (why: string) => void, ran = false): Promise<void> {
   if (untrack(a.now).busy) return;
   const mine = ++a.turn, got = await ask<Partial<Holds>>({ type: "analysis_open", path: a.path });
   if (mine !== a.turn) return;
@@ -52,7 +52,7 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
   // what the person typed stays, where the file still asks for it
   const typed = Object.fromEntries(inputs.map((i) => { const old = was.holds?.inputs.find((x) => x.name === i.name), had = was.typed[i.name]; return [i.name, old && old.type === i.type && had !== undefined && had !== old.value ? had : i.value]; }));
   setNames((m) => new Map([...m, [tab, name]]));
-  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, sign: undefined, waits: false, why: "" });
+  a.set({ holds: { name, pages: got.pages, charts: got.charts ?? {}, left_out: got.left_out ?? [], open: got.open ?? [], missing: got.missing ?? "", inputs, stamp: got.stamp ?? "" }, typed, ran: undefined, sign: ran ? was.sign : undefined, waits: false, why: "" });
 }
 
 /** Only the last one about a run stays. */

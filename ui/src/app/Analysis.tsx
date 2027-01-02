@@ -49,15 +49,15 @@ function One(p: { of: Analysis; name: string; several: boolean }): JSX.Element {
 /** tab: its path as the tab has it. path: as mentat names it. fails: it can't be read as an analysis. */
 export function AnalysisView(p: { tab: string; path: string; fails: (why: string) => void; keep: () => void; at: (again: () => void) => void }): JSX.Element {
   const a = untrack(() => analysisOf(p.tab, p.path)), now = a.now, [box, setBox] = createSignal({ w: 0, h: 0 }), [told, setTold] = createSignal("");
-  let area: HTMLDivElement | undefined;
+  let area: HTMLDivElement | undefined, before = false;
   const holds = createMemo(() => now().holds), pages = createMemo(() => { const { w, h } = box(); return w ? screens(holds()?.pages ?? [], w, h) : []; }, { equals: (x, y) => JSON.stringify(x) === JSON.stringify(y) });  // another size alone draws no chart anew
   const at = createMemo(() => Math.max(0, pages().findIndex((s) => s.rows.flat().includes(now().first)))), page = createMemo(() => pages()[at()]), shown = createMemo(() => page()?.rows.flat() ?? []);
   const old = (): boolean => now().late || others(now()).length > 0, empty = (): boolean => !now().ran;
   const look = (): void => { void run(a, untrack(shown), false); };
-  const open = (): void => { void openIt(untrack(() => p.tab), a, (why) => p.fails(why)); };
+  const open = (ran = false): void => { void openIt(untrack(() => p.tab), a, (why) => p.fails(why), ran); };
   // what is small or kept is there without a click, a page at a time
   createEffect(() => { const s = now(); return Boolean(holds() && !s.busy && !s.waits && !s.why && lacking(s, shown()).length); }, (need) => { if (need) queueMicrotask(look); });
-  createEffect(() => now().busy, (busy) => { if (!busy) queueMicrotask(open); });  // also after a run: a file may have changed meanwhile
+  createEffect(() => now().busy, (busy) => { const ran = before && untrack(now).asked; before = busy; if (!busy) queueMicrotask(() => open(ran)); });  // also after a run: a file may have changed meanwhile
   onSettled(() => {
     const size = new ResizeObserver(() => { if (area?.clientWidth) { setBox({ w: area.clientWidth, h: area.clientHeight }); flush(); } });
     if (area) size.observe(area);
