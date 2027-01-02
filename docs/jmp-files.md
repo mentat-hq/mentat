@@ -79,6 +79,9 @@ buttons start other scripts or analyses of their own, one file per button. Plain
 - **Texts and numbers in the menu's variables** reach the scripts that it starts, such as a connection: all of them, or only `::names` after `Names Default To Here( 1 )`. One that any button sets doesn't, and neither do functions.
 - **It asks in the terminal** what the script doesn't say. A server or ODBC source is asked once for all scripts, and in WSL the place where Windows says that the source leads is offered as the answer (`odbc.py`), unless the script names a server beside it, a table's file and a column's kind for each
   script by itself. Without a terminal it prints each question with the `--answer NAME=ANSWER` that settles it, and writes no file while one is open.
+- **It counts** how much was carried over (`src/mentat/erg/jslcount.py`): "18 of 20 steps converted (90%). Left out: lines 14, 31." A step gets data, changes it, works out a statistic, draws a chart or writes
+  a file. Comments, windows, prints, names and selections are none, but whatever was left out counts as one. A step that is there without some of it, such as a chart without its points, is named as "only in part", and then there is
+  no 100%. There is no count when the script runs something that can't be read. It says nothing about whether the numbers are JMP's.
 - **It tells** what each file lacks of its script, two scripts that read files of one name from different folders, a password that stood in a script, and a database that `mentat run` can't read yet.
 - **A file that is there stays.** One from the same script and button is replaced only with `--replace`, which keeps its `id` and the older file as `NAME.mentat.old`. A stranger's file of that name isn't touched: the new one gets a number.
 

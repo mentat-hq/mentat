@@ -64,6 +64,10 @@ class Found:
     letters: int = 0  # of the scripts that it includes
     understood: int = 0  # statements, of which `partly` have a line in left_out or open
     partly: int = 0
+    script: Script | None = field(default=None, repr=False)
+    ran: list[Node] = field(default_factory=list, repr=False)  # the statements that were understood, for jslcount.py
+    skipped: list[Node] = field(default_factory=list, repr=False)  # and those that weren't
+    uncounted: bool = False  # it runs something that isn't there to be read, so nobody knows how much there is
 
     @property
     def statements(self) -> int:
@@ -292,7 +296,7 @@ class Reader:
 
     def go(self, press: tuple = ()) -> Found:
         """`press`: which buttons of a menu are pressed, as `menu` names them. Without it the analyses that a menu starts stand only there."""
-        self.press = press
+        self.press, self.found.script = press, self.script
         for node in self._merged(self.script.statements):
             self.run(node)
         while self.later:
@@ -345,6 +349,7 @@ class Reader:
                 raise No("which way it goes is only known when the script runs")
             self.found.understood += 1
             self.found.partly += self.part
+            self.found.ran.append(node)
             self.turn += 1
         except No as e:
             for back in reversed(self.undo):
@@ -365,10 +370,12 @@ class Reader:
         self._runs(node, True)
         for n in parses:
             self.told.pop(n.start, None)
+        self.found.skipped.append(node)
         self.found.unread.append({"line": self.script.line(node), "text": self.script.source(node), "why": why, "statements": _size(node)})
 
     def _forget(self, node: Node) -> None:
         if hidden := next((n for n in node.all() if n.calls("parse") and not self._told(n)[1] or n.kind == "unread" and "parse" in self.script.loose(n)[0]), None):
+            self.found.uncounted = True
             self.leave(f"What does the script run here: {self.script.source(hidden, 80)}? It is made while it runs, and it can change what comes after.", ask=True)
         gap = Gap(self.script.source(node, 80))
         for name in self._sets(node):
@@ -1013,6 +1020,7 @@ class Reader:
         return True
 
     def _not_read(self, file: str) -> object:
+        self.found.uncounted = True
         self.leave(f"What does {file} do? The script runs it first, and it can change what comes after.", ask=True)
         return Gap(file)
 

@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, jmp, odbc
+from . import analysis, data, duck, fetched, jmp, jslcount, odbc
 from .jslbase import Library, file_name, path_key
 from .jslfile import Made, _fits, convert_menu
 from .readonly import ReadError
@@ -313,6 +313,8 @@ def _tell(out: dict[str, Made], said: list[str], left: list[Question], folder: P
             if new and not made.open and all(b.partition("/")[0] in fetched.KINDS for b in bases):
                 ready.append(path)
             print(f"  {clean(made.name)}: {clean(str(path))}" + (f" ({how})" if how else ""))
+            if steps := jslcount.count(made.found, f):
+                print(f"    {clean(str(steps))}")
         elif made.found.menu:
             print(f"  {clean(entry)}, the menu itself")
         else:
