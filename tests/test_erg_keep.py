@@ -8,7 +8,7 @@ import pytest
 from jeepney import DBusAddress, HeaderFields, MessageType, Parser, new_error, new_method_return, new_signal
 from jeepney.io import blocking
 
-from mentat.erg import keep
+from mentat.erg import keep, winsql
 
 STORE = os.environ.get("MENTAT_TEST_STORE", "")  # read here, since each test starts without mentat's variables
 NAME, SECRET = "snowflake acme token", 'S3cr"et\r\nä'
@@ -99,6 +99,9 @@ class Store:
 def store(tmp_path, monkeypatch, request):
     monkeypatch.setattr(keep, "_known", {})
     monkeypatch.setattr(keep, "_again", 0.0)
+    monkeypatch.setattr(keep, "_later", 0.0)
+    monkeypatch.setattr(keep, "detect_os", lambda: "linux")
+    monkeypatch.setenv("HOME", str(tmp_path))
     if request.node.name == "test_a_real_store":
         monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", STORE)
         yield None
@@ -216,6 +219,96 @@ def test_the_usual_place_of_the_bus_counts(store, monkeypatch):
     keep.put(NAME, SECRET)
     again()
     assert keep.find(NAME) == SECRET
+
+
+# Turns the text round and writes it in hex, which is enough to see that nothing is kept as it was
+POWERSHELL = """#!/usr/bin/env python3
+import pathlib, sys, time
+here = pathlib.Path(__file__).parent
+with open(here / "calls", "a") as f: f.write(" ".join(sys.argv[1:]) + "\\n")
+text = sys.stdin.read().strip()
+if (here / "slow").exists(): time.sleep(20)
+if (here / "blocked").exists(): sys.exit("blocked: " + text)
+print(bytes.fromhex(text).decode()[::-1] if "ConvertTo-SecureString;" in sys.argv[-1] else text[::-1].encode().hex())
+"""
+
+
+@pytest.fixture
+def windows(store, tmp_path, monkeypatch):
+    """WSL: no store on the bus, and Windows' PowerShell."""
+    store.there = False
+    exe = tmp_path / "powershell.exe"
+    exe.write_text(POWERSHELL)
+    exe.chmod(0o755)
+    monkeypatch.setattr(winsql, "_WINDOWS", str(exe))
+    monkeypatch.setattr(keep, "detect_os", lambda: "wsl")
+    return tmp_path
+
+
+def test_in_wsl_windows_encrypts_it(windows):
+    assert keep.put(NAME, "an older one") and keep.put(NAME, SECRET)
+    again()
+    assert keep.find(NAME) == SECRET and keep.find("snowflake other token") is None
+    [at] = (windows / ".local/share/mentat/kept").iterdir()
+    assert at.stat().st_mode & 0o777 == 0o600 and at.parent.stat().st_mode & 0o777 == 0o700 and "S3cr" not in at.read_text()
+    assert "S3cr" not in (calls := (windows / "calls").read_text()) and "acme" not in calls
+    keep.drop(NAME, "an older one")
+    assert keep.find(NAME) == SECRET
+    keep.drop(NAME, SECRET)
+    assert keep.find(NAME) is None and not at.exists()
+
+
+def test_in_wsl_it_is_on_the_disk_before_it_takes_its_place(windows, monkeypatch):
+    done, sync, replace = [], os.fsync, os.replace
+    monkeypatch.setattr(os, "fsync", lambda fd: (sync(fd), done.append(os.fstat(fd).st_size > 64)))
+    monkeypatch.setattr(os, "replace", lambda a, b: (replace(a, b), done.append("replaced")))
+    assert keep.put(NAME, SECRET) and done == [True, "replaced"]
+
+
+def test_in_wsl_one_secret_is_no_other(windows):
+    keep.put(NAME, SECRET)
+    os.replace(keep._sealed(NAME), keep._sealed("another"))
+    assert keep.find("another") is None
+
+
+def test_in_wsl_a_brief_one_costs_no_call(windows):
+    assert not keep.put(NAME, SECRET, brief=True) and keep.find(NAME) == SECRET and not (windows / "calls").exists()
+    again()
+    assert keep.find(NAME) is None
+
+
+def test_a_store_that_comes_later_takes_the_place_of_what_windows_encrypted(windows, store):
+    assert keep.put(NAME, "an old one")
+    store.there = True
+    assert keep.put(NAME, SECRET) and not keep._sealed(NAME).exists()
+
+
+def test_a_sign_in_of_another_window_stays_while_an_old_one_is_looked_at(windows, monkeypatch):
+    assert keep.put(NAME, "an old one")
+    real = keep._windows
+
+    def slow(script, text):
+        said = real(script, text)
+        keep._sealed(NAME).write_text("a new one")
+        return said
+    monkeypatch.setattr(keep, "_windows", slow)
+    keep.drop(NAME, "an old one")
+    assert keep._sealed(NAME).read_text() == "a new one"
+
+
+@pytest.mark.parametrize("how", ["blocked", "gone", "slow"])
+def test_where_windows_does_not_answer_it_is_known_until_mentat_ends(windows, monkeypatch, how):
+    monkeypatch.setattr(keep, "_WAIT", 1)
+    (windows / "powershell.exe").unlink() if how == "gone" else (windows / how).touch()
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    start = time.monotonic()
+    assert not keep.put(NAME, SECRET) and not keep.put(NAME, SECRET) and keep.find(NAME) == SECRET
+    assert time.monotonic() - start < 2.5 and not (windows / ".local").exists()
+
+
+def test_a_computer_that_is_not_wsl_never_asks_windows(windows, monkeypatch):
+    monkeypatch.setattr(keep, "detect_os", lambda: "linux")
+    assert not keep.put(NAME, SECRET) and not (windows / "calls").exists()
 
 
 @pytest.mark.skipif(not STORE, reason="only where MENTAT_TEST_STORE is the DBUS_SESSION_BUS_ADDRESS of a real store")
