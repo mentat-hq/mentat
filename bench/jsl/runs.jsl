@@ -1,0 +1,11 @@
+// furnace runs since November 9; started and stopped are JMP date-times, saved as plain numbers
+dt = Open( "runs.csv" );
+dt << New Column( "day", Character, "Nominal", Formula( Format( :started, "yyyy-mm-dd" ) ) );
+dt << New Column( "hours", Numeric, "Continuous", Formula( (:stopped - :started) / In Hours( 1 ) ) );
+dt << Run Formulas;
+
+rows = dt << Get Rows Where( :started >= Date DMY( 9, 11, 2026 ) );
+new = dt << Subset( Rows( rows ), Columns( :run, :day, :hours, :peak_c ), Output Table( "new runs" ) );
+new << Save( "new_runs.csv" );
+
+new << Bivariate( Y( :peak_c ), X( :hours ), Fit Line( 1 ) );
