@@ -1,5 +1,4 @@
-// Every menu that extension.js opens in VS Code, with the same choices. What a menu chooses goes to mentat as its own
-// message (/mnt/project-files/web-page/messages.md) or to the panel, as extension.js sent it.
+// Every menu of the page. What a menu chooses goes to mentat as its own message, or to the panel.
 import { createSignal } from "solid-js";
 import { askText, confirm, notice, pick, pickFolder } from "./Dialogs";
 import type { Button, Item } from "./Dialogs";
@@ -36,7 +35,7 @@ async function mainMenu(): Promise<void> {
   const what = await one({ title: "mentat", hint: "Type to find", items: [
     { value: "starters", icon: "starts", label: "Starters…", about: "add, pin, hide" },
     { value: "rollback", icon: "reset", label: "Rollback", about: "last turn" },
-    { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },  // a button on VS Code's title row
+    { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },
     { value: "stats", icon: "stats", label: "Stats for nerds", about: "speed, VRAM" },
     { value: "log", icon: "log", label: "Worker log", about: "last run" },
     { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" },
@@ -114,9 +113,7 @@ async function agentRules(): Promise<void> {
 
 // ---- starters ----
 const editFile = (path: string): void => { editing = true; post({ type: "editor_open", path }); };
-const EDITOR = ["explain-file", "write-tests", "fix-problems"];  // mentat's own that ask about VS Code's open file: also in dialogs.css
-async function startersMenu(given: Rec[]): Promise<void> {
-  const all = given.filter((c) => !EDITOR.includes(str(c.id)) || (str(c.source) || "default") !== "default");
+async function startersMenu(all: Rec[]): Promise<void> {
   const files = new Map(all.map((c) => [str(c.id), str(c.file)]));
   const items = (): Item[] => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all.map((c): Item => {
     const id = str(c.id), file = str(c.file), pin = c.pin === true || pinned().includes(id), off = hidden().includes(id);
@@ -241,7 +238,6 @@ function menuButton(): void {
 export function mountMenus(): void {
   mountLook();
   local("task", (m) => { if (!m.queued) runs(); return false; });  // only looked at
-  local("show_chat", () => {});
   window.addEventListener("DOMContentLoaded", menuButton);
   hear("ready", (m) => { root = str(m.root) || root; });
   hear("sessions", (m) => { setPast(recs(m.sessions)); });
@@ -272,7 +268,4 @@ export function mountMenus(): void {
   hear("restored", (m) => { const last = recs(m.run).findLast((e) => e.type === "open_preview"); if (last) preview(last); });
   local("run_in_terminal", (m) => { void copy(str(m.command)); });
   local("host_terminal", (m) => { if (HOST.test(str(m.alias))) void copy("ssh " + str(m.alias)); });
-  // What only VS Code had: its open file, its sections and tabs. dialogs.css hides the buttons that did nothing else.
-  for (const type of ["attach_context", "chats", "show_chats", "swap_sides", "follow", "panel_big", "panel_focus", "details", "details_act", "details_show", "worker_event", "open_worker"])
-    local(type, () => {});
 }

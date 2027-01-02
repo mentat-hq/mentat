@@ -2,7 +2,7 @@ import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 
 // Draws a value, changes it, clicks it, and returns what the page showed each time. The recipe solid-loads runs it on
-// every page: a script that VS Code blocks fails without a word.
+// every page: a script that the page's policy blocks fails without a word.
 export function draws(): string {
   const [n, setN] = createSignal(1);
   const box = document.createElement("div"), shown: string[] = [];

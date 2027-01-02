@@ -6,7 +6,7 @@
 body.set-open #settingsPage { display: block; }
 
 #settingsPage {
-/* faded into the panel's own colour, so no dark block stands out beside VS Code's own parts */
+/* faded into the panel's own colour, so no dark block stands out beside the page's other parts */
 display: none; position: fixed; inset: 0; z-index: 70; overflow: clip; container-type: size; font-size: 13px;
 background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
 & button:not(:where(.turn-rail *)) { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }  /* the rail's preview looks as in the chat */
@@ -37,7 +37,6 @@ background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent
 :is(.tab, .bar-end .bar-btn):hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .tab[aria-selected="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .tab[aria-selected="true"] svg { color: var(--vscode-foreground); }
-body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pressed="true"]) { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
 :is(.tab, .bar-end .bar-btn):focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
 &.quiet .tab:focus-visible { outline: none; }  /* Settings.tsx land() */
 .tab[data-sec="sec-build"] { margin-top: 17px; }
@@ -198,9 +197,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .chips-turn button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
 .chips-turn svg { display: block; width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); margin: auto; }
 
-.reload-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mode-soft); visibility: hidden; }
-.reload-note.on { visibility: visible; }
-
 /* A choice sits at the right end of its row; what it means is its hover text. */
 .row.wide:has(.seg) .label { min-height: 30px; }
 .row.wide .seg { position: absolute; right: 0; top: 0; margin: 0; }
@@ -238,7 +234,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .combo-opt.on { color: var(--vscode-foreground); font-weight: 600; }
 .combo-empty { padding: 4px 8px; opacity: 0.6; font-size: 12px; }
 
-/* version row: read-only mono chip, amber when the running agent lags the extension */
+/* version row: read-only mono chip, amber when the running agent lags the installed one */
 .ver {
   display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 6px;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-soft);

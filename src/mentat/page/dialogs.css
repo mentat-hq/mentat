@@ -149,12 +149,6 @@
 @media (max-width: 899px) { #notices .dn.high { top: 38px; } }  /* under the strip with the buttons (left.css) */
 @media (prefers-reduced-motion: reduce) { #notices .dn-shine { display: none; } #notices .dn-sign > svg:first-child { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #notices .dn-bar.unknown i { animation: none; width: 100% !important; opacity: .5; } }
-body.vscode-high-contrast :is(#dialogs .dl-row.on) { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
-
-/* What only VS Code had. The + menu's open file and selection, the starters that need them, the eye that followed edits in
-   an editor, a worker's own editor tab. */
-:is(#addFileBtn, #addSelBtn, #followEye, .wk-pop) { display: none !important; }
-.starter:is([data-tip^="The file open in the editor"], [data-tip^="Tests for the open file"], [data-tip^="Errors and warnings from VS Code"]) { display: none; }
 
 /* The model's name is the way to mentat's menu here. */
 #serverBtn { cursor: pointer; border-radius: 6px; }

@@ -62,19 +62,21 @@
     {"js": "(() => { const p = window.__slide; return Math.round(p.y[0]) + ' to ' + Math.round(p.y.at(-1)) + ' px in ' + Math.round(p.t1 - p.t0) + ' ms, logo at ' + [...p.logo]; })()"},
     {"assert": "(() => { const p = window.__slide, y = p.y; return y.every((v, i) => !i || v >= y[i - 1] - 0.5) && new Set(y).size > 3 && y.at(-1) > y[0] + 100 && p.t1 - p.t0 < 400 && p.logo.size === 1 && !document.querySelector('.welcome') && document.querySelector('.model-line').getBoundingClientRect().bottom >= innerHeight - 6; })()", "msg": "the first message slides the box down once, in about 200 ms, and the logo fades without moving"},
     {"wait": "!s.busy && s.messages.some((m) => m.text === 'OK.')", "timeout": 15000},
-    {"js": "document.body.classList.add('vscode-reduce-motion'); window.__mentat.send('/clear')"},
+    {"calm": true},
+    {"js": "window.__mentat.send('/clear')"},
     {"wait": "!!document.querySelector('.welcome')"},
     {"js": "window.__mentat.send('third chat'); window.__jump = !document.querySelector('.welcome') && !document.querySelector('body > .composer-wrap').getAnimations().length && document.querySelector('.model-line').getBoundingClientRect().bottom >= innerHeight - 6"},
     {"assert": "window.__jump", "msg": "reduced motion: the box is at the bottom at once, with no slide"},
     {"wait": "!s.busy && s.messages.some((m) => m.text === 'OK.')", "timeout": 15000},
     {"js": "window.__mentat.send('/clear')"},
     {"wait": "s.recent.includes('third chat')"},
+    {"calm": false},
     {"js": "window.__same = true"},
     {"reload": true},
     {"wait": "s.recent.length > 0", "timeout": 10000},
     {"settle": true},
     {"js": "window.__moved = null; new PerformanceObserver((l) => { window.__moved = l.getEntries().flatMap((e) => e.sources.map((x) => { const n = x.node && (x.node.closest ? x.node : x.node.parentElement); return n && n.closest('.welcome, .mode-strip, .model-line, #composerCard') ? (n.id || n.className) + ' ' + Math.round(x.previousRect.top) + '>' + Math.round(x.currentRect.top) : ''; })).filter(Boolean); }).observe({ type: 'layout-shift', buffered: true })"},
     {"sleep": 200},
-    {"assert": "window.__same || !window.__moved || !window.__moved.length", "msg": "loading mentat moved the screen (real VS Code has no reload step, so nothing to check there)"}
+    {"assert": "window.__same || !window.__moved || !window.__moved.length", "msg": "loading mentat moved the screen"}
   ]
 }

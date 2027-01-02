@@ -7,19 +7,18 @@ import { post, save } from "./host";
 import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting, workerView } from "./jobs";
 import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy, settleReply, submitTask } from "./run";
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
-import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
 import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
-import { cxOpen, onContext } from "./views/Context";
-import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
+import { onContext } from "./views/Context";
+import { ovNewChat } from "./views/Overview";
 import { chatsAct, listChats, onSessions, takeKeyboard } from "./views/Side";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { onAutoMenu, onHandsOffAdded, onHandsOffMenu } from "./views/ModePop";
 import { setModel } from "./views/ModelMenu";
-import { setFollowing, setIncognito, updatePlanBtn } from "./views/ModeStrip";
+import { setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
 import { reportHtml } from "./views/Report";
 import { closeSettings, onSettings, openSettings } from "./views/Settings";
@@ -29,9 +28,8 @@ import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote, showWelcome } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
 import { look, newLine, replay } from "./fresh";
-import { notify, seen } from "./notify";
 
-// Every message from the extension host, by type.
+// Every message from mentat and from the page's other parts (app/host.ts tell), by type.
 
 const { renderMarkdown } = window.mentatMd;
 
@@ -47,20 +45,15 @@ export function on(ev: Msg): void {
   switch (ev.type) {
     case "hosts": onHosts(ev); return;
     case "ssh_activity": onSshActivity(ev); return;
-    case "ssh_job_end": return;  // the extension shows a notice when the panel is hidden
+    case "ssh_job_end": return;
     case "context": case "context_changed": onContext(ev); return;
     case "settings": onSettings(ev.msg); return;
-    case "details": onDetails(ev); return;
-    case "details_act": onDetailsAct(ev.key); return;
-    case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;
     case "diff_shown": put((x) => { x.shownDiff = ev.id; }); return;
     case "run_shown": put((x) => { x.shownRun = ev.mid; }); return;
     case "run_changes": onRunChanges(ev); return;
-    case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
-    case "looking": look(ev.on); if (ev.on) seen(); return;
-    case "notify": notify(ev.title, ev.text, ev.ended); return;
+    case "looking": look(ev.on); return;
   }
   v.lastEventAt = Date.now();
   if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && (ev.gone || ev.type === "cancelled" && ev.back)) v.clearsDrawn = 0;  // no "cleared" comes any more
@@ -85,9 +78,7 @@ export function on(ev: Msg): void {
       } else { if (ev.first !== undefined) setFirst(ev.first); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
-    case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
-    case "keyboard": takeKeyboard(ev.late); return;
-    case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
+    case "keyboard": takeKeyboard(); return;
     case "rail_style": onRailStyle(ev.value); break;
 
     case "starters": onStarters(ev); break;
@@ -96,8 +87,6 @@ export function on(ev: Msg): void {
     case "attach_image": if (ev.b64) void addPendingImage(ev.b64); break;
     case "insert_input": closeSettings(); dropFirst(); setInput(ev.text, true); toInput(); break;
     case "run_init": setInput("/init"); sendTask(); break;
-    case "open_allow": closeSettings(); openAllow(); break;
-    case "allow_list": onAllowList(ev); break;
     case "hands_off_menu": onHandsOffMenu(ev); break;
     case "hands_off_added": onHandsOffAdded(ev); break;
     case "auto_menu": onAutoMenu(ev); break;
@@ -142,7 +131,6 @@ export function on(ev: Msg): void {
       break;
     }
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;
-    case "split_closed": put((x) => { x.editorJob = 0; }); break;
     case "secret_found": onSecret(ev); break;
     case "touched": window.mentatMd.addFile(ev.path); break;
     case "info": onInfo(ev.text || ""); break;
@@ -164,8 +152,8 @@ export function on(ev: Msg): void {
       break;
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
-    case "skipped": skipCard(ev.id); seen(); break;
-    case "card_answered": typedAnswer(ev); seen(); break;
+    case "skipped": skipCard(ev.id); break;
+    case "card_answered": typedAnswer(ev); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
@@ -255,7 +243,7 @@ function onRewound(ev: Ev<"rewound">): void {
   setPastJobs(ev.chat);
   remember(ev.text || "");
   if (ev.note) add({ k: "rewound", text: ev.note.charAt(0).toUpperCase() + ev.note.slice(1) });
-  submitTask(ev.text || "", ev.images ?? [], "");
+  submitTask(ev.text || "", ev.images ?? []);
 }
 function onModeNote(ev: Ev<"mode_note">): void {
   // On the new chat screen it must not start a chat: it shows for a moment in place of the tagline.

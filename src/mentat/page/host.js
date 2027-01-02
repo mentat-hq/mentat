@@ -1,6 +1,6 @@
 "use strict";
-// What VS Code's webview gives the panel, for mentat's own page: the panel's screens (ui/src) run here unchanged.
-// It enters with the one-time code behind the # (src/mentat/web.py), sends the panel's messages and hands it mentat's.
+// The door between the panel's screens (ui/src) and mentat. It enters with the one-time code behind
+// the # (src/mentat/web.py), sends the panel's messages and hands it mentat's.
 (() => {
   const KEY = "mentat-key", STATE = "mentat-state", MOST = 32 * 1024 * 1024;  // MAX_BODY in web.py
   const code = location.hash.slice(1);
@@ -109,7 +109,7 @@
 
   window.acquireVsCodeApi = () => ({
     postMessage(msg) {
-      if (window.mentatPage?.take(msg)) return;  // what VS Code itself did for the panel: menus, files, the chats' list (ui/src/app)
+      if (window.mentatPage?.take(msg)) return;  // what the page does by itself: menus, files, the chats' list (ui/src/app)
       const body = JSON.stringify(msg);
       if (new Blob([body]).size > MOST) {
         tell({ type: "error", text: "That message is too big. Attach fewer or smaller pictures." });

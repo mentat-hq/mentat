@@ -1,13 +1,11 @@
-// The column beside the chat, and what mentat's section of VS Code's Explorer shows and does (chats.js draws it).
+// The column beside the chat, and what the left side (app/Left.tsx) shows and does.
 import { createSignal, flush } from "solid-js";
 import type { ChatRow } from "../../shared/chats";
 import { byId, watch } from "../../shared/dom";
-import { isKey } from "../../shared/keys";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { focusFirst } from "../first";
 import { emptyChat } from "../run";
-import { inTab, isDetails } from "../place";
 import { all, put, s } from "../store";
 import { input, nextMode, stopRun } from "./Composer";
 import { chat } from "./Log";
@@ -65,18 +63,12 @@ export function onSessions(ev: Ev<"sessions">): void {
 // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
 export function turnChats(on: boolean): void {
   if (on) put((x) => { if (x.chatNow) x.chatNow.ts = Date.now() / 1000; });
-  if (on) listChats(); else if (!isDetails) askChats();
+  if (on) listChats(); else post({ type: "list_sessions" });
 }
-const askChats = (): void => post({ type: "list_sessions" });
 
 const free = (): boolean => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
-let had = document.hasFocus();  // has this page had the keyboard since it loaded?
-let finding = false;  // Ctrl+F: VS Code's find box hands the keyboard to the page for a moment at each match, and sometimes leaves it here
-/** VS Code can stop at the frame around this page, which then never hears that it has the keyboard.
- *  late: sent once the page is up. By then the person can be in VS Code's find box, which keeps the keyboard. */
-export function takeKeyboard(late = false): void {
-  if (late && (had || document.hasFocus())) return;
-  finding = false;
+/** The keyboard comes back to the page, and to the message box unless something else has it. */
+export function takeKeyboard(): void {
   window.focus();
   if (free()) { focusFirst(); input.focus(); }
 }
@@ -94,7 +86,7 @@ function openChat(id: string): void {
   if (s.busy) return;  // the agent would only do it when the run ends
   closeSettings(); post({ type: "load_session", id }); input.focus();
 }
-/** A click in mentat's section of VS Code's Explorer. */
+/** A click on the left side, or a shortcut (app/keys.ts). */
 export function chatsAct(act: string, id: string): void {
   if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id);
   else if (act === "mode") nextMode(); else if (act === "stop") stopRun(); else if (act === "last") chat.step(-1); else if (act === "next") chat.step(1);
@@ -102,38 +94,7 @@ export function chatsAct(act: string, id: string): void {
 
 export function mountSide(): void {
   window.addEventListener("mentat-side", sideSync);  // a file opened or closed
-  if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
+  watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
   byId("swapSides").onclick = () => post({ type: "swap_sides" });
-  const show = byId("showChats");
-  show.dataset.tip = "Show chats (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")";
-  show.onclick = () => post({ type: "show_chats" });
-  // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
-  for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
-  window.addEventListener("focus", () => { had = true; });
-  if (document.hasFocus()) post({ type: "panel_focus", on: true });
-  if (inTab) {  // a tab that gets the keyboard hands it to the message box, unless a click brought it
-    let clicked = 0;
-    window.addEventListener("pointerdown", () => { clicked = Date.now(); finding = false; }, true);
-    window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && isKey(e, "f")) finding = true;
-      else if (e.key === "Escape") finding = false;
-    }, true);
-    // The page isn't told when the find box closes, so while finding is set typing brings the message box back. Enter doesn't:
-    // it can be meant for the next match, and would send.
-    window.addEventListener("keydown", (e) => {
-      const text = e.key.length === 1 && (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState("AltGraph"));
-      const paste = (e.ctrlKey || e.metaKey) && isKey(e, "v");
-      if (!finding || e.defaultPrevented || !(text || paste) || document.activeElement !== document.body || settingsOpen()) return;
-      finding = false;
-      input.focus();
-    });
-    const take = () => setTimeout(() => { if (document.hasFocus() && !finding && free() && Date.now() - clicked > 200) input.focus(); }, 60);
-    window.addEventListener("focus", take);
-    take();
-  }
-  // Does mentat most likely fill the window? Then VS Code opens no diff by itself: any editor that opens would shrink it.
-  const bigMq = matchMedia("(min-width: 900px)");
-  const tellHost = () => post({ type: "panel_big", on: bigMq.matches });
-  tellHost();
-  bigMq.addEventListener("change", tellHost);
+  byId("showChats").onclick = () => post({ type: "show_chats" });
 }

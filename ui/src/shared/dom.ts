@@ -11,8 +11,8 @@ export function byId(id: string, kind: new () => HTMLElement = HTMLElement): HTM
   return e;
 }
 
-/** Reduced motion: the system's setting, or VS Code's own. */
-export const lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Reduced motion: the system's setting. */
+export const lessMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The element an event started in or under, by selector. */
 export function closest(e: Event, sel: string): HTMLElement | null {

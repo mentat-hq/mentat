@@ -180,7 +180,7 @@ export function mountLeft(): void {
   window.addEventListener("load", () => {
     const show = document.getElementById("showChats");  // gone with the rest when mentat has already stopped (host.js)
     if (!show) return;
-    show.dataset.tip = "Show chats";  // the panel's tip names VS Code's shortcut
+    show.dataset.tip = "Show chats";
     tell({ type: "keyboard" });
   }, { once: true });
 }

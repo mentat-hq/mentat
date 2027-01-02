@@ -2,8 +2,6 @@
      live line and composer are the main chat's own parts (ui/src/shared/chat), styled by panel.css and rail.css; this file
      only adds the header, the steps card, the tool lines and the model label. Every row has a fixed height; command
      output is a fixed 3-line tail; calls and thoughts are folded. */
-  body.worker-page { font-size: 12.5px; }
-  body.worker-page #wkRoot { flex: 1 1 auto; min-height: 0; }
   .wk { display: flex; flex-direction: column; min-height: 0; min-width: 0; container-type: inline-size;
     background: var(--vscode-sideBar-background); }
   .wk-head button { flex-shrink: 0; width: var(--m-btn-s); height: var(--m-btn-s); padding: 0; border: 0; border-radius: var(--m-r-s); background: none;

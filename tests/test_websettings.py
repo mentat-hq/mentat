@@ -182,11 +182,11 @@ def test_a_command_that_mentat_runs_changes_nothing(host, monkeypatch, around): 
 
 
 def test_the_allowed_commands(host):  # noqa: F811
-    assert answer(host, "allow_list", {"type": "get_allow"}) == {"type": "allow_list", "items": [], "pending": False}
-    got = answer(host, "allow_list", {"type": "set_allow", "items": [" docker  compose ps ", "docker compose ps", "", "make test"]})
-    assert got["items"] == ["docker compose ps", "make test"]
-    assert json.loads((settings.folder() / "access.json").read_text())["allowed_commands"] == got["items"]
-    assert answer(host, "allow_list", {"type": "set_allow", "items": "rm"})["items"] == got["items"]
+    ask(host, {"type": "ready"})
+    ask(host, {"type": "set", "key": "allowCommands", "value": [" docker  compose ps ", "docker compose ps", "", "make test"]}, "saved")
+    got = rows(host)["allowCommands"]["value"]
+    assert got == ["docker compose ps", "make test"]
+    assert json.loads((settings.folder() / "access.json").read_text())["allowed_commands"] == got
 
 
 def test_the_start_with_the_computer_is_hidden_where_it_cannot_be(host, monkeypatch):  # noqa: F811

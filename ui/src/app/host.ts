@@ -1,5 +1,5 @@
-// The door between the page's own parts (this folder), the panel (../panel) and mentat behind them. The panel posts the same
-// messages as in VS Code; page/host.js offers each one here first. What a part takes with local() never reaches mentat.
+// The door between the page's own parts (this folder), the panel (../panel) and mentat behind them. page/host.js offers
+// each message of the panel here first. What a part takes with local() never reaches mentat.
 // Only this file uses "as": it is where untyped messages come in.
 export interface Msg { type: string; [field: string]: unknown }
 type On = (m: Msg) => void;
@@ -14,7 +14,7 @@ let ids = 0;
 window.mentatPage = { take(m) {
   return (locals.get((m as Msg).type) ?? []).some((on) => on(m as Msg) !== false);
 } };
-/** Takes over a message that the panel meant for VS Code. false from on: not this one, it goes to
+/** Takes over a message of the panel. false from on: not this one, it goes to
  *  the taker before it, then to mentat: the last to ask comes first. */
 export function local(type: string, on: Take): void { locals.set(type, [on, ...(locals.get(type) ?? [])]); }
 
