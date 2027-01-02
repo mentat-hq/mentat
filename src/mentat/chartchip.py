@@ -67,12 +67,15 @@ def cut(agent, gone: list[dict]) -> None:
 def made(ui, agent, msg: dict, conductor=None) -> None:
     """The page's chart_made {chart}. Also while a task runs."""
     chart = msg["chart"]
-    try:  # so that it can say later that the file has changed
-        chart = chart | {"was": chartpage.mark(chartpage._file(agent, conductor, chart["path"]))}
+    try:
+        file = chartpage._file(agent, conductor, chart["path"])
     except (duck.DataError, OSError, ValueError):
-        pass
-    if any(chart in (m.get("charts") or []) for m in agent._visible_messages()):  # the same one again
-        return
+        file = None
+    for old in (c for m in agent._visible_messages() for c in m.get("charts") or []):
+        if {**old, "was": 0} == {**chart, "was": 0} and not (file and chartpage._changed(file, old.get("was"))):  # the same one again
+            return
+    if file:
+        chart = chart | {"was": chartpage.mark(file)}  # so that it can say later that the file has changed
     note = {"id": f"chart{time.time_ns()}", "text": "", "charts": [chart]}
     with agent.save_lock, agent.chat_record.lock:
         _waiting(agent).append((agent.chat_record.data["id"], not any(map(seen, agent.messages[1:])), note))

@@ -166,7 +166,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     steps = _steps(y, x, group, one, table, ask) if timed else {}  # of all rows, so that no filter changes the step
     groups = table.columns[group].different if group and x else 1
     able = {"trend": [s for s, n in steps.items() if s != EACH], "line": [s for s, n in steps.items() if s != EACH or n <= DRAWN], "control": [s for s, n in steps.items() if n >= FEW and (s != EACH or n <= DRAWN)],
-            "bar": [s for s, n in steps.items() if (s != EACH or len(steps) == 1) and n * groups <= GROUPS or s != EACH and n > GROUPS and not y]}  # more bars than that are drawn as lines, and with a y that is what "line" does
+            "bar": [s for s, n in steps.items() if (s != EACH or len(steps) == 1) and n * groups <= GROUPS or (s != EACH or table.columns[x].per == "quarter") and n > GROUPS and not y]}  # more bars than that are drawn as lines, and with a y that is what "line" does
     if timed and group:  # the columns of a heatmap are those of all groups together
         able["heatmap"] = [s for s, n in _steps(y, x, None, one, table, ask).items() if s != EACH and n <= MANY]
     if steps and not able["trend"]:  # all within an hour

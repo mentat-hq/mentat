@@ -254,7 +254,8 @@ def _number(name: str, table: data.Table, others: str, card: dict, mine: list, e
         return None, lambda rows: said | {"edges": [], "counts": []}
     edges = [low + i for i in range(int(high - low) + 2)] if c.whole and high - low < BARS and max(abs(low), abs(high)) < 9e15 else plot.ticks(low, high, BARS)  # a bar for each
     step, bars = edges[1] - edges[0], len(edges) - 1
-    at = f"least({bars - 1}, greatest(0, floor(({duck.name(name)}::DOUBLE - {edges[0]!r}) / {step!r} + 1e-9)))::INT"
+    near = max(1e-9, 4 * math.ulp(max(abs(low), abs(high))) / step)  # a value on an edge starts its bar, also where the values differ only in their last digits
+    at = f"least({bars - 1}, greatest(0, floor(({duck.name(name)}::DOUBLE - {edges[0]!r}) / {step!r} + {near!r})))::INT"
 
     def read(rows: list[dict]) -> dict:
         n = {r["b"]: r["n"] for r in rows}

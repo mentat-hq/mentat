@@ -128,7 +128,9 @@ def test_an_unchanged_file_opens_without_warning_and_odd_rows_mark_changes(tmp_p
     chartbuild.start(a.ui, a, None, asked)
     chartbuild.start(a.ui, a, None, asked)
     [saved] = a._visible_messages()[-1]["charts"]
-    os.utime(f, ns=(1, 1))
+    os.utime(f, ns=(1, 1))  # as git does
+    chartbuild.start(a.ui, a, None, asked)
+    assert a._visible_messages()[-1]["charts"] == [saved] and len([m for m in a._visible_messages() if m.get("charts")]) == 1
     a.ui.sent.clear()
     chartpage.message(a.ui, a, None, {"id": "p-1", **saved})
     assert a.ui.sent[-1]["changed"] is False and a.ui.sent[-1]["title"] == saved["head"]

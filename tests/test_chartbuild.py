@@ -190,6 +190,8 @@ def test_quarters_draw_bars_up_to_twenty_and_refuse_more(place):  # noqa: F811
     (place / "many_q.csv").write_text("qtr,v\n" + "\n".join(many) + "\n")
     over = built(place, "many_q.csv", kind="bar", x="qtr", y="v")
     assert over["kinds"]["bar"] == "more than 20 bars" and over["kind"] == "line"
+    counts = built(place, "many_q.csv", kind="bar", x="qtr")
+    assert counts["kind"] == "bar" and len(counts["line"]["lines"][0]["points"]) == 24
     (place / "odd_q.csv").write_text("qtr,g,v\n2025-q1,a,10\n2025 Q2,A,10\n2025q3,a,\n2025-Q4,A,10\n")
     odd = built(place, "odd_q.csv", kind="bar", x="qtr", y="v")
     assert odd["kinds"]["bar"] == "" and odd["kind"] == "bar" and len(odd["bars"]["bars"]) == 3
