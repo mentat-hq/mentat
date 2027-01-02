@@ -2,7 +2,10 @@
   "name": "starters",
   "about": "The new chat screen (nothing under the box but the model) and the starters in the + menu: defaults plus a pinned repo starter from .mentat/starters, at most 8, right-click hides, /id runs it, what was typed goes along; the ghost switch locks after the first message.",
   "files": {
-    ".mentat/starters/deploy-check.md": "---\nlabel: Deploy check\nicon: check\npin: true\nhint: Pre-deploy list\n---\nRun the deploy checklist for STARTER_MARKER.\n"
+    ".mentat/starters/deploy-check.md": "---\nlabel: Deploy check\nicon: check\npin: true\nhint: Pre-deploy list\n---\nRun the deploy checklist for STARTER_MARKER.\n",
+    ".mentat/starters/new-api.md": "---\nlabel: New endpoint\n---\nAdd an endpoint.\n",
+    ".mentat/starters/old-code.md": "---\nlabel: Old code\n---\nFind code that nothing uses.\n",
+    ".mentat/starters/slow-tests.md": "---\nlabel: Slow tests\n---\nFind the slowest tests.\n"
   },
   "model": {
     "model": "fake:1b",
@@ -59,10 +62,10 @@
       "wait": "!s.incognito"
     },
     {
-      "wait": "(document.querySelector('[data-starter=explain-file]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true)"
+      "wait": "(document.querySelector('[data-starter=explain]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true)"
     },
     {
-      "wait": "!document.querySelector('[data-starter=explain-file]') && !!document.querySelector('[data-starter=rules]')"
+      "wait": "!document.querySelector('[data-starter=explain]') && !!document.querySelector('[data-starter=rules]')"
     },
     {
       "click": "#addCtxBtn"
@@ -120,7 +123,7 @@
           }
         ],
         "hidden": [
-          "explain-file"
+          "explain"
         ],
         "pinned": [
           "fix-tests"

@@ -88,7 +88,7 @@ MOST = 100_000  # bytes of a starter that are read
 
 
 class Settings:
-    KINDS = frozenset({"settings", "get_allow", "set_allow", "get_starters", "hide_starter", "starter_set", "starter_add"})
+    KINDS = frozenset({"settings", "get_starters", "hide_starter", "starter_set", "starter_add"})
 
     def __init__(self, host: Host):
         self.host, self.tries = host, Tries(host, self.tell)
@@ -116,20 +116,13 @@ class Settings:
     @staticmethod
     def saves(m: dict) -> bool:
         """These go one after the other: the last one counts."""
-        return m["type"] == "set_allow" or isinstance(m.get("msg"), dict) and m["msg"].get("type") in ("set", "reset")
+        return isinstance(m.get("msg"), dict) and m["msg"].get("type") in ("set", "reset")
 
     def handle(self, m: dict) -> None:
         kind = m["type"]
         if kind == "settings":
             if isinstance(m.get("msg"), dict):
                 self.page(m["msg"])
-        elif kind == "get_allow":
-            self.allowed()
-        elif kind == "set_allow":
-            if isinstance(m.get("items"), list):  # nothing would mean: back to none
-                self.save(ALLOW, m["items"])
-            else:
-                self.allowed()
         elif kind == "starter_add":
             self.add_starter(m)
         else:
@@ -254,8 +247,6 @@ class Settings:
                 now = was = None
         if now != was:
             self.counts(name, now)
-        if key == ALLOW:
-            self.allowed()
         return now is not None
 
     def counts(self, key: str, now) -> None:
@@ -270,10 +261,6 @@ class Settings:
             self.host._jobs.submit(self.host.engine.look)
         elif key == "theme":
             self.host.publish({"type": "theme", "value": now})
-
-    def allowed(self) -> None:
-        with self.telling:
-            self.host.publish({"type": "allow_list", "items": settings.load()[ALLOW], "pending": self.host.stale})
 
     # ---------- starters: prompts of your own, a markdown file each ----------
 

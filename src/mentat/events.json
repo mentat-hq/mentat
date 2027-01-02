@@ -7,10 +7,6 @@
   "add_read_folder": [
    "page"
   ],
-  "allow_list": [
-   "mentat",
-   "page"
-  ],
   "analysis_far": [
    "mentat"
   ],
@@ -62,9 +58,6 @@
   ],
   "attach": [
    "mentat"
-  ],
-  "attach_context": [
-   "page"
   ],
   "attach_diff": [
    "page"
@@ -135,9 +128,6 @@
   "chats_act": [
    "page"
   ],
-  "chats_shown": [
-   "page"
-  ],
   "checklist": [
    "mentat",
    "page"
@@ -171,15 +161,6 @@
    "page"
   ],
   "delete_sessions": [
-   "page"
-  ],
-  "details": [
-   "page"
-  ],
-  "details_act": [
-   "page"
-  ],
-  "details_show": [
    "page"
   ],
   "diff_shown": [
@@ -232,9 +213,6 @@
    "mentat",
    "page"
   ],
-  "event": [
-   "page"
-  ],
   "failed": [
    "mentat"
   ],
@@ -260,9 +238,6 @@
    "page"
   ],
   "folders": [
-   "page"
-  ],
-  "follow": [
    "page"
   ],
   "get_starters": [
@@ -339,9 +314,6 @@
   "list_sessions": [
    "page"
   ],
-  "load": [
-   "page"
-  ],
   "load_session": [
    "page"
   ],
@@ -373,13 +345,7 @@
   "notice_stop": [
    "page"
   ],
-  "notify": [
-   "page"
-  ],
   "open_news": [
-   "page"
-  ],
-  "open_allow": [
    "page"
   ],
   "open_file": [
@@ -404,9 +370,6 @@
   "open_settings": [
    "page"
   ],
-  "open_worker": [
-   "page"
-  ],
   "open_worker_log": [
    "page"
   ],
@@ -416,12 +379,6 @@
   ],
   "over": [
    "mentat",
-   "page"
-  ],
-  "panel_big": [
-   "page"
-  ],
-  "panel_focus": [
    "page"
   ],
   "person_saved": [
@@ -502,9 +459,6 @@
   ],
   "ready": [
    "mentat",
-   "page"
-  ],
-  "reload_window": [
    "page"
   ],
   "reply": [
@@ -589,9 +543,6 @@
   "set": [
    "page"
   ],
-  "set_allow": [
-   "page"
-  ],
   "set_auto_preset": [
    "page"
   ],
@@ -612,9 +563,6 @@
    "mentat",
    "page"
   ],
-  "show_chat": [
-   "page"
-  ],
   "show_chats": [
    "page"
   ],
@@ -624,18 +572,12 @@
   "show_history": [
    "page"
   ],
-  "sides": [
-   "page"
-  ],
   "sites": [
    "mentat",
    "page"
   ],
   "skipped": [
    "mentat",
-   "page"
-  ],
-  "split_closed": [
    "page"
   ],
   "ssh_activity": [
@@ -816,12 +758,6 @@
    "page"
   ],
   "webview_ready": [
-   "page"
-  ],
-  "worker_event": [
-   "page"
-  ],
-  "worker_ready": [
    "page"
   ],
   "worker_reply": [

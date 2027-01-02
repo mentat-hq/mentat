@@ -56,8 +56,8 @@ export function fitInput(): void {
   // covers the last reply.
   log.scrollTop = atEnd ? log.scrollHeight : logTop;
 }
-// Typed words move along when mentat's tab closes or opens: the extension gives them to the next page.
-// At once, not on a timer: a page of VS Code gets its timers up to a second late, and what the tab knew went with it.
+// Typed words move along when mentat's tab closes or opens: mentat gives them to the next page.
+// At once, not on a timer: a hidden page gets its timers up to a second late, and what the tab knew went with it.
 let told = "", telling = false;
 function tellDraft(): void {
   telling = false;
@@ -185,7 +185,7 @@ function slashCommand(text: string): boolean {
       setInput("");
       setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Hands-off and Auto
       return true;
-    case "/init": place(INIT); sendTask("", true); return true;
+    case "/init": place(INIT); sendTask(true); return true;
   }
   const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
   const starter = slash?.[1] && findStarter(slash[1].toLowerCase());
@@ -216,15 +216,15 @@ function typedFor(plain: boolean): CardFor {
 export const isWafer = (text: string, imgs: string[]): boolean => !imgs.length && /^\/wafer(?:\s|$)/i.test(text);
 
 let queueIds = Date.now();  // a panel that opens later goes on with this one's queue
-/** ctx: context the host adds ("file", "problems"). expanded: the text stands for a slash command already remembered. */
-export function sendTask(ctx = "", expanded = false): void {
+/** expanded: the text stands for a slash command already remembered. */
+export function sendTask(expanded = false): void {
   const text = input.value.trim(), imgs = [...s.pendingImages];
   if (!text && !imgs.length) return;
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
   sentByHand();
   const wafer = isWafer(text, imgs);
-  const re = typedFor(!wafer && !ctx && !expanded && !imgs.length && !s.quote);
+  const re = typedFor(!wafer && !expanded && !imgs.length && !s.quote);
   const out = wafer ? text : takeQuote(text);
   put((x) => { x.pendingImages = []; });
   setInput("");
@@ -234,7 +234,7 @@ export function sendTask(ctx = "", expanded = false): void {
     if (!s.stopping && !wafer) postSteer(id, re);
     return;
   }
-  submitTask(out, imgs, ctx, re);
+  submitTask(out, imgs, re);
 }
 export function stopRun(): void {
   if (!s.busy) return;

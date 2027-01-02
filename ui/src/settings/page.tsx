@@ -20,7 +20,6 @@ const Meta = (p: { spec: Spec }) => <div class="meta">
     <button class="mini-ico ws" data-tip="Set for this workspace · clear" aria-label="Set for this workspace. Clear the workspace value"
       onClick={() => send({ type: "reset", key: p.spec.key, scope: "workspace" })}><Icon name="workspace" /></button>
   </Show>
-  <Show when={p.spec.reload}><span class={["reload-note", { on: Boolean(s.needsReload[p.spec.key]) }]}>Applies after a reload<button class="mini" onClick={() => send({ type: "reload_window" })}>Reload window</button></span></Show>
 </div>;
 
 function status(spec: Spec): string {

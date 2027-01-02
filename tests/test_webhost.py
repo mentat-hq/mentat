@@ -88,7 +88,7 @@ def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
 
 @pytest.mark.parametrize("message", [
     {"type": "quit"}, {"type": "add_read_folder"}, {"type": "set_profile", "profile": "root"}, {"type": "set_history_days", "days": 1},
-    {"type": "set_allow", "items": ["rm"]}, {"type": "settings", "msg": {"type": "set", "key": "allowCommands", "value": ["rm"]}},
+    {"type": "settings", "msg": {"type": "set", "key": "allowCommands", "value": ["rm"]}},
     {"type": "context", "op": "pin"}, {"type": "context", "op": "x"}, {"type": "host_rule", "alias": "a b"}, {"type": "restore_checkpoint", "sha": "HEAD"},
     {"type": "run_undo", "paths": ["a"]}, {"type": ["task"], "text": "x"}, {"type": {"a": 1}}, {"type": None}, {}])
 def test_what_the_page_may_not_ask_never_reaches_the_agent(host, message):

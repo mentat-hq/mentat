@@ -1,4 +1,4 @@
-// What the Settings page and the extension (settings/panel.js) say to each other.
+// What the Settings page and mentat (websettings.py) say to each other.
 export interface Option { value: string; about?: string }
 export interface Engine { known?: boolean; running?: boolean; loaded?: string[] }
 
@@ -9,7 +9,7 @@ const isSites = (v: unknown): v is Sites => typeof v === "object" && v !== null 
 /** Of its three rows. Undefined until the agent has answered. */
 export const sitesOf = (spec?: Spec): Sites | undefined => (isSites(spec?.value) ? spec.value : undefined);
 
-/** One row, as settings/panel.js state() sends it. */
+/** One row, as websettings.py state() sends it. */
 export interface Spec {
   key: string;
   label: string;
@@ -21,7 +21,6 @@ export interface Spec {
   defaultValue?: unknown;
   userSet?: boolean;
   workspaceSet?: boolean;
-  reload?: boolean;
   options?: Option[];
   placeholder?: string;
   suggest?: string;
@@ -45,24 +44,23 @@ export interface PrList { error?: string; prs?: Pr[]; current?: Running; busy?: 
 
 export type HostMsg = State
   | { type: "models"; models?: string[] }
-  | { type: "saved"; key: string; reload?: boolean }
+  | { type: "saved"; key: string }
   | { type: "focus"; key: string }
   | ({ type: "prs" } & PrList)
   | { type: "pr_done"; ref?: string; error?: string; current?: Running; busy?: string };
 
 export type PageMsg =
   | { type: "ready" }
-  | { type: "set"; key: string; value: unknown; reload: boolean }
+  | { type: "set"; key: string; value: unknown }
   | { type: "reset"; key: string; scope: "user" | "workspace" }
   | { type: "action"; action: string }
   | { type: "sites"; act: "add" | "remove"; names: string[]; every: boolean; id: string }
   | { type: "sites"; act: "allow"; on: boolean; id: string }
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
-  | { type: "pr_stop" }
-  | { type: "reload_window" };
+  | { type: "pr_stop" };
 
-/** How the page reaches the extension: through the panel that shows it (panel/views/Settings.tsx). */
+/** How the page reaches mentat: through the panel that shows it (panel/views/Settings.tsx). */
 export interface Host { post(m: PageMsg): void; savedTab(): string | undefined; saveTab(tab: string): void }
 export let host: Host = { post() {}, savedTab: () => undefined, saveTab() {} };
 export const connect = (h: Host): void => { host = h; };

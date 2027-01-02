@@ -24,6 +24,7 @@
 //   {"sleep": ms}                only to check that nothing changes meanwhile, or for a time rule of mentat's own; not in a page recipe
 //   {"release": "name"}         let a fake model reply go on that waits at {"hold": "name"} (fake_ollama.py)
 //   {"attachImage": {"name": "a.png", "b64": "..."}}  attach an image via attach_image message
+//   {"calm": true}              motion is reduced from here on, as the system's setting does it; false ends that
 //   {"reload": true}            reload the page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the page as if mentat sent it
 //   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown, Enter; "shift" or "ctrl": true holds it, "code": the key's place)
@@ -455,7 +456,8 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
     return true;
   };
   try {
-    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: recipe.motion ? "no-preference" : "reduce" }] });
+    const calm = (on) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] });
+    await calm(!recipe.motion);
     added = (await cdp("Page.addScriptToEvaluateOnNewDocument", { source: sentScript(recipe.mute || []) })).result.identifier;
     const pageUrl = (await (async () => {
       for (const end = Date.now() + 30000; Date.now() < end && !hasExited(panel); await sleep(50)) { const m = panel.said.match(ADDRESS); if (m) return m; }
@@ -496,6 +498,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
         if (!r) failures.push(`${label}: nothing matches`);
         else await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0], y: r[1] });
       }
+      else if ("calm" in step) await calm(step.calm);
       else if ("js" in step) await evaluate(step.js);
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;

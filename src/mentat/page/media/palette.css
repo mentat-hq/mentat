@@ -38,8 +38,7 @@ body { --m-icon: 16px; --m-icon-s: 12px; --m-line: 1.4; --m-line-s: 1.8; --m-btn
 @media (prefers-reduced-motion: reduce) { :is(.mode-seg, .composer-card) { transition: none; } }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--vscode-descriptionForeground); --mode-ink: var(--mode-accent); }
 body.vscode-light { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
-/* MODE COLOURS: only here, only on the switch and the input box. The worker's own tab has no mode, so its input box is neutral. */
-body.worker-page .composer-card { --mode-accent: var(--vscode-descriptionForeground); }
+/* MODE COLOURS: only here, only on the switch and the input box. */
 body.m-ask :is(.mode-seg, .composer-card) { --mode-accent: var(--m-bene); }
 body.m-edit :is(.mode-seg, .composer-card) { --mode-accent: var(--m-oasis); }
 body.m-auto :is(.mode-seg, .composer-card) { --mode-accent: var(--m-sand); }
