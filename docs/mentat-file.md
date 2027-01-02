@@ -145,7 +145,8 @@ running anything, and says when the last good one was.
 - **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
   The newest 2 of each table are kept, up to 30 days after their last use.
 - **A list of more than 2,000 texts** goes out as one (`inputs.py`). On a SQL Server mentat puts it into a temporary table, which needs no right to change anything, is seen by this connection only and is gone with it.
-  Snowflake takes the one text apart within the query, so nothing is made there. 100,000 need about 4 s more on a SQL Server. On a column with another collation than the database's, write `COLLATE DATABASE_DEFAULT` behind it, before `IN`.
+  Snowflake takes the one text apart within the query, so nothing is made there. 100,000 need about 4 s more on a SQL Server. On a column with another collation than the database's, write `COLLATE DATABASE_DEFAULT` behind it, before `IN`. With another collation there, the list itself is still sorted by the database's, so spellings that it takes for one count once.
+  Such a list can't stand inside `SUM`, `COUNT` or `GROUP BY` on a SQL Server.
 - **Filters before the query** (`mentat run FILE --only "lot=L0001,L0002" "nm<=105"`, `pick.py`) go around it, `SELECT q.* FROM (the query) q WHERE ...`, with their values bound, so only those rows travel.
   Any column that the query gives can be used, with `=`, `!=`, `>=` and `<=`, several filters hold together, and `lot=` finds the empty ones. A value can't hold a comma or semicolon.
   - **The database says which texts are the same:** a SQL Server often takes l0005 for L0005 and ignores blanks at the end, Snowflake doesn't. mentat doesn't compare them again, since a case-blind server shows any one of the spellings after DISTINCT or GROUP BY.

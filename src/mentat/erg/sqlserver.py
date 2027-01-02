@@ -232,5 +232,7 @@ def plain(e: Exception, address: Address, user: str, connected: bool = True) -> 
             207: f"There is no column {name}.",
             208: f"There is no table {name} in {address.database}.",
             468: f"The query compares texts of two collations: {said[:200]} For a list of more than 2,000 values, write COLLATE DATABASE_DEFAULT behind its column, as in lot COLLATE DATABASE_DEFAULT IN (...).",
+            130: f"{said[:200]} A list of more than 2,000 values can't stand inside SUM, COUNT or the like.",
+            144: f"{said[:200]} A list of more than 2,000 values can't stand in GROUP BY.",
             229: f"{user} may not read {name}. Ask its owner, or sign in as someone else.",
             }.get(number if name or not 0 < number < 300 else 0) or f"{server} says: {' '.join(said.split())[:300]}"

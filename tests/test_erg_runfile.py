@@ -616,3 +616,16 @@ def test_a_slow_query_of_very_many_columns_gets_a_hint(monkeypatch, tmp_path, co
     assert last == "last" and notes == [f"{columns:,} columns took {seconds:.0f} s in Snowflake. In mentat's test, long rows with a `split` step took a third of the time"] * said
     table = dataclasses.replace(table, forgets=True)
     assert fetched.FORGETS in fetched._snowflake(run, Address("snowflake", "acme", "fab"), snowflake.Login("QC"), "", {}, tmp_path, tmp_path / "t", None)["notes"]
+
+
+def test_a_list_comes_from_a_file(tmp_path, monkeypatch):
+    (tmp_path / "lots.txt").write_text("L1\r\nL2\n")
+    at = tmp_path / "lots.txt"
+    assert runfile._from_file(f"lots=@{at}").split() == ["lots=L1", "L2"] and runfile._from_file(f"lot!=@{at}").startswith("lot!=L1")
+    assert [runfile._from_file(w) for w in ("lot=L1", "note=a=@b", "made>=2026-01-01")] == ["lot=L1", "note=a=@b", "made>=2026-01-01"]
+    for bad in (tmp_path, tmp_path / "none.txt", "/dev/zero"):
+        with pytest.raises(ReadError):
+            runfile._from_file(f"lots=@{bad}")
+    monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
+    with pytest.raises(ReadError, match="Only you"):
+        runfile._from_file(f"lots=@{at}")

@@ -18622,7 +18622,7 @@
   var given = (s) => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
   var LIST = "list";
   var isList = (i) => i.type === LIST;
-  var MOST9 = 2e3;
+  var MOST9 = 1e5;
   var brief2 = (list5) => {
     const [first5 = "", ...more2] = valuesOf(list5);
     return first5 + (more2.length ? ` and ${more2.length.toLocaleString("en")} more` : "");

@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Iterable
 from decimal import Decimal
 
-from . import duck, readonly, spec
+from . import duck, spec
 from .analysis import DATE, Bad
 from .formula import near
 from .inputs import LISTED, LONG, listed

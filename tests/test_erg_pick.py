@@ -5,7 +5,6 @@ import pytest
 
 from mentat.erg import duck, pick, run
 from mentat.erg.analysis import Bad
-from mentat.erg.readonly import ReadError
 
 COLUMNS = {"lot": "varchar(20)", "nm": "decimal(9,3)", "weight": "real", "made": "datetime2(7)", "id]": "int", "blob": "varbinary(9)"}
 KINDS = {"lot": "category", "nm": "number", "weight": "number", "made": "time", "id]": "number", "blob": "category"}
@@ -40,12 +39,16 @@ def test_numbers_and_times_go_out_wider_and_are_looked_at_again():
     assert len(around(["lot", "in", [f"L{i}" for i in range(5000)]])[1]["pick0"]) == 5000
 
 
-def test_a_long_list_is_compared_here_as_a_short_one():
+def test_a_long_list_is_compared_here_as_a_short_one(duckdb, monkeypatch):
     column = lambda name: ("category", f'"{name}"')
-    rows = lambda op, values: [r["a"] for r in duck.query(f"SELECT a FROM {pick.here([['a', op, values]], '(VALUES (NULL), (chr(39)), (chr(10)), (chr(0x6676)), (chr(120))) t(a)', column)} ORDER BY a NULLS FIRST")[0]]
+    rows = lambda op, values: [r["a"] for r in duck.query(f"SELECT a FROM {pick.here([['a', op, values]], '(VALUES (NULL), (chr(39)), (chr(10)), (chr(26230)), (chr(120))) t(a)', column)} ORDER BY a NULLS FIRST")[0]]
     for more in ([], [f"long name {i}" for i in range(9000)]):
         assert rows("in", ["'", "晶", *more]) == ["'", "晶"] and rows("in", ["", "x", *more]) == [None, "x"]
         assert rows("not in", ["'", "x", "\n", *more]) == [None, "晶"] and rows("not in", ["", "x", *more]) == ["\n", "'", "晶"]
+    asked = pick.here([["a", "in", ["x" * 30_000]]], "(VALUES ('x')) t(a)", column)
+    monkeypatch.setattr(duck, "_lists", {})
+    with pytest.raises(duck.DataError, match="is gone"):  # never an empty one
+        duck.query(f"SELECT * FROM {asked}")
 
 
 def test_what_does_not_fit_its_column():

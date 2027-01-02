@@ -171,7 +171,7 @@ def bind(sql: str, inputs: Mapping | None = None) -> tuple[str, list[tuple[str, 
     far = long({name: value for _, _, name, value in spots})
     for start, end, name, value in spots:
         if name in far:
-            values += [("varchar", json.dumps(value))]
+            values += [("varchar", json.dumps(value, ensure_ascii=False))]
             out += [sql[at:start], "SELECT VALUE::VARCHAR FROM TABLE(FLATTEN(PARSE_JSON(?)))"]
             at = end
             continue

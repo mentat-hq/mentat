@@ -403,16 +403,16 @@ def _key_secret(key: bytes) -> str:
 
 def _from_file(word: str) -> str:
     """lots=@lots.txt with what is in that file, a value a line: a command takes no more than 128 KB itself."""
-    name, equals, file = word.partition("=@")
-    if not equals:
+    if not (said := re.fullmatch(r"([^=]*=)@(.+)", word, re.S)):
         return word
+    name, file = said.groups()
     if os.environ.get("MENTAT_RUNS_THIS"):  # it could be a file that mentat may not read, and goes to a database
         raise ReadError(f"Only you can take a list from a file. {_YOURSELF}")
     path = Path(file).expanduser()
     try:
-        if path.stat().st_size > 4 * LETTERS:
-            raise ReadError(f"{file} is too long for a list.")
-        return f"{name}={path.read_text(encoding='utf-8-sig')}"
+        if not path.is_file() or path.stat().st_size > 4 * LETTERS:
+            raise ReadError(f"{file} is no file with a list, or too long for one.")
+        return f"{name}{path.read_text(encoding='utf-8-sig')}"
     except (OSError, UnicodeError) as e:
         raise ReadError(f"The list {file} can't be read: {getattr(e, 'strerror', '') or 'it is no text'}.") from None
 

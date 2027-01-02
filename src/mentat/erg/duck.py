@@ -220,8 +220,10 @@ def query(sql: str | list[str], files: Iterable[Path] = (), *, write: Path | Non
     try:
         with scratch() as tmp:
             settings, parts = _settings([*files, *([write] if write else [])], tmp), [sql] if isinstance(sql, str) else sql
-            for listed in {found for part in parts for found in re.findall(r"mentat-list-[0-9a-f]{64}", part)} & _lists.keys():
-                Path(tmp, listed).write_text(_lists[listed], encoding="ascii")
+            for listed in {found for part in parts for found in re.findall(r"read_text\('(mentat-list-[0-9a-f]{64})'\)", part)}:
+                if not (held := _lists.get(listed)):  # DuckDB would take a missing file for an empty list
+                    raise DataError("the list of this question is gone, so nothing was read. Run it again")
+                Path(tmp, listed).write_text(held, encoding="ascii")
             return _run([settings, *parts], Path(tmp), timeout, stopped)
     except (OSError, UnicodeError) as e:
         raise DataError(f"DuckDB couldn't start: {e}") from None

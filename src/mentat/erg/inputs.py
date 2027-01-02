@@ -94,7 +94,7 @@ def long(given: Mapping[str, object]) -> set[str]:
 def _table(name: str, value: list[str]) -> tuple[tuple[str, str], str]:
     """The type of the column and its values for the temporary table of a long list, and the type that one of the values would have in the query."""
     if max(map(len, value)) > 400:  # SQL Server's index takes 900 bytes, and a letter can take four
-        raise ReadError(f"The list {name} has over {LONG:,} values, and then each has at most 400 characters.")
+        raise ReadError(f"In a list this long each value has at most 400 characters, and one of {name} has more.")
     wide = _WIDE if any(typed(name, v)[0] == _WIDE for v in value) else _TEXT
     if any(map(_NO_XML.search, value)):
         raise ReadError(f"The list {name} holds a character that the database can't take.")

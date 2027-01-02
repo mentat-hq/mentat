@@ -200,3 +200,10 @@ def test_the_values_of_a_chart_are_plain_and_not_too_many():
     found = record.chart.Answer("h", rows=[{"g": "x" * 200, "v": float("inf"), "x": datetime.datetime(2027, 1, 1)}] + [{"v": i} for i in range(9000)])
     told = record._chart(found)
     assert told["of"] == 9001 and len(told["values"]) == record.VALUES and told["values"][0] == {"g": "x" * 80, "v": None, "x": "2027-01-01T00:00:00"} and told["values"][-1] == {"v": 8999}
+
+
+def test_a_very_long_list_is_kept_as_its_first_values_and_a_hash():
+    lots = [f"L{i}" for i in range(2001)]
+    told = record._brief({"lots": lots, "typed": ", ".join(lots), "few": lots[:2000], "picks": [["lot", "in", lots]], "n": 5})
+    assert told["lots"] == told["typed"] == told["picks"][0][2] and (told["lots"]["first"], told["lots"]["of"], len(told["lots"]["sha256"])) == (lots[:3], 2001, 64)
+    assert told["few"] == lots[:2000] and told["n"] == 5
