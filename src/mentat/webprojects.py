@@ -96,6 +96,7 @@ class Projects:
                     self.said.get(timeout=PATIENCE)  # the yes is here, and they are just opening
                 return ""
         self.wanted = []
+        host.draft = ""  # left in a window that is closed: not for this project, which may bring a message of its own
         host.open(folders)
         return ""
 
@@ -114,8 +115,18 @@ class Projects:
         rows = self.host.state.projects()
         known = [*rows, *(f for f in tui.trusted_folders() if f not in rows)]
         self.host.publish({"type": "projects", **answer, "now": "" if self.host.empty else str(self.host.folders[0]), "items": [
-            {"path": f, "name": Path(f).name, "last": rows.get(f, {}).get("last") or 0}
+            {"path": f, "name": Path(f).name, "at": near(Path(f).parent), "last": rows.get(f, {}).get("last") or 0}
             for f in known if not rows.get(f, {}).get("gone") and Path(f).is_dir()]})
+
+
+def near(folder: Path) -> str:
+    """Where a project lies: ~/Documents/analysis. From four folders on its start and the last two, as in
+    /mnt/c/…/Documents/lab, which is on a Windows drive seen from WSL."""
+    with contextlib.suppress(ValueError):
+        folder = Path("~") / folder.relative_to(Path.home().resolve())
+    parts = folder.parts
+    top = 3 if parts[1:2] == ("mnt",) else 1
+    return str(folder) if len(parts) <= top + 3 else str(Path(*parts[:top], "…", *parts[-2:]))
 
 
 def why_not(path: Path) -> str:

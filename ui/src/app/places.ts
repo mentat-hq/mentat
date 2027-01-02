@@ -2,6 +2,7 @@
 // opens: it hides nothing, changes no setting, starts no run and sends nothing.
 import { tell } from "./host";
 import { showFiles } from "./Left";
+import { openProjects } from "./leftProjects";
 import { openTerminal } from "./Terminal";
 
 export interface Place { name: string; icon: string; open: () => void; ring: string; act?: string }  // act: its key, in shared/keys.ts
@@ -12,6 +13,7 @@ const files: Place = { name: "Files", icon: "file", open: showFiles, ring: "#lef
 export const PLACES: Record<string, Place> = {
   "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
   "project-files": files,
+  "projects": { name: "Projects", icon: "project", open: openProjects, ring: "#projectLine" },
   "approved-from-cards": setting("action:rules"),
   "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },  // the first one that is on this computer
   "run-file": files,
