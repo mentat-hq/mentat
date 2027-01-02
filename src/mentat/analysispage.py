@@ -91,7 +91,7 @@ def opened(agent, conductor, path: str) -> dict:
     pages = [{"title": p["title"], "rows": p["rows"]} for p in f.get("pages", [])] or [{"title": str(i // A_PAGE + 1), "rows": [names[k:k + 2] for k in range(i, min(i + A_PAGE, len(names)), 2)]} for i in range(0, len(names), A_PAGE)]
     return {"name": f["name"], "pages": pages, "charts": {n: c["title"] for n, c in f["charts"].items()}, "left_out": f.get("left_out", []), "open": f.get("open", []), "missing": missing,
             "stamp": " ".join(f"{s.st_mtime_ns} {s.st_size} {s.st_ino}" for s in (x.stat() for x in files)),
-            "inputs": [{"name": i["name"], "ask": i["ask"], "type": i["type"], "value": _typed(i, values[i["name"]]), "choices": [*([i["empty"]] if "empty" in i else []), *map(str, i.get("choices", []))]} for i in f.get("inputs", [])]}
+            "inputs": [{"name": i["name"], "ask": i["ask"], "type": i["type"], "value": _typed(i, values[i["name"]]), "choices": [*([i["empty"]] if "empty" in i else []), *map(str, i["choices"])] if "choices" in i else []} for i in f.get("inputs", [])]}
 
 
 def _typed(i: dict, v: object) -> str:

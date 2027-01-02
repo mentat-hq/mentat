@@ -31,6 +31,10 @@ def test_it_says_what_it_holds(place):  # noqa: F811
     assert got["name"] == "Hardness by dryer" and got["left_out"] == ["Line 9: Smooth line"] and not got["missing"]
     assert got["pages"] == [{"title": "1", "rows": [["hardness", "spread"]]}]
     assert got["inputs"] == [{"name": "press", "ask": "Press", "type": "choice", "value": "All presses", "choices": ["All presses", "P1", "P2"]}]
+    dated = {**FILE, "inputs": [*FILE["inputs"], {"name": "since", "ask": "Since", "type": "date", "empty": "Any day", "start": None}]}
+    dated["tables"] = {"tablets": {**FILE["tables"]["tablets"], "steps": [{"id": "one", "step": "keep", "where": [["press", "=", "{press}"], ["test_date", ">=", "{since}"]]}]}}
+    dated["tables"]["tablets"]["expect"] = {**dated["tables"]["tablets"]["expect"], "test_date": {"kind": "time"}}
+    assert asked(place, "open", dated)["inputs"][1] == {"name": "since", "ask": "Since", "type": "date", "value": "Any day", "choices": []}  # a box to type in
 
 
 def test_a_missing_data_file_is_named(place):  # noqa: F811

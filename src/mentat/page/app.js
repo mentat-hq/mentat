@@ -17520,7 +17520,7 @@
     };
     return memo(() => {
       return memo(() => {
-        return input2.type === "choice";
+        return !!input2.choices.length;
       })() ? (() => {
         var _el$6 = _tmpl$422();
         var _el$7 = _el$6.firstChild;

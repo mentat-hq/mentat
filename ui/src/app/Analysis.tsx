@@ -34,7 +34,7 @@ function Box(p: { input: Input; of: Analysis; look: () => void; keep: () => void
     const [v] = await pick({ title: input.ask, items: input.choices.map((c) => ({ value: c, label: c, on: c === untrack(value) })) }) ?? [];
     if (v !== undefined) { put(v); p.look(); }
   };
-  return <Show when={input.type === "choice"} fallback={<label><span>{input.ask}</span><input type="text" class={input.type} spellcheck="false" autocomplete="off" value={value()} onInput={(e) => put(e.currentTarget.value)} onChange={() => p.look()}
+  return <Show when={input.choices.length} fallback={<label><span>{input.ask}</span><input type="text" class={input.type} spellcheck="false" autocomplete="off" value={value()} onInput={(e) => put(e.currentTarget.value)} onChange={() => p.look()}
     onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); p.keep(); void run(of, [], true); } }} /></label>}>
     <span class="an-ask"><span>{input.ask}</span><button type="button" class="an-box" style={{ "--longest": String(Math.max(0, ...input.choices.map((c) => c.length))) }} aria-label={`${input.ask}: ${value()}`} onClick={() => void choose()}><span>{value()}</span><FileIcon name="fold" /></button></span></Show>;
 }
