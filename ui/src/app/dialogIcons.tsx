@@ -16,6 +16,7 @@ const P: Record<string, string> = {
   settings: `<path d="${COG}"/>`,
   flask: '<path d="M6 2.3v4L3 12.1a1.2 1.2 0 0 0 1.1 1.7h7.8a1.2 1.2 0 0 0 1.1-1.7L10 6.3v-4M5 2.3h6"/>',
   file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
+  project: '<path d="M2 3.5h4.5L8 5h6v7.5H2z"/>',
   terminal: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.2 6.6 8 4.8 9.8M8.2 10h3"/>',
   prompt: `<path d="${PROMPT}"/>`,
   chart: '<path d="M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6"/>',

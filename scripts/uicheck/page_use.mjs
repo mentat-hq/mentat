@@ -179,14 +179,14 @@ async function main() {
   ok(true, "Undo last edit takes the new file away again");
   await until("rest", async () => !(await spot("#dialogs .dl-box")));
 
-  const other = async () => {
-    await click("#left .l-project .row"); await click(".l-pop button", "Open a folder");
+  const other = async (from) => {
+    await click(from); await click(".l-pop button", "Open a folder");
     if (!(await spot("#dialogs .dl-label", "development"))) await shows("#dialogs .dl-label", "development");
     await click("#dialogs .dl-label", "development"); await click("#dialogs .dl-label", "wafer-maps");
     await click("#dialogs .yn.yes", "wafer-maps");
     await shows(".l-box", "Do you trust this folder?");
   };
-  await other();
+  await other("#left .l-project .row");
   await shot("trust");
   await key("Enter"); await sleep(400);  // past the first moment, where no click counts
   ok(await spot(".l-box .yes:focus"), "an Enter that comes too early only marks the yes button");
@@ -196,7 +196,7 @@ async function main() {
   await key("Escape"); await gone(".l-box");
   const trusted = () => fs.readFileSync(path.join(home, ".config", "mentat", "access.json"), "utf8").includes("wafer-maps");
   ok(await text("#left .l-project .row") === "shop" && !trusted(), "Esc is a no: the old project stays, the folder is not trusted");
-  await other();
+  await other("#projectLine .p-name");
   await sleep(700); await key("Enter");
   await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
   await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));
@@ -208,8 +208,33 @@ async function main() {
   await idle();
   ok(true, "after the yes the other project opens, with its own chats and no changes");
   await shot("other");
-  await click("#left .l-project .row"); await click(".l-pop .row", "shop");
-  await until("the first project", async () => (await text("#left .l-project .row")) === "shop");
+  // Back to the first one from under the message box, with words typed
+  const line = () => run(`(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.height].join(); }; return [r("#composerCard"), r("#serverBtn"), r("#projectLine")].join(" "); })()`);
+  await click("#input"); await write("typed words");
+  const stood = await line(), named = () => text("#projectLine .p-name");
+  ok(await named() === "wafer-maps", "the line under the message box names the project");
+  await click("#projectLine .p-name"); await spot("#projectLine .l-pop .row", "shop");
+  await shot("line-up");
+  ok(await run(`(() => { const p = document.querySelector("#projectLine .l-pop").getBoundingClientRect(); return p.top >= 0 && p.bottom <= document.querySelector("#projectLine .p-name").getBoundingClientRect().top; })()`), "in a chat that has begun its list opens upwards");
+  await key("Escape"); ok(await run(`!document.querySelector(".l-pop") && document.activeElement.matches("#projectLine .p-name")`), "Esc closes it, and the keyboard stays on the name");
+  await key("Enter"); await until("the list again", () => spot("#projectLine .l-pop .row", "shop"));
+  await key("ArrowDown"); ok(await run(`document.activeElement.innerText.startsWith("shop")`), "the arrows go through it");
+  await key("Enter");
+  await until("the first project", async () => (await text("#left .l-project .row")) === "shop" && (await named()) === "shop");
+  await until("the keyboard in the message box", async () => (await focus()) === "input");
+  const typed = () => run(`document.querySelector("#input").value`);
+  ok(await typed() === "typed words", "what was typed comes along to the other project");
+  await until("the new chat", () => run(`!!document.querySelector("#log > .welcome")`));
+  await page.reload();
+  await until("the typed words after a reload", async () => (await typed()) === "typed words");
+  ok(true, "and is there after a reload");
+  await until("the names", async () => (await named()) === "shop" && (await text("#modelBadge")) !== "");
+  await click("#projectLine .p-name"); await spot("#projectLine .l-pop .row", "wafer-maps");
+  await shot("line-down");
+  ok(await run(`document.querySelector("#projectLine .l-pop").getBoundingClientRect().top >= document.querySelector("#projectLine .p-name").getBoundingClientRect().bottom`), "on a new chat it opens downwards");
+  await key("Escape");
+  await run(`(() => { const i = document.querySelector("#input"); i.value = ""; i.dispatchEvent(new Event("input")); })()`);
+  ok(stood.split(" ").map((r) => r.split(",")[0]).join() === (await line()).split(" ").map((r) => r.split(",")[0]).join(), "no other name moves the line's ends");
   await click("#left .chat", "ship free");
   await shows("#log", "ship free please");
   await page.reload();
@@ -220,6 +245,9 @@ async function main() {
   await say("slow one");
   await until("a run", () => run(`!!document.querySelector("#left .chat[aria-disabled]")`));
   await click("#left .chat[aria-disabled]"); await sleep(200);
+  await click("#projectLine .p-name"); await click("#projectLine .l-pop .row", "wafer-maps"); await sleep(200);
+  ok(await text("#projectLine .p-name") === "shop" && await run(`document.querySelector("#projectLine .l-pop .row:not([aria-current])").dataset.tip === "Stop the run first"`), "nor another project");
+  await key("Escape");
   ok((await text("#log")).includes("slow one"), "during a run no other chat opens");
   await click("#stopBtn"); await idle();
   ok(true, "Stop ends the run");

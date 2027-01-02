@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from mentat import approvals, cli, devchannel, release, roomnet, sietch, starter, tui, web, webhost, webprojects
+from mentat.webprojects import near
 from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -402,6 +403,44 @@ def test_a_new_project_asks_first_and_starts_there_after_a_yes(host, store, tmp_
     assert listed["now"] == str(new) and listed["items"][0]["path"] == str(new)
     left = answer(host, "projects", {"type": "project_forget", "path": str(new)})["items"]
     assert str(new) not in [p["path"] for p in left] and new.is_dir()
+
+
+def test_what_is_typed_outlives_a_switch_of_projects_and_a_reload(host, store, tmp_path):
+    (tmp_path / "b").mkdir()
+    tui.remember_trust(tmp_path / "b")
+    host.on_message({"type": "draft", "text": "half a"})
+    answer(host, "ready", {"type": "project_open", "path": str(tmp_path / "b")})
+    host.on_message({"type": "webview_ready"})
+    until(lambda: {"type": "insert_input", "text": "half a"} in host.page)
+
+
+def test_old_words_make_room_for_what_a_terminal_opens(host, store, tmp_path):
+    (tmp_path / "b").mkdir()
+    host.on_message({"type": "draft", "text": "half a"})
+    host.shown = lambda: False
+    host.projects.want([tmp_path / "b"])
+    assert host.folders == [tmp_path / "b"] and host.draft == ""
+    host.on_message({"type": "draft", "text": "half a"})
+    host.projects.wanted = [tmp_path]
+    host.on_message({"type": "webview_ready"})
+    until(lambda: host.folders == [tmp_path])
+    assert host.draft == "" and "insert_input" not in host.kinds()
+
+
+def test_words_of_a_ghost_chat_are_not_kept_in_another_project(host, store, tmp_path):
+    (tmp_path / "b").mkdir()
+    host.on_message({"type": "draft", "text": "secret"})
+    host.ghost = True
+    host.open([tmp_path / "b"])
+    assert host.draft == ""
+
+
+@pytest.mark.parametrize("folder, said", [
+    ("~", "~"), ("~/Documents", "~/Documents"), ("~/Documents/analysis", "~/Documents/analysis"), ("~/Documents/analysis/2026", "~/Documents/analysis/2026"), ("~/Documents/analysis/2026/may", "~/…/2026/may"),
+    ("/", "/"), ("/srv/data", "/srv/data"), ("/srv/data/lab/tablets/new", "/…/tablets/new"),
+    ("/mnt/c/Users/alex/Documents", "/mnt/c/Users/alex/Documents"), ("/mnt/c/Users/alex/Documents/lab", "/mnt/c/…/Documents/lab")])
+def test_the_list_says_where_a_project_lies_in_few_words(folder, said):
+    assert near(Path(folder).expanduser()) == said
 
 
 def test_a_yes_counts_only_for_the_folder_that_was_asked_about(host, store, tmp_path):
