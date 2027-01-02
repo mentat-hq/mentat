@@ -81,7 +81,7 @@ def exact(text: str) -> int | float | str:
     n = Decimal(text)
     if not n.is_finite() or n != n.to_integral_value():
         return float(text)
-    return int(n) if abs(n) < 2**53 else str(int(n))
+    return int(n) if abs(n) < 2**53 else str(int(n)) if abs(n) < 10**38 else float(text)  # no whole number type of a database has more digits
 
 
 def order(about: Column, values: list) -> list:

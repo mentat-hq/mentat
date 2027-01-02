@@ -210,7 +210,7 @@ def test_split_keeps_small_and_18_digit_numbers_sorted_with_gaps_and_ties(place)
     for i in range(20):
         rows.append(f"100000000000000001,{'AB'[i % 2]},10")
         rows.append(f"99999999999999999,{'AB'[i % 2]},10")
-        rows.append(f"100000000000000000,A,50")
+        rows.append("100000000000000000,A,50")
     (place / "mixed_ids.csv").write_text("tool,g,v\n" + "\n".join(rows) + "\n")
     got = built(place, "mixed_ids.csv", y="v", group="g", split="tool")
     assert [(t["name"], t["n"]) for t in got["split"]["tiles"]] == [

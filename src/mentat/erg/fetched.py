@@ -10,6 +10,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 
 from . import data, duck, inputs, readonly, snowflake, snowonly, sqlfetch, sqlserver, sqltls, winsql
@@ -131,7 +132,7 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     if "now" in given:
         raise Bad(at, "{now} can't be filled in yet. Take an input that is a date.")
     every = {n for n, v in given.items() if v is None}
-    given = {n: datetime.date.fromisoformat(v) if plan.inputs[n][0] == "time" else v for n, v in given.items() if n not in every}
+    given = {n: datetime.date.fromisoformat(v) if plan.inputs[n][0] == "time" else Decimal(v) if type(v) is int and not -2**63 <= v < 2**63 else v for n, v in given.items() if n not in every}
     sql, ways = MARK.sub(r"@\1", text), run.ways
     address = Address(SNOWFLAKE, host, name) if kind == SNOWFLAKE else at_server(host, name)
     try:
