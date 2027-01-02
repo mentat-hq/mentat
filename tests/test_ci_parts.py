@@ -41,8 +41,8 @@ def test_ci_runs_every_part():
 
 
 def test_ci_runs_every_check_of_the_page_once():
-    """page_browser.mjs and page_start.mjs are what the checks share."""
-    checks = {p.stem for p in (ROOT / "scripts/uicheck").glob("page*.mjs")} - {"page_browser", "page_start"}
+    """page_browser.mjs and page_start.mjs are what the checks share. page_snowflake.mjs needs a real account, so a person runs it."""
+    checks = {p.stem for p in (ROOT / "scripts/uicheck").glob("page*.mjs")} - {"page_browser", "page_start", "page_snowflake"}
     shards = re.search(r"\n        shard: \[(.*?)\]", CI)[1].split(", ")
     lists = re.findall(r"\n            (\d)\) for check in (.*?); do node scripts/uicheck/\$check\.mjs; done ;;", CI)
     assert {k for k, _ in lists} <= set(shards) and len({k for k, _ in lists}) == len(lists)
