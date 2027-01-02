@@ -1,9 +1,0 @@
-// product, coater and week stand in the lot number
-dt = Open( "coating.csv" );
-dt << New Column( "coater", Character, "Nominal", Formula( Word( 2, :lotnumber, "-" ) ) );
-dt << New Column( "week", Character, "Nominal", Formula( Substr( :lotnumber, 3, 2 ) ) );
-dt << New Column( "off_target_um", Numeric, "Continuous", Formula( :COATING UM - :target um ) );
-dt << Run Formulas;
-
-out = dt << Subset( All Rows, Columns( :lotnumber, :coater, :week, :off_target_um ), Output Table( "labels" ) );
-out << Save( "labels.csv" );
