@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import time
 
+from . import chartpage
+from .erg import duck
+
 LONGEST = 64_000  # letters of one chart's description
 FIELDS = {"path": str, "what": dict, "head": str, "step": str, "made": bool, "long": dict}
 
@@ -61,9 +64,13 @@ def cut(agent, gone: list[dict]) -> None:
         _waiting(agent).extend((agent.chat_record.data["id"], True, n) for n in early)
 
 
-def made(ui, agent, msg: dict) -> None:
+def made(ui, agent, msg: dict, conductor=None) -> None:
     """The page's chart_made {chart}. Also while a task runs."""
     chart = msg["chart"]
+    try:  # so that it can say later that the file has changed
+        chart = chart | {"was": chartpage.mark(chartpage._file(agent, conductor, chart["path"]))}
+    except (duck.DataError, OSError, ValueError):
+        pass
     if any(chart in (m.get("charts") or []) for m in agent._visible_messages()):  # the same one again
         return
     note = {"id": f"chart{time.time_ns()}", "text": "", "charts": [chart]}

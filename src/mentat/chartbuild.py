@@ -32,7 +32,7 @@ def newest(msg: dict) -> object:
 def start(ui, agent, conductor, msg: dict) -> None:
     """What the page asks about charts and tables, each in a thread of its own. A chart that was made only goes into the chat."""
     if msg.get("type") == "chart_made":
-        chartchip.made(ui, agent, msg)
+        chartchip.made(ui, agent, msg, conductor)
         return
     if str(msg.get("type")).startswith("table_"):
         tablepage.start(ui, agent, conductor, msg)
@@ -120,6 +120,11 @@ def _described(kind: str, y: str | None, x: str | None, group: str | None, colum
     return {"chart": "compare" if kind == "trend" else kind, **{k: v for k, v in d.items() if v}}
 
 
+def holds(table: data.Table, d: dict) -> bool:
+    """Whether the places can say this chart. They would make another kind of a comparison that also names a column without dates."""
+    return d.get("x") not in table.columns or _described("trend" if d["chart"] == "compare" else d["chart"], d.get("y"), d["x"], d.get("group"), table.columns) is not None
+
+
 def _steps(y: str | None, x: str, group: str | None, where: list, table: data.Table, ask: Callable) -> dict[str, int]:
     """The steps of a time, from every reading to months, and how many points the longest group then has. Of steps that cut the readings alike only the widest stays."""
     own = table.columns[x].per
@@ -161,7 +166,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
     steps = _steps(y, x, group, one, table, ask) if timed else {}  # of all rows, so that no filter changes the step
     groups = table.columns[group].different if group and x else 1
     able = {"trend": [s for s, n in steps.items() if s != EACH], "line": [s for s, n in steps.items() if s != EACH or n <= DRAWN], "control": [s for s, n in steps.items() if n >= FEW and (s != EACH or n <= DRAWN)],
-            "bar": [s for s, n in steps.items() if s != EACH and (n * groups <= GROUPS or n > GROUPS and not y)]}  # more bars than that are drawn as lines, and with a y that is what "line" does
+            "bar": [s for s, n in steps.items() if (s != EACH or len(steps) == 1) and n * groups <= GROUPS or s != EACH and n > GROUPS and not y]}  # more bars than that are drawn as lines, and with a y that is what "line" does
     if timed and group:  # the columns of a heatmap are those of all groups together
         able["heatmap"] = [s for s, n in _steps(y, x, None, one, table, ask).items() if s != EACH and n <= MANY]
     if steps and not able["trend"]:  # all within an hour

@@ -112,3 +112,27 @@ def test_a_data_file_says_that_it_can_be_charted():
     for name in ("a.csv", "B.PARQUET", "a.txt"):
         files.handle({"type": "file", "path": name})
     assert [m.get("chart", False) for m in got] == [True, True, False]
+
+
+def test_an_unchanged_file_opens_without_warning_and_odd_rows_mark_changes(tmp_path, monkeypatch, duckdb):
+    import os
+    from test_chartpage import UI
+    from mentat import chartpage
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    f = tmp_path / "odd.csv"
+    f.write_text("code,group,v\n007,d1,37.77491\n008,D1,\n009,d1,37.77491\n")
+    built = chartbuild.built(f, {"at": {"x": "group"}})
+    asked = chartchip.asked({"type": "chart_made", "chart": {"path": "odd.csv", "what": built["what"], "head": built["title"], "made": True}})
+    a = agent.Agent(tmp_path, "m", UI(), session_file=tmp_path / "s.json")
+    a.messages.append({"role": "user", "content": "hi", "mid": "1"})
+    chartbuild.start(a.ui, a, None, asked)
+    chartbuild.start(a.ui, a, None, asked)
+    [saved] = a._visible_messages()[-1]["charts"]
+    os.utime(f, ns=(1, 1))
+    a.ui.sent.clear()
+    chartpage.message(a.ui, a, None, {"id": "p-1", **saved})
+    assert a.ui.sent[-1]["changed"] is False and a.ui.sent[-1]["title"] == saved["head"]
+    f.write_text("code,group,v\n007,d1,37.77491\n")
+    a.ui.sent.clear()
+    chartpage.message(a.ui, a, None, {"id": "p-2", **saved})
+    assert a.ui.sent[-1]["changed"] is True
