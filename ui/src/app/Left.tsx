@@ -141,7 +141,7 @@ export function mountLeft(): void {
   flush();
   if (list) new ResizeObserver(() => setHigh(list?.clientHeight ?? 0)).observe(list);
 
-  mountProjects(onProject);
+  mountProjects(onProject, () => got().busy);
   mountTree();
   hear("left_open", () => { if (!wide.matches && !over()) show(); });
   hear("sessions", () => { old = false; });  // the panel hears it after this, and then sends the rows

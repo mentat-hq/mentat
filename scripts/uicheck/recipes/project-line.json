@@ -1,0 +1,135 @@
+{
+ "name": "project-line",
+ "about": "The open project's name under the message box, in every width: a long one is cut and never pushes the model's name, the list fits the page, and a new name moves nothing. Changing the project for real: page_use.mjs.",
+ "sizes": [
+  "1200x700",
+  "700x800",
+  "380x700",
+  "300x700"
+ ],
+ "page": true,
+ "fixed": [
+  "#composerCard",
+  "#serverBtn"
+ ],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "wait": "window.__sent.some((m) => m.type === 'projects')"
+  },
+  {
+   "js": "window.__list = (now) => { for (const m of window.__sent.filter((x) => x.type === 'projects')) window.dispatchEvent(new MessageEvent('message', { data: { type: 'projects', id: m.id, now, items: [{\"path\": \"/home/alex/development/battery-life\", \"name\": \"battery-life\", \"at\": \"~/development\", \"last\": 9}, {\"path\": \"/home/alex/development/tablet-hardness\", \"name\": \"tablet-hardness\", \"at\": \"~/development\", \"last\": 8}, {\"path\": \"/home/alex/development/web/recipe-site\", \"name\": \"recipe-site\", \"at\": \"~/development/web\", \"last\": 7}, {\"path\": \"/mnt/c/Users/alex/Documents/sensor-drift\", \"name\": \"sensor-drift\", \"at\": \"/mnt/c/Users/alex/Documents\", \"last\": 6}, {\"path\": \"/home/alex/development/archive/lab/2026/tablet-hardness-and-coating-thickness-of-all-lots-since-january\", \"name\": \"tablet-hardness-and-coating-thickness-of-all-lots-since-january\", \"at\": \"~/…/lab/2026\", \"last\": 5}] } })); return 1; }; 1"
+  },
+  {
+   "js": "__list('')"
+  },
+  {
+   "wait": "document.querySelector('#projectLine .p-name').innerText.trim() === 'Open a project'"
+  },
+  {
+   "js": "window.dispatchEvent(new MessageEvent('message', { data: { type: 'project', path: '/home/alex/development/tablet-hardness', name: 'tablet-hardness' } })); 1"
+  },
+  {
+   "wait": "document.getElementById('modelBadge').textContent && document.querySelector('#projectLine .p-name').innerText.trim() && window.__mentat.quiet(300)",
+   "timeout": 15000
+  },
+  {
+   "js": "window.__at = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map((n) => Math.round(n * 10) / 10); }; window.__was = [__at('#composerCard'), __at('#serverBtn'), __at('#projectLine').slice(0, 2)].join(); 1"
+  },
+  {
+   "assert": "(() => { const p = __at('#projectLine .p-name'), m = __at('#serverBtn'), c = __at('#composerCard'); return p[1] === m[1] && p[3] === m[3] && p[3] - p[1] === 18 && p[1] >= c[3] && p[2] < m[0]; })()",
+   "msg": "the project's name stands on the model's line, as high as it, under the box"
+  },
+  {
+   "shot": "name"
+  },
+  {
+   "mouse": "#projectLine .p-name"
+  },
+  {
+   "wait": "!!document.querySelector('#projectLine .l-pop')"
+  },
+  {
+   "assert": "(() => { const l = __at('#projectLine .l-pop'); return l[0] >= 0 && l[2] <= innerWidth && l[3] <= innerHeight && l[1] >= __at('#projectLine .p-name')[3]; })()",
+   "msg": "the list is whole on the page, under the name"
+  },
+  {
+   "assert": "document.querySelector('#projectLine .l-pop .row[aria-current] span').innerText === document.querySelector('#projectLine .p-name').innerText.trim()",
+   "msg": "the open project has the tick"
+  },
+  {
+   "settle": true
+  },
+  {
+   "assert": "(() => { const all = [...document.querySelectorAll('#projectLine .l-pop .row > small')]; return all.map((e) => e.innerText).join() === '~/development,~/development,~/development/web,/mnt/c/Users/alex/Documents,~/…/lab/2026' && (innerWidth < 380 || all.every((e) => e.scrollWidth <= e.clientWidth)); })()",
+   "msg": "beside each project stands where it lies, whole from 380 px on, a folder of Windows too"
+  },
+  {
+   "shot": "list"
+  },
+  {
+   "mouse": "#projectLine .p-name"
+  },
+  {
+   "assert": "!document.querySelector('.l-pop')",
+   "msg": "a second click closes it"
+  },
+  {
+   "host": {
+    "type": "project",
+    "path": "/home/alex/development/archive/lab/2026/tablet-hardness-and-coating-thickness-of-all-lots-since-january",
+    "name": "tablet-hardness-and-coating-thickness-of-all-lots-since-january"
+   }
+  },
+  {
+   "wait": "document.querySelector('#projectLine .p-name').innerText.trim() === 'tablet-hardness-and-coating-thickness-of-all-lots-since-january' && window.__mentat.quiet(300)"
+  },
+  {
+   "assert": "[__at('#composerCard'), __at('#serverBtn'), __at('#projectLine').slice(0, 2)].join() === window.__was",
+   "msg": "a longer name moves neither the box nor the model's name"
+  },
+  {
+   "assert": "(() => { const s = document.querySelector('#projectLine .p-name span'), p = __at('#projectLine .p-name'); return p[2] < __at('#serverBtn')[0] && p[3] - p[1] === 18 && (innerWidth > 1000 || s.scrollWidth > s.clientWidth); })()",
+   "msg": "a name that is too long is cut before the model's"
+  },
+  {
+   "shot": "long"
+  },
+  {
+   "host": {
+    "type": "starting",
+    "text": "Starting mentat"
+   }
+  },
+  {
+   "wait": "document.querySelector('#starting')?.textContent === 'Starting mentat'"
+  },
+  {
+   "assert": "(() => { const s = __at('#starting'), p = __at('#projectLine .p-name'); return s[0] > p[2] && s[2] <= innerWidth && s[3] - s[1] === 18; })()",
+   "msg": "'Starting mentat' stands beside a long project name"
+  },
+  {
+   "host": {
+    "type": "starting",
+    "text": "Restarting with new settings"
+   }
+  },
+  {
+   "wait": "document.querySelector('#starting')?.textContent === 'Restarting with new settings'"
+  },
+  {
+   "assert": "(() => { const s = __at('#starting'), p = __at('#projectLine .p-name'); return s[0] > p[2] && s[2] <= innerWidth && s[3] - s[1] === 18; })()",
+   "msg": "'Restarting with new settings' stands beside a long project name"
+  },
+  {
+   "shot": "starting"
+  }
+ ],
+ "mute": [
+  "projects"
+ ]
+}

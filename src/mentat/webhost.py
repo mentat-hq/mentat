@@ -59,6 +59,7 @@ class Host:
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self.failed = False  # the agent ended before it was ready
+        self.draft = ""  # typed in the page and not sent; it stays there when another project opens
         self._work_in(folders)
         self.engine = Engine(self)
         self.projects = Projects(self)
@@ -85,7 +86,6 @@ class Host:
         self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
         self.work: Path | None = None  # the chat's own copy of the project, while it has one
         self.began_at: dict[str, str] = {}  # {project: the commit that copy started from}, "" for the only one
-        self.draft = ""
         self.early: dict = {}  # a message that came before the agent was ready
         self.queue: dict = {"items": [], "paused": False}
 
@@ -131,6 +131,8 @@ class Host:
             if self.closed or folders == self.folders and not self.empty:
                 return ""
             self._kill()
+            if self.ghost:
+                self.draft = ""  # the page still has the words; here they could be saved, in an update
             self._work_in(folders)
             self.terminal.leave()  # with the new folders in place: a shell that opened a moment ago ends too
             self.state.opened(folders[0])
@@ -383,6 +385,7 @@ class Host:
                 self._jobs.submit(self.engine.newer)
                 self._jobs.submit(self.engine.now)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
+                    self.draft = ""
                     self.on_message({"type": "project_leave", "say": "yes"})
                 if not self.terminal.shell:
                     self.publish({"type": "term", "on": False, "why": ""})  # a page that was cut off may still show one
