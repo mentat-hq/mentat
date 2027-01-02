@@ -27,7 +27,8 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
              For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
              Its limits come from the readings, never from a spec. For spec limits take histogram, or bar with "where" to count the rows beyond a limit.
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
-             file. Needs y only, so don't name a suspect.
+             file. Needs y only. If the request says that one group is off ("why is y low on A"), take compare instead.
+             "Only A" is a filter: stay with why and put A in "where".
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
   "per": hour, day, week or month (line, bar and control over time)
@@ -35,6 +36,7 @@ Fields: "chart", "y", "x", "group" as above, always column names from the list, 
 Leave out what isn't needed. "Why is y low on group A" compares A with the other groups, so don't filter to A.
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
+Example for "why is the width low on line 3": {"chart": "compare", "y": "width_um", "group": "line"}
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "heatmap": ("x", "group"), "line": ("x", "y"), "why": (), "control": ("x", "y")}
 MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group", "fit"), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "heatmap": ("y", "stat", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
@@ -132,7 +134,7 @@ def _near(word: object, words: list[str]) -> str:
 def _field(chart: str, f: str, v: object, columns: Columns) -> str:
     takes = NEEDS[chart] + MAY[chart]
     if f not in takes:
-        return f'"{chart}" has no "{f}". It takes: {", ".join(takes)}, where.'
+        return f'"{chart}" has no "{f}". It takes: {", ".join(takes)}, where.' + (' Leave "group" out to search everything. Only if the request says that one group is off, take "compare".' if (chart, f) == ("why", "group") else "")
     if f == "unit":
         missing = next((c for c in (v if isinstance(v, list) and v else [v]) if not isinstance(c, str) or c not in columns and v != "reading"), None)
         return "" if missing is None else f'"unit": there is no column {json.dumps(missing)}.{_near(missing, list(columns))} It names what holds readings together, such as a lot, or is "reading" to count each one.'

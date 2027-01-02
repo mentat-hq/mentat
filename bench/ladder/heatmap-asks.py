@@ -32,7 +32,10 @@ ARMS = {"before": {}, "now": {}}
 HOURS = 3
 SEEDS = (42, 43)
 SHAKY, MORE, FEWER = "why-low", range(42, 62), 5  # right or wrong by chance with the old page too, see the second run above
-UNDO = (("  heatmap    a colored cell for each pair of two categories, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat. A time on x takes per.\n", ""),)
+UNDO = (("  heatmap    a colored cell for each pair of two categories, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat. A time on x takes per.\n", ""),
+        # what named-group.py added later, so that "before" stays the page of that day
+        (" only. If the request says that one group is off (\"why is y low on A\"), take compare instead.\n             \"Only A\" is a filter: stay with why and put A in \"where\".\n", " only, so don't name a suspect.\n"),
+        ('Example for "why is the width low on line 3": {"chart": "compare", "y": "width_um", "group": "line"}\n', ""))
 Column = spec.Column
 FILES = OLD["FILES"] | {
     "predictions.csv": {"image": Column("text", False, 890, 0, "", "", None), "actual": category("center", "edge ring", "local", "none", "scratch"),
