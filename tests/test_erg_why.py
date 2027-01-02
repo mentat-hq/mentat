@@ -140,3 +140,63 @@ def test_a_chart_that_says_something_else_is_left_out(why, monkeypatch):
     monkeypatch.setitem(chart.KINDS, "compare", lambda d, table, ask: compare(d | {"where": [["press", "!=", "P3"]]}, table, ask))
     found = why(dated, y="hardness")
     assert "lower with press P3" in found.head and found.shows is None
+
+
+@pytest.mark.parametrize("some, filtered", [(30, False), (80, False), (60, True)])
+@pytest.mark.parametrize("seed", range(2))
+def test_a_measurement_of_few_rows_gives_what_those_rows_give_as_a_file(tmp_path, duckdb, some, filtered, seed):
+    """640 wafers once, and some of them at four sites more: in the whole file wafers hardly repeat, so each site passed for a wafer of its own."""
+    r, head = random.Random(seed), ["wafer", "tool", "kind", "thickness", "doping"]
+    rows = [[f"W{i}", f"T{r.randrange(4)}", "a", f"{r.gauss(400, 5):.3f}", f"{r.gauss(0, 1):.3f}" if filtered else ""] for i in range(640)]
+    mine = []
+    for i in sorted(r.sample(range(640), some)):
+        tool, level = f"T{r.randrange(4)}", r.gauss(50, 1)
+        mine += [[f"W{i}", tool, "b", "", f"{level + r.gauss(0, 0.2):.3f}"] for _ in range(4)]
+    said = []
+    for name, lines in (("wide", rows + mine), ("alone", mine)):
+        (tmp_path / f"{name}.csv").write_text("\n".join(map(",".join, [head, *lines])) + "\n")
+        said.append(chart.answer(tmp_path / f"{name}.csv", {"chart": "why", "y": "doping"} | ({"where": [["kind", "=", "b"]]} if filtered else {}), tmp_path / "home"))
+    wide, alone = said
+    assert (wide.head, wide.count, wide.rows, wide.more) == (alone.head, alone.count, alone.rows, alone.more)
+    assert "too few different values of wafer" in wide.head if some == 30 else wide.count == f"{some} values of wafer"
+
+
+def test_tools_on_other_rows_than_the_measurement_are_still_found(tmp_path, duckdb):
+    """One row per step, and the measurement only on the last: the batch brings them together."""
+    r, lines = random.Random(1), ["batch,press,coater,hardness"]
+    for i in range(200):
+        press = f"P{r.randint(1, 4)}"
+        lines += [f"B{i},{press},,", f"B{i},,C{r.randint(1, 3)},", f"B{i},,,{r.gauss(100, 1) - 2 * (press == 'P3'):.3f}"]
+    (tmp_path / "t.csv").write_text("\n".join(lines) + "\n")
+    assert "lower with press P3" in chart.answer(tmp_path / "t.csv", {"chart": "why", "y": "hardness"}, tmp_path / "home").head
+
+
+def test_a_sensor_or_a_lot_of_several_chambers_is_no_unit_for_some_of_the_rows(tmp_path, duckdb):
+    """Both found by Fable: a whole-number pressure, which stays the same while the recipe does, and the wafers of one chamber."""
+    r = random.Random(4)
+    runs = ["mode,recipe,pressure_mbar,visc"]
+    for i in range(1200):
+        recipe = r.randrange(8)
+        mbar = 100 * recipe + 500 + r.randint(-4, 4)
+        runs.append(f"{'run' if i % 2 else 'hold'},R{recipe},{mbar},{f'{50 - 0.01 * mbar + r.gauss(0, 0.5):.3f}' if i % 2 else ''}")
+    (tmp_path / "runs.csv").write_text("\n".join(runs) + "\n")
+    lots = ["lot,etcher,chamber,rf_power,depth"]
+    for i in range(600):
+        power = round(r.uniform(90, 110), 1)
+        lots.append(f"L{i // 12},E{i // 12 % 3},{'ABC'[i % 3]},{power},{200 + 0.3 * power + r.gauss(0, 1):.3f}")
+    (tmp_path / "lots.csv").write_text("\n".join(lots) + "\n")
+    found = chart.answer(tmp_path / "runs.csv", {"chart": "why", "y": "visc"}, tmp_path / "home")
+    assert found.count == "600 rows" and "pressure_mbar" in found.head
+    found = chart.answer(tmp_path / "lots.csv", {"chart": "why", "y": "depth", "where": [["chamber", "=", "A"]]}, tmp_path / "home")
+    assert found.count == "200 rows" and "rf_power" in found.head
+
+
+def test_a_long_table_counts_the_sites_of_a_wafer_once(tmp_path, duckdb):
+    """Each parameter has a gauge and a tool of its own, so in the whole file a wafer isn't one thing."""
+    r, lines = random.Random(5), ["wafer,tool,parameter,value"]
+    for i in range(200):
+        for parameter, tools, sites in (("thickness", "AB", 3), ("doping", "CDE", 4 if i < 70 else 0)):
+            tool, level = r.choice(tools), r.gauss(50, 1)
+            lines += [f"W{i},{tool},{parameter},{level + r.gauss(0, 0.2):.3f}" for _ in range(sites)]
+    (tmp_path / "t.csv").write_text("\n".join(lines) + "\n")
+    assert chart.answer(tmp_path / "t.csv", {"chart": "why", "y": "value", "where": [["parameter", "=", "doping"]]}, tmp_path / "home").count == "70 values of wafer"
