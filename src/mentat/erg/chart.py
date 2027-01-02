@@ -148,7 +148,10 @@ def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "
 
 def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answer:
     """`read`: "full" takes wild readings as they are, "ranks" takes each reading's place in the order of all. Else both are done beside it if there are wild ones."""
-    group, held = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask)
+    group, held, shared = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask), None
+    if d.get("x") and not held.by and not d.get("unit") and table.columns[d["x"]].empty:  # compared within x, the rows without it drop out, and wafers that stand once there hide those that repeat
+        shared = points.find(d, table.columns, table.rows, lambda h: f"(SELECT * FROM {_rows(d, table, h=h)} WHERE x IS NOT NULL)", ask)
+        held = shared if shared.by and not shared.alone else held
     if held.within:
         found = _compare(d | {"x": held.within, "unit": held.by or "reading"}, table, ask, read)
         if not found.same:
@@ -183,7 +186,7 @@ def _compare(d: dict, table: data.Table, ask: Callable, read: str = "") -> Answe
     else:
         test, how, found.same = _over(d, table, ask, kept, bool(by), groups, found) if d.get("x") else (None, "", "")
         if found.same is None:  # the lots, or the operators, go on over several x
-            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked} if asked else {}), table, ask, read)
+            found = _compare({f: v for f, v in d.items() if f not in ("x", "per")} | ({"unit": asked or held.by} if asked or held is shared else {}), table, ask, read)
             found.said.insert(1, how)
             found.more.append(how)
             return found
