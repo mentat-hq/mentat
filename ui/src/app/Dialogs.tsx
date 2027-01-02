@@ -22,7 +22,7 @@ export interface Confirm { text: string; yes: string; icon?: IconName; calm?: bo
 export interface Ask { title: string; hint?: string; check?: (v: string) => string; yes?: string }  // check: why not, or ""
 export interface PickFolder { title: string; yes: string; from?: string }  // from: the folder to start in, else home
 /** act: one thing to press, icon: drawn in place of its label. Such a line stays until it is used or closed; stays: mentat takes it away.
- *  link: more about it, opened by press. Its line stays too. news: What's new of this mentat, opened by the whole line; tried: it was used, so only its sign is left. */
+ *  link: more about it, opened by press. Its line stays too. news: What's new of this mentat, opened by the whole line; tried: only the sign on the left is lit, the line has no words. */
 export interface Notice { notice?: string; text: string; level?: "info" | "warn" | "error"; percent?: number | null; stop?: boolean; gone?: boolean; act?: { label: string; icon?: IconName; press: () => void; stays?: boolean }; link?: { tip: string; press: () => void }; news?: { tried: boolean; press: () => void }; closed?: () => void }
 
 const root = document.createElement("div"), news = document.createElement("div");

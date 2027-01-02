@@ -27,7 +27,7 @@
   {"shot": "now"},
   {"js": "__line().querySelector('.dn-news').click()"},
   {"sleep": 4500},
-  {"assert": "__up.join() === 'news' && Boolean(__line())", "msg": "it asks mentat for its news (whats-new.json), and the line stays as the way back"},
+  {"assert": "__up.join() === 'news' && Boolean(__line())", "msg": "it asks mentat for its news (whats-new.json), and the line stays until the box has them"},
   {"js": "__btn('Close').click()"},
   {"wait": "__up.slice(1).join() === 'update_seen' && !__line()", "timeout": 5000, "msg": "Close ends it"}
  ]

@@ -1,22 +1,22 @@
-// Where the features of What's new are (News.tsx): how the page opens each one, and what its ring goes round. Opening only
+// Where the features of What's new are (News.tsx): how the page opens each one, and what glows there. Opening only
 // opens: it hides nothing, changes no setting, starts no run and sends nothing.
 import { tell } from "./host";
 import { showFiles } from "./Left";
 import { openProjects } from "./leftProjects";
 import { openTerminal } from "./Terminal";
 
-export interface Place { name: string; icon: string; open: () => void; ring: string; act?: string; verb?: string }  // act: its key, in shared/keys.ts. verb: for "Open"
+export interface Place { name: string; icon: string; open: () => void; spot?: string; act?: string; verb?: string }  // spot: the control that glows. None: the place is a whole area, and only a note with an EXACT control gets a button. act: its key, in shared/keys.ts. verb: for "Open"
 
-const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), ring: `[id="set-${key}"]` });
-const files: Place = { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" };
+const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), spot: `[id="set-${key}"]` });
+const files: Place = { name: "Files", icon: "file", open: showFiles, act: "files" };
 /** For the `where` of a note: an id of src/mentat/capabilities.json. */
 export const PLACES: Record<string, Place> = {
-  "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
-  "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {}, ring: "#composerCard" },
+  "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, act: "terminal" },
+  "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {} },
   "project-files": files,
-  "projects": { name: "Projects", icon: "project", open: openProjects, ring: "#projectLine" },
+  "projects": { name: "Projects", icon: "project", open: openProjects, spot: "#projectLine" },
   "approved-from-cards": setting("action:rules"),
-  "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },  // the first one that is on this computer
+  "other-agents": { ...setting("otherAgents"), spot: '[id^="set-otherAgents."]' },  // the first one that is on this computer
   "run-file": files,
   "sietch": setting("info:sandbox"),
   "terminal-suggestions": setting("suggest"),
@@ -33,7 +33,8 @@ export const EXACT: Record<string, string> = {
   "terminal-push": '#term .tm-head [aria-label="Push commits"]',
 };
 
-const WAIT = 1000, STAY = 3000;  // for the control to be drawn, and then with the ring round it
+const WAIT = 1000, STAY = 2700, FADE = 400;  // for the control to be drawn, then with the glow, and for that to go
+const MOST = 320 * 120;  // px: round anything larger a glow marks nothing
 let stop = (): void => {}, held = false;  // held: the key that opened the place is still down, and must not press what has the keyboard there
 // Here since the page loaded, so before the listener of keys.ts, which keeps its own keys from all others.
 window.addEventListener("pointerdown", () => stop(), true);
@@ -49,32 +50,37 @@ const seen = (sel: string): DOMRect | null => {
   const box = el.getBoundingClientRect();
   return box.width && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth ? box : null;
 };
-/** A still ring round `sel`, or round `else_` when that doesn't show in time, until the next click or key. */
-export function mark(sel: string, else_ = sel): void {
+/** A soft glow round the control `sel`, until the next click or key. */
+export function mark(sel: string): void {
   stop();
-  const start = performance.now(), ring = document.createElement("div");
-  ring.className = "nw-ring";
+  const start = performance.now(), glow = document.createElement("div");
+  glow.className = "nw-glow";
   let shown = 0, frame = 0;
-  stop = () => { cancelAnimationFrame(frame); ring.remove(); };
+  stop = () => { cancelAnimationFrame(frame); glow.remove(); };
   const draw = (now: number): void => {
-    const box = seen(sel) || (shown || now - start > WAIT ? seen(else_) : null);
-    if (box) {
-      if (!shown) { shown = now; document.body.append(ring); }
+    const box = seen(sel), el = document.querySelector(sel);
+    if (box && el && box.width * box.height <= MOST) {
+      if (!shown) { shown = now; glow.style.borderRadius = Math.max(4, parseFloat(getComputedStyle(el).borderRadius) || 0) + 2 + "px"; document.body.append(glow); }
       document.querySelector("#settingsPage .flash")?.classList.remove("flash");  // Settings' own mark for the same row
-      const left = Math.max(box.left - 3, 1), top = Math.max(box.top - 3, 1);
-      Object.assign(ring.style, { left: left + "px", top: top + "px", width: Math.min(box.right + 3, innerWidth - 1) - left + "px", height: Math.min(box.bottom + 3, innerHeight - 1) - top + "px" });
+      const left = Math.max(box.left - 2, 1), top = Math.max(box.top - 2, 1);
+      Object.assign(glow.style, { left: left + "px", top: top + "px", width: Math.min(box.right + 2, innerWidth - 1) - left + "px", height: Math.min(box.bottom + 2, innerHeight - 1) - top + "px" });
     }
-    if (shown ? now - shown > STAY : now - start > WAIT + STAY) stop(); else frame = requestAnimationFrame(draw);
+    if (shown && !box) { stop(); return; }  // its place was closed
+    if (shown) glow.classList.toggle("on", now > shown && now - shown < STAY);
+    if (shown ? now - shown > STAY + FADE : now - start > WAIT + STAY) stop(); else frame = requestAnimationFrame(draw);
   };
   frame = requestAnimationFrame(draw);
 }
-/** Where What's new always is: beside Settings, or behind the button that opens the left side in a narrow window. */
-export const home = (): string => (seen("#left .l-news") ? "#left .l-news" : "#showChats");
+// What's new's sign is beside Settings. In a narrow window, while it is lit, beside the button that opens the left side, or in the head of what covers that.
+const SIGNS = ["#left .l-news", ".l-sign", "#term.on .tm-sign", ".pc .tm-sign", ".fv-head .tm-sign"];
+/** Where What's new can be opened now. */
+export const home = (): string => SIGNS.find((sel) => seen(sel)) ?? "#showChats";
 /** Opens the place and marks what is new there. */
 export function visit(place: Place, exact?: string): void {
   stop();
   held = true;
   if (place.name !== "Settings" && document.body.classList.contains("set-open")) tell({ type: "close_settings" });
   place.open();
-  mark(exact ?? place.ring, place.ring);
+  const spot = exact ?? place.spot;
+  if (spot) mark(spot);
 }

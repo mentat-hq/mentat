@@ -52,8 +52,11 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 .l-project { position: relative; flex-shrink: 0; }  /* right above what is in it, at one place for chats and files */
 .l-foot { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
 #left .l-foot .row { flex: 1; width: auto; }
+.nw-sign svg { width: var(--m-icon); height: var(--m-icon); }
+.l-sign { padding: 0; border: 0; border-radius: var(--m-r); background: none; cursor: pointer; }
+.l-sign:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 #left .l-news { display: grid; place-items: center; flex-shrink: 0; width: var(--m-btn); height: var(--m-btn); padding: 0; border-radius: var(--m-r); }
-#left .l-news svg { width: var(--m-icon); height: var(--m-icon); opacity: .8; }
+#left .l-news:not(.lit) svg { opacity: .8; }
 #left .l-news:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 .l-list { flex: 1 1 0; min-height: 0; margin-bottom: 8px; overflow: hidden; }
 #left .day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
@@ -90,7 +93,7 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #projectLine .l-pop.up { top: auto; bottom: 24px; }
 
 /* Below 900px it lies over the chat and is opened by #showChats, in a strip of its own over the chat. */
-.l-back { display: none; }
+.l-back, .l-sign { display: none; }
 @media (max-width: 899px) {
   #left { visibility: hidden; box-shadow: 0 8px 32px var(--m-shadow); }
   body.left-open #left { visibility: inherit; }
@@ -99,9 +102,12 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
   .ghost-bar.ghost-bar { position: absolute; top: 0; right: 0; }  /* beside the button, so that both stand in one strip */
   #showChats { display: inline-flex; top: 4px; left: calc(var(--chat-x) + 8px); z-index: 46; color: var(--vscode-foreground); opacity: .6; }
   #showChats:is(:hover, :focus-visible) { opacity: 1; }
+  body:not(.left-open) .l-sign { display: grid; position: fixed; top: 1px; left: calc(var(--chat-x) + 36px); z-index: 46; }
+  body.swapped.side-open .l-sign { left: calc(var(--chat-x) + 56px); }
   body.swapped.side-open #showChats { left: calc(var(--chat-x) + 28px); }
 }
-@media (max-width: 599px) { body.side-open #showChats { display: none; } }  /* the column covers the chat, and has its own way back */
+@media (max-width: 599px) { body.side-open :is(#showChats, .l-sign) { display: none; } }  /* the column covers the chat, and has its own way back */
+@media (min-width: 600px) { #fileView .tm-sign { display: none; } }
 
 /* ---------- "Do you trust this folder?" ---------- */
 .l-trust { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 8px; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px); }

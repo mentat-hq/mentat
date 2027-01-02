@@ -48,7 +48,7 @@
   {"assert": "[...__box().querySelectorAll('.nw-ver')].map((r) => r.querySelectorAll('em')[1].innerText).join() === '0.2.1340,0.2.1298,0.2.1252'", "msg": "All versions has the new ones on top"},
   {"js": "__box().querySelectorAll('.nw-ver')[2].click()"},
   {"sleep": 100},
-  {"assert": "__title() === 'Browse and edit files in mentat' && __go().innerText.includes('Open Files') && !__soft().includes('not installed')", "msg": "one that is installed opens its features"},
+  {"assert": "__title() === 'Browse and edit files in mentat' && !__go() && !__soft().includes('not installed')", "msg": "one that is installed has no Update"},
   {"key": "Escape"},
   {"wait": "!__box()", "timeout": 3000, "msg": "Esc closes it"},
   {"js": "__asked = null; __btn(\"What's new\").focus()"},

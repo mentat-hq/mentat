@@ -25,6 +25,7 @@ import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
 import { closeRun, mountRun, runOpen, RunPage } from "./RunPage";
 import { coversFile, hideTerminal, inTerminal, terminalOn, TerminalPane, terminalRuns, turnTerminal } from "./Terminal";
+import { NewsSign } from "./dialogNotices";
 import { beside, chartKey, discard, keep, lastUsed, openTabs, setAll, show as showTab, tabOf, Tabs, take, takeBack, usedBefore } from "./Tabs";
 import type { Tab, View } from "./Tabs";
 
@@ -331,6 +332,7 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
   <Tabs on={now().path} gone={(path) => changeOf(path)?.state === "deleted"} tip={(path) => (path.startsWith(COPY) ? nameOf(path) : short(path))} go={toTab} close={closeTab}>
     <Turn at={now()} />
     <Large tip="More room for the file" />
+    <NewsSign cls="fv-btn tm-sign" lit />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </Tabs>
   <Show when={now().view !== "copy"} fallback={<CopyPage />}><Show when={!now().chart}><PathRow at={now()} /></Show>
@@ -343,7 +345,7 @@ const Page = (): JSX.Element => <><Show when={at()}>{(now) => <>
     <Show when={body()?.sheet}>{(sheet) => <FileText sheet={sheet()} name={nameOf(now().path)} />}</Show>
     <Show when={body()?.picture}>{(src) => <div class="fv-picture"><img src={src()} alt={nameOf(now().path)} /></div>}</Show>
     <Show when={!tabled() && body()?.why}>{(why) => <div class="fv-why"><p>{why()}</p><Show when={!body()?.sheet}><Button icon="editor" tip="Opens this file there" word="Open in my editor" cls="fv-edit" press={toEditor} /></Show></div>}</Show>
-  </div></Show></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show></TerminalPane><RunPage><Large tip="More room for the files" /></RunPage></>;
+  </div></Show></>}</Show><TerminalPane><Show when={!at()}><Large tip="More room" /></Show><NewsSign cls="fv-btn tm-sign" lit /></TerminalPane><RunPage><Large tip="More room for the files" /><NewsSign cls="fv-btn tm-sign" lit /></RunPage></>;
 
 function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);
