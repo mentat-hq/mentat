@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 420" width="1080" height="420" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
+<title id="t">Sietch: where we are, and the goal</title>
+<desc id="d">On today: AI model on the computer, closed box, a person&#x27;s yes, keys stopped. Deciding in January: network limit, no network after outside text. Next: private values by column, own word list, commits, a log without values. Then a public test against Bedrock.</desc>
+<rect width="1080" height="420" rx="16" fill="#fbf7ee"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#3d2810" text-anchor="start">Sietch: where we are, and the goal</text>
+<rect x="24" y="296" width="1032" height="76" rx="14" fill="#98450b" fill-opacity=".10" stroke="#98450b" stroke-width="3"/>
+<path d="M264 166L288 166" fill="none" stroke="#7d6a4a" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M285 166L279.5 163L279.5 169Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M528 166L552 166" fill="none" stroke="#7d6a4a" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M549 166L543.5 163L543.5 169Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M792 166L816 166" fill="none" stroke="#7d6a4a" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M813 166L807.5 163L807.5 169Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
+<path transform="translate(40.5 313.5) scale(2.47)" d="M1.8 13.3H5.8C5.8 10.8 6.6 9.2 8 9.2S10.2 10.8 10.2 13.3H14.2L12.4 4.2Q12.1 2.7 10.8 2.7H9Q7.9 2.7 7.4 3.7L6.9 4.9Q6.5 5.8 5.7 6.1L4.4 6.6Q3.4 7 3.1 8.1z" fill="none" stroke="#98450b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="90" y="328" font-size="19" font-weight="700" fill="#3d2810" text-anchor="start">The goal: protect company data better than Bedrock, and prove it</text>
+<text x="90" y="352" font-size="14" font-weight="400" fill="#6a5434" text-anchor="start">A test that anyone can run again. Until it is won, this is a goal and not a claim.</text>
+<text x="24" y="400" font-size="13" font-weight="400" fill="#6a5434" text-anchor="start">Company-wide rules come when a company asks for them.</text>
+<rect x="24" y="60" width="240" height="212" rx="12" fill="#fffdf8" stroke="#0c5a4c" stroke-width="2"/>
+<text x="44" y="96" font-size="18" font-weight="700" fill="#3d2810" text-anchor="start">On today</text>
+<text x="44" y="132" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">AI on the computer</text>
+<text x="44" y="161" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">closed box</text>
+<text x="44" y="190" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">a person's yes</text>
+<text x="44" y="219" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">likely keys stopped</text>
+<text x="44" y="248" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">private values, hands-off</text>
+<rect x="288" y="60" width="240" height="212" rx="12" fill="#fffdf8" stroke="#815400" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="308" y="96" font-size="18" font-weight="700" fill="#3d2810" text-anchor="start">Deciding now</text>
+<text x="308" y="134" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">network limit,</text>
+<text x="308" y="156" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">by January 9</text>
+<text x="308" y="198" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">network off after reading</text>
+<text x="308" y="220" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">outside text, by January 10</text>
+<rect x="552" y="60" width="240" height="212" rx="12" fill="#fffdf8" stroke="#cdbf9f" stroke-width="2"/>
+<text x="572" y="96" font-size="18" font-weight="700" fill="#3d2810" text-anchor="start">Next</text>
+<text x="572" y="132" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">private values by column</text>
+<text x="572" y="161" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">your own word list</text>
+<text x="572" y="190" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">private values in commits</text>
+<text x="572" y="219" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">log of what was stopped</text>
+<rect x="816" y="60" width="240" height="212" rx="12" fill="#fffdf8" stroke="#cdbf9f" stroke-width="2"/>
+<text x="836" y="96" font-size="18" font-weight="700" fill="#3d2810" text-anchor="start">Then</text>
+<text x="836" y="132" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">a public test</text>
+<text x="836" y="161" font-size="15" font-weight="400" fill="#3d2810" text-anchor="start">against Bedrock</text>
+</svg>
