@@ -9,7 +9,7 @@ What they are, their rules and the first runs: docs/self-hosting-benchmark.md, "
 **Fixes for code, by Fable from the open practice tasks** (each in its own pull request, with its deciding test in plan/two-scores/code-review.md):
 1. Dropped Jan 2: no engine setting keeps the prompt cache when old output is masked (docs/switch-graveyard.md).
 2. Don't throw away an edit that the big-file gate refuses (`agent.py`).
-3. Size parallel tests by the container's limit, not the machine's (`workspace.py`).
+3. Built Jan 2: parallel tests go by the limit of the container (`system.cpus`). Too many at once made 6 tests fail on time limits (two runs of two); no gain in speed.
 4. Say at once that a test failed before the task began (`focused.py`).
 
 **Before the next round:** a card that is lost tells its count from the synced `rows.jsonl` (`bench/remote/public_result.py`), and only missing tasks go to a new card, two or more together.

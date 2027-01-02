@@ -1087,7 +1087,7 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
             return real_read_text(self, *args, **kwargs)
 
         monkeypatch.setattr(Path, "read_text", fake_read_text)
-        monkeypatch.setattr(os, "cpu_count", lambda: cpus)
+        monkeypatch.setattr(workspace.system, "cpus", lambda: cpus)
 
     # Low RAM (2 GB on 16-core host) -> caps to 1
     _mock_meminfo(2, 16)
@@ -1114,6 +1114,49 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
 
     monkeypatch.setattr(Path, "read_text", missing_read_text)
     assert "PYTEST_XDIST_AUTO_NUM_WORKERS" not in workspace.command_env({"A": "1"})
+
+
+@pytest.mark.parametrize("own, files, allowed", [
+    ("0::/\n", {"cpu.max": "1600000 100000\n"}, 16),  # a container on a rented card with 128 processors
+    ("0::/\n", {"cpu.max": "150000 100000\n"}, 2),
+    ("0::/\n", {"cpu.max": "20000 100000\n"}, 1),
+    ("0::/\n", {"cpu.max": "max 100000\n"}, 128),
+    ("0::/\n", {"cpu.max": "25600000 100000\n"}, 128),
+    ("0::/\n", {}, 128),
+    ("0::/\n", {"cpu.max": "?\n"}, 128),
+    ("0::/work/job\n", {"work/cpu.max": "400000 100000\n", "work/job/cpu.max": "max 100000\n"}, 4),  # the limit is further up
+    ("0::/../elsewhere\n", {"cpu.max": "400000 100000\n"}, 4),
+    ("9:name=systemd:/\n3:cpuset:/\n4:cpu,cpuacct:/docker/ab\n", {"cpu/cpu.cfs_quota_us": "200000\n", "cpu/cpu.cfs_period_us": "100000\n"}, 2),
+    ("4:cpu,cpuacct:/\n", {"cpu/cpu.cfs_quota_us": "-1\n", "cpu/cpu.cfs_period_us": "100000\n"}, 128),
+    ("0::/\n", {"cpu.max": "400000 0\n"}, 128),
+    ("0::/\udcff\n", {"cpu.max": "400000 100000\n"}, 128),  # a name that isn't UTF-8
+    (None, {"cpu.max": "400000 100000\n"}, 128),
+])
+def test_processors_are_counted_as_a_container_allows(tmp_path, monkeypatch, own, files, allowed):
+    from mentat import system
+
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: set(range(128)), raising=False)
+    for name, text in files.items():
+        (tmp_path / "cg" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "cg" / name).write_text(text)
+    if own is not None:
+        (tmp_path / "own").write_bytes(own.encode(errors="surrogateescape"))
+    assert system.cpus(tmp_path / "cg", tmp_path / "own") == allowed
+
+
+@pytest.mark.parametrize("gone", [True, False])
+def test_processors_are_counted_where_the_system_names_no_own_ones(tmp_path, monkeypatch, gone):
+    from mentat import system
+
+    def refused(pid):
+        raise PermissionError
+
+    monkeypatch.setattr(os, "cpu_count", lambda: 6)
+    if gone:
+        monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    else:
+        monkeypatch.setattr(os, "sched_getaffinity", refused, raising=False)
+    assert system.cpus(tmp_path, tmp_path / "own") == 6
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):

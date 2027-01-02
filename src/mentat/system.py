@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import shlex
 import platform
@@ -14,6 +15,30 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def cpus(mount: Path = Path("/sys/fs/cgroup"), own: Path = Path("/proc/self/cgroup")) -> int:
+    """Processors this process may use. In a container os.cpu_count() is the whole machine's: one rented card had 128, and 16 allowed."""
+    may = float(os.cpu_count() or 1)
+    with suppress(OSError, AttributeError):  # some systems don't have it, and a sandbox can refuse it
+        may = float(len(os.sched_getaffinity(0)))
+    lines: list[str] = []
+    with suppress(OSError, ValueError):
+        lines = own.read_text().splitlines()
+    for line in lines:
+        _, kinds, path = (line.split(":", 2) + ["", ""])[:3]
+        if kinds and "cpu" not in kinds.split(","):
+            continue
+        top = mount / "cpu" if kinds else mount  # version 1 has a folder for each kind
+        at = top / path.strip("/")
+        for folder in (at, *at.parents):  # a limit further up holds too. In a container `path` can be the host's, and only `top` is there
+            if not folder.is_relative_to(top):
+                break
+            with suppress(OSError, ValueError, ArithmeticError):
+                quota, period = ((folder / "cpu.cfs_quota_us").read_text(), (folder / "cpu.cfs_period_us").read_text()) if kinds else (folder / "cpu.max").read_text().split()
+                if float(quota) > 0:  # "max" and -1: no limit
+                    may = min(may, float(quota) / float(period))
+    return max(1, math.ceil(may))
 
 
 @dataclass
