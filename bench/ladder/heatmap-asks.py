@@ -11,7 +11,14 @@ Code: 535a52b6 and the heatmap on top of it, the full id is given when the run s
 An invalid description gets mentat's message once and one more try, as in chart-spec.py, whose requests, checker and seeds 42 and 43 this takes (that plan's own seeds, not the data score's).
 "No" as soon as one of the three can't be reached any more. Then the line gets one new wording and this runs once again; after a second "No" the line leaves the page, and the
 heatmap stays in the Chart Builder alone. "Yes": the line stays.
-What it can't say: two seeds answer nearly alike, so these are 30 requests and not 60, and none of them comes from a real chat.
+
+First run (Jan 2 2027, evals run 53249601218, e88ef7c5): "No", and it used up the one new wording. All 6 heatmaps and all 4 near misses were right with both seeds, and one old request
+got worse: "why is thickness low on ETCH02" (why-low) was wrong with both pages on seed 42, and on seed 43 right with the old page and wrong with the new one.
+Second and last run, changed after that result and before this run, on Fable's advice: the new wording is one line, and the rest of the page is word for word the old one. why-low
+alone is counted over 20 seeds (42 to 61) with both pages, and the new page is worse when it gets at least 5 fewer right. With a request that is right half of the time on both pages,
+the old rule said "No" in 44 of 100 runs by chance, this one in 8. Everything else stays as above, and a second "No" ends it.
+
+What it can't say: a loss on why-low of less than about 30 points passes unseen in half of the runs. Two seeds answer nearly alike, so these are 30 requests and not 60, and none of them comes from a real chat.
 """
 import json
 import runpy
@@ -22,10 +29,10 @@ OLD = runpy.run_path(str(Path.cwd() / "bench/ladder/chart-spec.py"))  # the plan
 spec, number, category, want = OLD["spec"], OLD["number"], OLD["category"], OLD["want"]
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"before": {}, "now": {}}
-HOURS = 2
+HOURS = 3
 SEEDS = (42, 43)
-UNDO = (("  heatmap    two categories against each other as colored cells, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat.\n", ""),
-        ("(bar, heatmap and line;", "(bar and line;"), ("(line, bar, heatmap and control over time)", "(line, bar and control over time)"))
+SHAKY, MORE, FEWER = "why-low", range(42, 62), 5  # right or wrong by chance with the old page too, see the second run above
+UNDO = (("  heatmap    a colored cell for each pair of two categories, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat. A time on x takes per.\n", ""),)
 Column = spec.Column
 FILES = OLD["FILES"] | {
     "predictions.csv": {"image": Column("text", False, 890, 0, "", "", None), "actual": category("center", "edge ring", "local", "none", "scratch"),
@@ -88,18 +95,28 @@ def run(arm, task, seed, env, folder):
 def step(rows):
     did = {(r["arm"], r["task"], r["seed"]): r for r in rows}
     missed = {name: sorted({t for (a, t, _), r in did.items() if a == "now" and t in some and not r["pass"]}) for name, some in (("heatmaps", NEW), ("near", NEAR))}
-    worse = sorted({t for (a, t, s), r in did.items() if a == "now" and t in OLD["ASKS"] and (b := did.get(("before", t, s))) and b["pass"] and not r["pass"]})
+    worse = sorted({t for (a, t, s), r in did.items() if a == "now" and t in OLD["ASKS"] and t != SHAKY and (b := did.get(("before", t, s))) and b["pass"] and not r["pass"]})
+    shaky = {a: [r["pass"] for (arm, t, _), r in did.items() if arm == a and t == SHAKY] for a in ARMS}
+    left = {a: len(MORE) - len(shaky[a]) for a in ARMS}
+    fewer = sum(shaky["before"]) - sum(shaky["now"])
+    if fewer - left["now"] >= FEWER:  # also if every seed that is left went the new page's way
+        worse.append(SHAKY)
     no = len(missed["heatmaps"]) > 1 or missed["near"] or worse
     if not no:
         for s in SEEDS:
-            for t in [*NEW, *NEAR, *OLD["ASKS"]]:
+            for t in [*NEW, *NEAR, *(t for t in OLD["ASKS"] if t != SHAKY)]:
                 for a in ("before", "now") if t in OLD["ASKS"] else ("now",):
                     if (a, t, s) not in did:
                         return a, t, s
+        if fewer + left["before"] >= FEWER:  # else no seed that is left can make it worse
+            for s in MORE:
+                for a in ("before", "now"):
+                    if (a, SHAKY, s) not in did:
+                        return a, SHAKY, s
     old = {a: [r["pass"] for (arm, t, _), r in did.items() if arm == a and t in OLD["ASKS"]] for a in ARMS}
     told = "".join(f"\n- {a} {t} {s}: {' / '.join((x['error'] or 'valid') + ' ' + x['text'] for x in r['tries'])}" for (a, t, s), r in did.items() if not r["pass"])
     return (f"Heatmap on Qwen's page: {'No' if no else 'Yes'}. Requests for a heatmap missed: {', '.join(missed['heatmaps']) or 'none'} (of {len(NEW)}); near misses lost: {', '.join(missed['near']) or 'none'} "
-            f"(of {len(NEAR)}); old requests worse: {', '.join(worse) or 'none'}; old requests right: before {sum(old['before'])} of {len(old['before'])}, now {sum(old['now'])} of {len(old['now'])}.{told}")
+            f"(of {len(NEAR)}); old requests worse: {', '.join(worse) or 'none'}; old requests right: before {sum(old['before'])} of {len(old['before'])}, now {sum(old['now'])} of {len(old['now'])}; {SHAKY} alone: before {sum(shaky['before'])} of {len(shaky['before'])}, now {sum(shaky['now'])} of {len(shaky['now'])}.{told}")
 
 
 def check():

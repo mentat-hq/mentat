@@ -31,16 +31,22 @@ def play(wrong=()):
     rows = []
     while isinstance(got := P["step"](rows), tuple):
         arm, task, seed = got
-        rows.append({"arm": arm, "task": task, "seed": seed, "pass": (arm, task) not in wrong, "tries": [{"text": "{}", "error": ""}]})
+        rows.append({"arm": arm, "task": task, "seed": seed, "pass": (arm, task) not in wrong and (arm, task, seed) not in wrong, "tries": [{"text": "{}", "error": ""}]})
     return got, len(rows)
 
 
 def test_the_rule():
     said, n = play()
-    assert said.startswith("Heatmap on Qwen's page: Yes.") and n == 100
+    assert said.startswith("Heatmap on Qwen's page: Yes.") and 96 < n <= 96 + 40
     assert play(wrong=[("now", "matrix")])[0].split(".")[0].endswith("Yes") and play(wrong=[("now", "matrix"), ("now", "weeks")]) [0].split(".")[0].endswith("No")
     assert ": No." in play(wrong=[("now", "why")])[0] and ": No." in play(wrong=[("now", "spread")])[0]
     assert ": Yes." in play(wrong=[("before", "spread"), ("now", "spread")])[0]  # the old page missed it too
+
+
+def test_the_shaky_request_is_counted_over_twenty_seeds():
+    def shaky(before, now):
+        return play(wrong=[*(("before", "why-low", 61 - i) for i in range(20 - before)), *(("now", "why-low", 42 + i) for i in range(20 - now))])[0]
+    assert ": Yes." in shaky(10, 6) and ": No." in shaky(10, 5) and ": Yes." in shaky(20, 16) and ": No." in shaky(20, 15) and ": Yes." in shaky(4, 0)
 
 
 def test_a_talk_reads_the_new_files():

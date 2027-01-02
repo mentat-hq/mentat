@@ -21,7 +21,7 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   scatter    one number against another. Needs x and y. group looks at each group by itself.
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
-  heatmap    two categories against each other as colored cells, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat.
+  heatmap    a colored cell for each pair of two categories, such as a confusion matrix. Needs x (across) and group (down). Counts rows, or give y and stat. A time on x takes per.
   line       a number over time. Needs x and y. group gives one line each.
   control    a control chart (SPC): is a process steady, and which points fall out? Needs x (a time) and y. group gives each its own limits.
              For XBar/R add "within": "range", for XBar/S "within": "sd": a subgroup is then all readings with the same x (a lot is fine) or the same "per".
@@ -29,8 +29,8 @@ PAGE = """Describe the chart as one JSON object. mentat computes it, so never co
   why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
              file. Needs y only, so don't name a suspect.
 Fields: "chart", "y", "x", "group" as above, always column names from the list, and if needed
-  "stat": mean, median, min, max, sum or count (bar, heatmap and line; mean if left out)
-  "per": hour, day, week or month (line, bar, heatmap and control over time)
+  "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
+  "per": hour, day, week or month (line, bar and control over time)
   "where": rows to keep, a list of [column, op, value] with op =, !=, <, <=, >, >= or in; every one has to hold; dates as 2026-01-31
 Leave out what isn't needed. "Why is y low on group A" compares A with the other groups, so don't filter to A.
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
