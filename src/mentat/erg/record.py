@@ -49,7 +49,7 @@ def write(path: Path, f: dict, began: datetime.datetime, *, out: run.Result | No
             "start": _iso(began), "end": _iso(now()), "state": state or state_of(out, databases), "why": why, "only": list(only), "asked": _plain(asked or {}, None), "inputs": _plain(out.values if out else {}, None), "databases": databases,
             "tables": {n: {"from": f["tables"][n]["from"].get("database", ""), "read": _iso(datetime.datetime.fromtimestamp(t.read, datetime.UTC)) if t.read else "", "rows": t.rows, "said": t.said} for n, t in out.tables.items()} if out else {},
             "charts": {n: {"title": out.titles[n], "under": out.under[n], "chart": f["charts"][n]["chart"], "from": f["charts"][n]["table"], **_chart(found)} for n, found in out.charts.items()} if out else {},
-            "wrong": out.wrong if out else {}}
+            "wrong": out.wrong if out else {}, "scripts": out.scripts if out else {}}
     folder().mkdir(parents=True, exist_ok=True, mode=0o700)
     place = folder() / f["id"]
     place.mkdir(exist_ok=True, mode=0o700)

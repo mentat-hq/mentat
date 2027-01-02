@@ -37,9 +37,13 @@ def _refuse(address: Address, login: sqlfetch.Login, why: ReadError) -> sqlfetch
     raise why
 
 
+def _no_script(s: object) -> None:
+    raise ReadError("Nobody said yes to this script.")
+
+
 @dataclass
 class Ways:
-    """What a run needs from the person for a database. `page` as for snowflake.read, `progress` gets the line that shows how far it is, again and again."""
+    """What a run needs from the person for a database, and for a script. `page` as for snowflake.read, `progress` gets the line that shows how far it is, again and again."""
     sign_in: Callable[[Address], Login] = _nobody
     page: Callable[[str], None] | None = None
     progress: Callable[[str], None] = lambda text: None
@@ -48,6 +52,7 @@ class Ways:
     accept: Callable[[Address, sqlfetch.Login, ReadError], sqlfetch.Login] = _refuse  # as for sqlfetch.fetch
     connected: Callable[[Address, Login, str], None] = lambda address, login, account: None  # it is signed in to Snowflake as this user, and the query begins
     asking: Callable[[Address, set[str]], None] = lambda address, named: None  # before a query goes to a database, with the databases that it names itself. Raises ReadError
+    script: Callable[[object], None] = _no_script  # before a script.Script runs. Raises ReadError without the person's yes
     waits: set[str] = field(default_factory=set)  # databases that gave nothing because somebody has to sign in first
     far: Callable[[int, int | None], None] = lambda rows, of: None  # like `progress`, as numbers, once rows come
 
@@ -139,7 +144,6 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
         else:
             query = inputs.bind(sql, given)
             filled, bound = query.sql, [query.types, query.values]
-            ways.asking(address, readonly.databases(asked, found))
         login = ways.sign_in(address)
         if kind == SNOWFLAKE and not login.user:  # first who it is, as the rows are kept for that person
             with duck.scratch(run.home) as tmp:

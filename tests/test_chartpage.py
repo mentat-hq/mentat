@@ -288,7 +288,7 @@ def test_the_line_inside_the_chart_says_what_the_answer_says(place):
     same = inside({"chart": "compare", "y": "v", "group": "g", "x": "day"}, "lone.csv")
     assert same["of"] == "18 readings" and not same["sure"] and same["key"].startswith("p = ")   # those the test used, not all 21
     both = {"chart": "scatter", "x": "moisture_pct", "y": "hardness_n"}
-    assert inside(both)["key"].startswith("r = ") and ", p " in inside(both)["key"]
+    assert inside(both)["key"].startswith("least squares \u00b7 r\u00b2 = ") and ", p " in inside(both)["key"]
     each = inside(both | {"group": "dryer"})
     assert each["key"] == "" and set(each["r"]) == {"D1", "D2", "D3"}
     time = inside(both | {"x": "test_date"})

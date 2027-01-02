@@ -8,7 +8,7 @@ import pytest
 from test_chartpage import UI, place  # noqa: F401  (a fixture)
 
 from mentat import agent, analysispage
-from mentat.erg import data, fetched, record, run, runfile
+from mentat.erg import data, fetched, record, run, runfile, snowflake
 
 FILE = {"mentat": 1, "id": "h4rdn3ss01", "version": 1, "name": "Hardness by dryer",
         "inputs": [{"name": "press", "ask": "Press", "type": "choice", "choices": ["P1", "P2"], "empty": "All presses", "start": None}],
@@ -19,11 +19,13 @@ FILE = {"mentat": 1, "id": "h4rdn3ss01", "version": 1, "name": "Hardness by drye
                    "spread": {"title": "Spread", "table": "tablets", "chart": {"chart": "histogram", "y": "hardness_n"}}}}
 
 
-def asked(root, kind, f=FILE, over=None, conductor=None, **msg):
+def asked(root, kind, f=FILE, over=None, conductor=None, told=None, **msg):
     if f is not None:
         (root / "h.mentat").write_text(json.dumps(f))
     a = agent.Agent(root, "m", UI())
     analysispage.message(a.ui, a, conductor, {"type": f"analysis_{kind}", "id": "p-1", "path": "h.mentat", "charts": [*(f or FILE)["charts"]], **msg}, over or threading.Event())
+    if told is not None:
+        told += [m["signed"] for m in a.ui.sent if "signed" in m]
     [got] = [m for m in a.ui.sent if m["type"] in ("analysis_opened", "analysis_ran")]
     return json.loads(json.dumps(got, allow_nan=False))
 
@@ -87,11 +89,15 @@ def test_a_stopped_run_shows_nothing(place):  # noqa: F811
 DATABASE = {**FILE, "tables": {"tablets": {**FILE["tables"]["tablets"], "from": {"database": "snowflake/acme-plant1/fab", "sql": ["SELECT dryer, press, hardness_n FROM tablets"]}}}}
 
 
-def test_opening_asks_no_database_and_an_unknown_one_is_named_without_its_query(place, monkeypatch):  # noqa: F811
+MINE = "snowflake/acme-plant1/fab"
+
+
+def test_opening_asks_no_database_and_a_first_sign_in_to_a_sql_server_takes_a_terminal(place, monkeypatch):  # noqa: F811
     monkeypatch.setattr(fetched, "_snowflake", lambda *_: pytest.fail("it asked the database"))
     assert asked(place, "run", DATABASE)["waits"]
-    why = asked(place, "run", DATABASE, asked=True)["why"]
-    assert "never signed in to snowflake/acme-plant1/fab" in why and "SELECT" not in why
+    server = {**DATABASE, "tables": {"tablets": {**DATABASE["tables"]["tablets"], "from": {"database": "sqlserver/sql01/fab", "sql": ["SELECT dryer, press, hardness_n FROM tablets"]}}}}
+    why = asked(place, "run", server, asked=True)["why"]
+    assert "never signed in to sqlserver/sql01/fab" in why and "`mentat run h.mentat`" in why
 
 
 def test_a_database_with_a_kept_sign_in_runs_on_a_click_and_shows_again(place, monkeypatch):  # noqa: F811
@@ -103,7 +109,8 @@ def test_a_database_with_a_kept_sign_in_runs_on_a_click_and_shows_again(place, m
         run_.ways.far(6_200_000, 15_000_000)
         return data._text(place / "tablets.csv", tmp, to, ask) | {"direct": False, "read": 1_798_000_000}
     monkeypatch.setattr(fetched, "_snowflake", rows)
-    got = asked(place, "run", DATABASE, asked=True)
+    yes = {"database": MINE, "mark": asked(place, "run", DATABASE, asked=True)["sign"]["mark"]}
+    got = asked(place, "run", DATABASE, asked=True, sign=[yes])
     assert got["charts"] and got["from"] == "fab on Snowflake" and got["read"] == 1_798_000_000
     assert asked(place, "run", DATABASE)["charts"] and times == ["MARIA"]
     asked(place, "run", DATABASE, asked=True)
@@ -148,16 +155,6 @@ def test_it_says_when_a_file_changed(place):  # noqa: F811
 
 def test_a_chart_names_its_data(place):  # noqa: F811
     assert asked(place, "run")["charts"]["hardness"]["inside"]["file"] == "tablets.csv"
-
-
-def test_it_reads_no_other_database_than_the_ones_signed_in_to(place, monkeypatch):  # noqa: F811
-    runfile._save(_folder(runfile._file()), {"snowflake/acme-plant1/fab": {"user": "MARIA"}, "sqlserver/sql01/fab": {"user": "maria"}})
-    for kind in ("_snowflake", "_sqlserver"):
-        monkeypatch.setattr(fetched, kind, lambda *_: pytest.fail("it asked the database"))
-    for base, sql in (("snowflake/acme-plant1/fab", "SELECT dryer, press, hardness_n FROM HR.PUBLIC.PAY"), ("sqlserver/sql01/fab", "SELECT dryer, press, hardness_n FROM HR.dbo.PAY"),
-                      ("sqlserver/sql01/fab", "SELECT dryer, press, hardness_n FROM [HR]..PAY")):
-        got = asked(place, "run", {**DATABASE, "tables": {"tablets": {**FILE["tables"]["tablets"], "from": {"database": base, "sql": [sql]}}}}, asked=True)
-        assert "names HR" in got["wrong"]["hardness"] and "`mentat run h.mentat`" in got["wrong"]["hardness"]
 
 
 def _started(place, monkeypatch, *all_):  # noqa: F811
@@ -208,3 +205,163 @@ def test_an_emptied_box_means_all_and_titles_say_the_input(place):  # noqa: F811
     f["charts"]["hardness"]["title"] = "Hardness on {press}"
     got = asked(place, "run", f, given={"press": ""})
     assert got["values"] == {"press": "All presses"} and got["titles"]["hardness"] == "Hardness on All presses"
+
+
+def _signs_in(place, monkeypatch, who="MARIA"):  # noqa: F811
+    """Snowflake, played: without a kept sign-in it opens the page, where `who` signs in."""
+    opened = []
+
+    def ask(run_, address, login, sql, given, to):
+        if address.name not in opened and not login.key_file and address.name not in runfile._kept():
+            if not run_.ways.page:
+                raise snowflake.PageNeeded("no page")
+            run_.ways.page("https://acme-plant1.snowflakecomputing.com/oauth")
+        if not who:
+            raise runfile.ReadError("The sign-in on Snowflake's page ended with access_denied.")
+        run_.ways.connected(address, login, login.user or who)
+
+    def rows(run_, address, login, sql, given, tmp, to, ask_):
+        ask(run_, address, login, sql, given, to)
+        run_.ways.signed(address, login)
+        return data._text(place / "tablets.csv", tmp, to, ask_) | {"direct": False, "read": 1_798_000_000}
+    monkeypatch.setattr(fetched, "_ask", ask)
+    monkeypatch.setattr(fetched, "_snowflake", rows)
+    monkeypatch.setattr(analysispage.starter, "open_link", opened.append)
+    _folder(runfile._file())
+    return opened
+
+
+def test_the_first_sign_in_shows_the_query_and_opens_the_page_only_on_the_click(place, monkeypatch):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    form = asked(place, "run", DATABASE, asked=True)["sign"]
+    assert form == {**form, "server": "acme-plant1.snowflakecomputing.com", "holds": "fab", "file": "h.mentat", "signs": True, "commands": True, "user": "", "why": ""}
+    assert form["sql"] == [{"name": "", "lines": ["SELECT dryer, press, hardness_n FROM tablets"]}] and not opened
+    assert asked(place, "run", DATABASE, sign=[{"database": MINE, "mark": form["mark"], "way": "person"}])["waits"] and not opened  # a look takes no yes
+    form = asked(place, "run", DATABASE, asked=True, sign=[{"database": MINE, "mark": "0" * 32, "way": "person"}])["sign"]
+    assert not opened
+    got = asked(place, "run", DATABASE, asked=True, sign=[{"database": MINE, "mark": form["mark"], "way": "person"}])
+    assert got["said"][0] == "Signed in to fab on Snowflake as MARIA"
+    assert got["charts"] and len(opened) == 1 and runfile._kept()[MINE]["user"] == "MARIA"
+    assert asked(place, "run", DATABASE, asked=True)["charts"] and len(opened) == 1  # from then on one click on Run
+
+
+def test_another_query_is_shown_before_a_kept_sign_in_sends_it(place, monkeypatch):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    for base, who in ((MINE, {"user": "MARIA"}), ("sqlserver/sql01/fab", {"account": "QALAB\\maria"})):
+        runfile._save(runfile._file(), {base: who})
+        pay = {**DATABASE, "tables": {"tablets": {**FILE["tables"]["tablets"], "from": {"database": base, "sql": ["SELECT dryer, press, hardness_n -- all", "", "--\u3164\u2800", " " * 300 + "FROM HR.PUBLIC.PAY"]}}}}
+        got = asked(place, "run", pay, asked=True)
+        form = got["sign"]
+        assert not form["signs"] and form["user"] == [*who.values()][0] and [x.strip() for x in form["sql"][0]["lines"]] == ["SELECT dryer, press, hardness_n -- all", "--", "FROM HR.PUBLIC.PAY"] and len(form["sql"][0]["lines"][2]) < 50
+    runfile._save(runfile._file(), {MINE: {"user": "MARIA"}})
+    form = asked(place, "run", DATABASE, asked=True)["sign"]
+    assert asked(place, "run", DATABASE, asked=True, sign=[{"database": MINE, "mark": form["mark"]}])["charts"] and not opened
+
+
+def test_a_run_alone_never_opens_the_page_when_a_sign_in_has_ended(place, monkeypatch):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    runfile._save(runfile._file(), {MINE: {"user": "MARIA"}})
+    form = asked(place, "run", DATABASE, asked=True)["sign"]
+    yes = {"database": MINE, "mark": form["mark"]}
+
+    def over(run_, *_):
+        run_.ways.page("https://acme-plant1.snowflakecomputing.com/oauth")
+    monkeypatch.setattr(fetched, "_snowflake", over)
+    form = asked(place, "run", DATABASE, asked=True, sign=[yes])["sign"]
+    assert form["signs"] and form["user"] == "MARIA" and not opened
+
+
+def test_a_sign_in_that_fails_comes_back_with_the_reason(place, monkeypatch, tmp_path):  # noqa: F811
+    _signs_in(place, monkeypatch, who="")
+    yes = {"mark": asked(place, "run", DATABASE, asked=True)["sign"]["mark"]}
+    form = asked(place, "run", DATABASE, asked=True, sign=[{**yes, "way": "person"}])["sign"]
+    assert form["why"] == "The sign-in on Snowflake's page ended with access_denied." and asked(place, "run", DATABASE, asked=True, sign=[{**yes, "way": "person"}])["sign"]["why"] == ""  # a mark counts once
+    yes = {"mark": form["mark"]}
+    form = asked(place, "run", DATABASE, asked=True, sign=[{**yes, "way": "key", "user": "MARIA", "key_file": str(tmp_path / "no.p8")}])["sign"]
+    assert "can't be read" in form["why"] and form["user"] == "MARIA" and form["key_file"].endswith("no.p8") and MINE not in runfile._kept()
+
+
+def test_a_key_file_signs_in_without_a_page(place, monkeypatch, tmp_path):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    (tmp_path / "k.p8").write_text("-----BEGIN PRIVATE KEY-----")
+    yes = {"database": MINE, "mark": asked(place, "run", DATABASE, asked=True)["sign"]["mark"], "way": "key", "user": "MARIA", "key_file": str(tmp_path / "k.p8")}
+    assert asked(place, "run", DATABASE, asked=True, sign=[yes])["charts"] and not opened
+    assert runfile._kept()[MINE] == {"user": "MARIA", "key_file": str(tmp_path / "k.p8")}
+
+
+OTHER = {**DATABASE["tables"]["tablets"], "from": {"database": "snowflake/acme-plant1/hr", "sql": ["SELECT dryer, press, hardness_n FROM pay"]}}
+TWO = {**DATABASE, "tables": {**DATABASE["tables"], "more": OTHER}, "charts": {**FILE["charts"], "spread": {**FILE["charts"]["spread"], "table": "more"}}}
+
+
+def test_two_databases_are_both_shown_before_anything_is_asked(place, monkeypatch):  # noqa: F811
+    opened = _signs_in(place, monkeypatch)
+    first = asked(place, "run", TWO, asked=True)["sign"]
+    yes = [{"mark": first["mark"], "way": "person"}]
+    second = asked(place, "run", TWO, asked=True, sign=yes)["sign"]
+    assert [first["holds"], second["holds"]] == ["fab", "hr"] and not opened and first["sql"][0]["name"] == ""
+    got = asked(place, "run", TWO, asked=True, sign=[*yes, {"mark": second["mark"], "way": "person"}])
+    assert len(got["charts"]) == 2 and len(opened) == 2
+
+
+def test_who_signed_in_is_told_even_if_the_next_database_refuses(place, monkeypatch):  # noqa: F811
+    _signs_in(place, monkeypatch, who="JOHN")
+    played = fetched._ask
+
+    def ask(run_, address, *rest):
+        if address.database == "hr":
+            raise runfile.ReadError("The sign-in on Snowflake's page ended with access_denied.")
+        played(run_, address, *rest)
+    monkeypatch.setattr(fetched, "_ask", ask)
+    yes, told = [], []
+    for _ in range(2):
+        yes.append({"mark": asked(place, "run", TWO, asked=True, sign=yes)["sign"]["mark"], "way": "person"})
+    form = asked(place, "run", TWO, asked=True, sign=yes, told=told)["sign"]
+    assert form["holds"] == "hr" and "access_denied" in form["why"] and told == ["Signed in to fab on Snowflake as JOHN"]
+
+
+def test_without_a_browser_the_form_names_another_way(place, monkeypatch):  # noqa: F811
+    _signs_in(place, monkeypatch)
+    monkeypatch.setattr(analysispage.starter, "open_link", lambda url: (_ for _ in ()).throw(ValueError("Copy the link")))
+    who = runfile.SignIns(place / "h.mentat", DATABASE, {}, False, print)
+    who.yes, who.now = {MINE: {"way": "person"}}, MINE
+    with pytest.raises(ValueError, match="A key file works"):
+        analysispage._page(who)("https://x")
+
+
+def test_a_sql_server_nobody_signed_in_to_is_said_before_any_form(place, monkeypatch):  # noqa: F811
+    mixed = json.loads(json.dumps(TWO).replace("snowflake/acme-plant1/hr", "sqlserver/sql01/hr"))
+    assert "never signed in to sqlserver/sql01/hr" in asked(place, "run", mixed, asked=True)["why"]
+
+
+def test_a_yes_to_a_query_alone_changes_nobody(place, monkeypatch):  # noqa: F811
+    _signs_in(place, monkeypatch)
+    runfile._save(runfile._file(), {MINE: {"user": "MARIA", "role": "READER"}})
+    form = asked(place, "run", DATABASE, asked=True)["sign"]
+    assert asked(place, "run", DATABASE, asked=True, sign=[{"mark": form["mark"], "way": "key", "user": "JOHN", "key_file": "/k.p8"}])["charts"]
+    assert runfile._kept() == {MINE: {"user": "MARIA", "role": "READER"}}
+
+
+def test_a_script_runs_after_the_yes_that_a_terminal_took(place, monkeypatch):  # noqa: F811
+    from mentat import approvals
+    from mentat.erg import script
+    (place / "logs").mkdir()
+    f = {**FILE, "mentat": 7, "tables": {"tablets": {**FILE["tables"]["tablets"], "from": {"script": "make.py", "reads": ["tablets.csv", "logs"], "writes": "out.csv"}}}}
+    assert asked(place, "open", f)["missing"] == "make.py"
+    (place / "make.py").write_text("code")
+    ran = []
+
+    def runs(run_, s, top):
+        ran.append(s.reads)
+        (top / "work").mkdir()
+        (top / "work/out.csv").write_text((place / "tablets.csv").read_text())
+    monkeypatch.setattr(script, "_run", runs)
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
+    assert not asked(place, "open", f)["missing"] and asked(place, "run", f)["waits"]
+    why = asked(place, "run", f, asked=True)["wrong"]["hardness"]
+    assert "haven't said yes to make.py" in why and "`mentat run h.mentat` in a terminal" in why and not ran
+    script.allow(script.Script("make.py", b"code", ("tablets.csv", "logs")), lambda p, x: runfile._save(_folder(p), x))
+    got = asked(place, "run", f, asked=True)
+    assert got["charts"]["hardness"]["compare"]["boxes"] and got["from"] == "make.py" and ran == [("logs", "tablets.csv")]
+    assert asked(place, "run", f)["charts"] and len(ran) == 1
+    (place / "make.py").write_text("code 2")
+    assert asked(place, "run", f)["waits"]  # old numbers are never shown as this script's

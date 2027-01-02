@@ -9,6 +9,7 @@ import { Turning } from "./Copying";
 import { pick } from "./Dialogs";
 import { FileIcon } from "./fileicons";
 import { many } from "./Many";
+import { SignIn } from "./SignIn";
 
 /** "1:05" since the run began, once it goes on for 10 seconds without a number to show. */
 function Far(p: { of: Analysis; large?: boolean }): JSX.Element {
@@ -73,7 +74,8 @@ export function AnalysisView(p: { tab: string; path: string; fails: (why: string
       <Show when={!holds()?.missing && holds()?.open.length}>{(n) => <div class="an-says"><h2>{n()} open {n() === 1 ? "question" : "questions"}</h2><For each={holds()?.open}>{(q) => <p>{q}</p>}</For></div>}</Show>
       <Show when={empty() && now().late}><Far of={a} large /></Show>
       <Show when={empty() && !now().busy && now().why}>{(why) => <div class="fv-why"><p>{why()}</p></div>}</Show>
-      <Show when={!empty()}><div class={["an-page", { old: old() }]}><For each={page()?.rows}>{(row) => <div><For each={row}>{(name) => <One of={a} name={name} several={Object.keys(holds()?.charts ?? {}).length > 1} />}</For></div>}</For></div></Show>
+      <Show when={now().sign} keyed>{(its) => <SignIn of={a} its={its} />}</Show>
+      <Show when={!empty() && !now().sign}><div class={["an-page", { old: old() }]}><For each={page()?.rows}>{(row) => <div><For each={row}>{(name) => <One of={a} name={name} several={Object.keys(holds()?.charts ?? {}).length > 1} />}</For></div>}</For></div></Show>
       <Show when={lists().find((l) => l.id === told())}>{(l) => <div class="an-list" tabindex="0" role="group" aria-label={l().says}><For each={l().lines}>{(line) => <p>{line}</p>}</For></div>}</Show>
     </div>
     <div class="an-foot"><span class="an-from">{footOf(now())}</span>

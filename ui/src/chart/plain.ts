@@ -8,7 +8,9 @@ import type { Sheet } from "./glide";
 export interface Histogram { most?: number; y: string; group: string | null; start: number; width: number; whole: boolean; marks: readonly number[]; beyond: number; left_out: number; groups: readonly { name: string; n: number; counts: readonly number[]; share: readonly number[] }[] }
 /** names, ends: every bar of the charts side by side, so that each has its place in all of them. */
 export interface Bars { names?: readonly string[]; ends?: readonly [number, number]; what: string; x: string; bars: readonly { name: string; v: number }[]; left_out: number }
-export interface Scatter { x: string; y: string; group: string | null; along: "time" | "number"; marks: readonly number[]; across: readonly number[]; names: readonly string[]; left_out: number; beyond: number; dots: Dots }
+export interface Scatter { x: string; y: string; group: string | null; along: "time" | "number"; marks: readonly number[]; across: readonly number[]; names: readonly string[]; left_out: number; beyond: number; dots: Dots; fit?: Fit }
+/** no: why there is no switch to the other kind. band: [x, from, to] along the line. */
+export interface Fit { kind: string; no: string; equal: boolean; lines: readonly { name: string; ends: readonly [readonly [number, number], readonly [number, number]]; band?: readonly (readonly [number, number, number])[] }[] }
 
 const FOOT = 44, HEAD = 20, NEAR = 24;  // under the plot: the marks and the name of x
 interface Frame { plot: Rect; rects: Painted["rects"] }
@@ -84,8 +86,12 @@ export function scatter(on: Sheet, p: Scatter, whole?: readonly string[]): Paint
   base(on, plot);
   on.scales.set("x:" + p.x, { at: (v) => plot.x + a.at(v), from: plot.x, to: plot.x + plot.w });
   for (const t of ends ? [lo, hi].map((v) => ({ v, label: when(v, 86400e3, tight ? v : undefined) })) : a.ticks) on.put("along:" + p.x, "text", { x: Math.min(plot.x + plot.w + 4 - t.label.length * 3.1, Math.max(plot.x + side, plot.x + a.at(t.v))), y: plot.y + plot.h + 18, class: "tick", "text-anchor": "middle" }, t.label, { on: { scale: "x:" + p.x, axis: "x", v: t.v, where: (to) => ({ x: to }) } });
+  const path = (all: readonly (readonly [number, number])[]): string => "M" + all.map(([at, v]) => `${x(at)} ${y(v)}`).join("L"), its = (name: string): string => (p.group === null ? "g1" : color.get(name) ?? "g0"), lines = (p.fit?.lines ?? []).filter((l) => p.group === null || color.has(l.name));
+  for (const l of lines) if (l.band) on.put(`band:${l.name}`, "path", { d: path([...l.band.map(([at, low]) => [at, low] as const), ...l.band.map(([at, , high]) => [at, high] as const).reverse()]) + "z", class: "band " + its(l.name) });
   const spots = p.dots.points.map(([at, v, g, id], i) => ({ i, id, at, v, g, x: x(at), y: y(v) })), r = spots.length > 1500 ? 1.8 : 2.6;
   for (const s of [...spots].sort((m, n) => Number(tone(m.g) !== "g0") - Number(tone(n.g) !== "g0"))) on.put(`row:${s.id ?? s.i}`, "circle", { cx: s.x, cy: s.y, r, class: "dot one " + tone(s.g) }, "", { from: { r: 0 }, crowd: true });
+  if (p.fit?.equal) { const m = Math.max(lo, p.marks[0] ?? 0), n = Math.min(hi, p.marks.at(-1) ?? 1); if (m < n) on.put("equal", "path", { d: path([[m, m], [n, n]]), class: "equal" }); }
+  for (const l of lines) for (const c of ["halo", "line fit " + its(l.name)]) on.put(`${c.slice(0, 4)}:${l.name}`, "path", { d: path(l.ends), class: c });
   const cross = on.over, fine = Math.abs((p.marks[1] ?? 1) - (p.marks[0] ?? 0)) / 1000, across = (hi - lo) / k / 10000;
   return { rects, at: (px, py): Tip | null => {
     cross.replaceChildren();

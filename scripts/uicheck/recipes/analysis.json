@@ -18,6 +18,7 @@
   "many.mentat": "{\n \"mentat\": 1,\n \"id\": \"m4nych4r01\",\n \"version\": 1,\n \"name\": \"<img src=x onerror=window.__evil=1>\",\n \"inputs\": [\n  {\n   \"name\": \"press\",\n   \"ask\": \"Press\",\n   \"type\": \"choice\",\n   \"choices\": [\n    \"P1\",\n    \"P2\"\n   ],\n   \"empty\": \"All presses\",\n   \"start\": null\n  },\n  {\n   \"name\": \"least\",\n   \"ask\": \"Driest\",\n   \"type\": \"number\",\n   \"start\": 1\n  }\n ],\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   },\n   \"steps\": [\n    {\n     \"id\": \"one\",\n     \"step\": \"keep\",\n     \"where\": [\n      [\n       \"press\",\n       \"=\",\n       \"{press}\"\n      ],\n      [\n       \"moisture_pct\",\n       \">=\",\n       \"{least}\"\n      ]\n     ]\n    }\n   ]\n  }\n },\n \"charts\": {\n  \"a\": {\n   \"title\": \"<img src=x onerror=window.__evil=1>\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  },\n  \"b\": {\n   \"title\": \"Moisture\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"moisture_pct\",\n    \"group\": \"dryer\"\n   }\n  },\n  \"c\": {\n   \"title\": \"Spread\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"histogram\",\n    \"y\": \"hardness_n\"\n   }\n  }\n },\n \"pages\": [\n  {\n   \"id\": \"p1\",\n   \"title\": \"Dryers\",\n   \"rows\": [\n    [\n     \"a\",\n     \"b\"\n    ]\n   ]\n  },\n  {\n   \"id\": \"p2\",\n   \"title\": \"All\",\n   \"rows\": [\n    [\n     \"c\"\n    ]\n   ]\n  }\n ]\n}",
   "lost.mentat": "{\n \"mentat\": 1,\n \"id\": \"l0stf1le01\",\n \"version\": 1,\n \"name\": \"Lost\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"nothing.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
   "asks.mentat": "{\n \"mentat\": 1,\n \"id\": \"0p3nqu3s01\",\n \"version\": 1,\n \"name\": \"Unfinished\",\n \"open\": [\n  \"Is test_date a day or a number?\"\n ],\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"file\": \"tablets.csv\"\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
+  "shop.mentat": "{\n \"mentat\": 1,\n \"id\": \"sh0pqu3ry1\",\n \"version\": 1,\n \"name\": \"Shop\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"database\": \"snowflake/acme-plant1/shop\",\n    \"sql\": [\n     \"SELECT dryer, hardness_n\",\n     \"FROM tablets\"\n    ]\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    }\n   }\n  }\n },\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n }\n}",
   "bad.mentat": "{\n"
  },
  "steps": [
@@ -231,6 +232,45 @@
   },
   {
    "shot": "asks"
+  },
+  {
+   "js": "__open('shop.mentat')"
+  },
+  {
+   "wait": "__tab() === 'Shop' && __foot() === 'Not run yet'",
+   "timeout": 20000
+  },
+  {
+   "click": ".an-run"
+  },
+  {
+   "wait": "__q('.an-sign h2')?.textContent === 'acme-plant1.snowflakecomputing.com'",
+   "timeout": 20000
+  },
+  {
+   "click": ".an-sign .fv-turn button:last-child"
+  },
+  {
+   "js": "__type('.an-way input', 'MARIA')"
+  },
+  {
+   "js": "__type('.an-way input:last-child', '/nowhere/maria.p8')"
+  },
+  {
+   "js": "new Promise((r) => setTimeout(r, 350))"
+  },
+  {
+   "mouse": ".an-sign .yn.yes"
+  },
+  {
+   "wait": "__q('.an-bad')?.textContent === \"The key file /nowhere/maria.p8 can't be read: No such file or directory.\"",
+   "timeout": 20000
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "database"
   },
   {
    "js": "__open('bad.mentat')"

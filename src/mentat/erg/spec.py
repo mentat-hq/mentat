@@ -36,8 +36,8 @@ If a column the request needs is missing, or two columns could be meant, reply {
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "why": (), "control": ("x", "y")}
-MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
-WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd")}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit"), "scatter": ("group", "fit"), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "control": ("group", "per", "within", "fixed", "phase")}
+WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "dates": ("step", "measurement", "neither"), "within": ("range", "sd"), "fit": ("least squares", "orthogonal")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 HAND = ("within", "last")  # of dates, and only by hand in the Chart Builder: in one of several [from, to], and the last n days of the file
 LISTED = 150

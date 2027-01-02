@@ -15,11 +15,11 @@ analyses there, each under the title of the menu that it comes from. `mentat con
 
 | Part | Holds |
 |---|---|
-| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases, 6 with `start` or `later`), ten random letters and digits that stay, count of saves, name, the menu it stands under |
+| `mentat`, `id`, `version`, `name`, `menu` | format number (1, 2 once it has had a `control` chart, 3 with `exp`, `power`, `find` or the count of a column, 4 with a `list` input, 5 with typed control limits or phases, 6 with `start` or `later`, 7 with a script, 8 with a `fit`), ten random letters and digits that stay, count of saves, name, the menu it stands under |
 | `came_from` | the script it was made from: `file`, `sha256` of its cleaned text, and `script` for one inside a table |
 | `zone` | the zone that times are shown in. Needed once a column has a zone |
 | `inputs` | `name`, `ask`, `type` (date, number, text, choice with `choices`, list), `start`. A date can start at `today-30d` (d, w, m, y). `empty` names the choice that means all |
-| `tables`, by name | `from` a file, a database with `sql` (a list of lines), or another table. `expect`: every column that is used later, with `kind` (number, time, category), `column` if the source names it differently, `unit`, `min`, `max`, `zone`. `steps`. `labels` for charts |
+| `tables`, by name | `from` a file, a database with `sql` (a list of lines), a Python script (below), or another table. `expect`: every column that is used later, with `kind` (number, time, category), `column` if the source names it differently, `unit`, `min`, `max`, `zone`. `steps`. `labels` for charts |
 | `links` | which columns name the same thing in several tables, and what to `ignore`: case, spaces, zeros (in front) |
 | `limits` | per table and column: `low`, `high`, `target` |
 | `filters` | `table`, `column`, `as`: pick, search, range or dates |
@@ -47,6 +47,22 @@ Each has an `id` and its verb in `step`. They run in their order.
 | `append` | `with`, a table with the same columns |
 | `stack` | `columns`, `name`, `value`: several columns become two. Empty cells keep their rows |
 | `split` | `column`, `value`, `columns` (`{"new": "value"}`), `stat`: the opposite. Its count is of rows |
+
+## A table that a Python script makes
+
+```json
+"from": {"script": "rms.py", "reads": ["lots.csv", "logs"], "writes": "rms.csv"}
+```
+
+The script lies beside the mentat file, as `.py` or as a notebook (`.ipynb`, whose cells run in their order without `%` and `!` lines). `reads` are files or folders beside it, no links, all that the script
+can see. `writes` is a CSV, TSV or Parquet file that it writes into its own folder. Several tables can name the same script and `reads`: it runs once for all of them (`src/mentat/erg/script.py`).
+
+- **Your yes, once for each text of it.** `mentat run` asks in a terminal and names the script and what it reads. A changed script or other `reads` ask again. The same text with the same `reads` doesn't, in another folder either. A command that mentat runs can't say yes, and the window names the `mentat run` command.
+- **It runs only in Sietch,** without a network. What it writes is thrown away except for `writes`, so your project stays as it is. At most an hour, 5 GB of files and three quarters of the memory for each of its programs. It is stopped when the computer's memory or disk is nearly full.
+- **It runs again only when something changed:** its text, what it reads or the packages, or with `--again` and the window's Run. Numbers of an older text are never shown as those of the new one, and `--last` says when the script changed since.
+- **Packages** are a set of mentat's own, fetched the first time (300 MB, `scripts.lock`): pandas, numpy, scipy, pyarrow, scikit-learn, statsmodels, xgboost, matplotlib, seaborn, plotly, openpyxl. Others, and modules of your own beside the script, don't work yet.
+- **Random numbers** of `random` and `numpy.random` start from 0, so that the same data gives the same chart. A generator without a seed, such as `default_rng()`, still differs each time, and so do programs that the script starts, as with `n_jobs=2`.
+- Pictures that it draws and what it prints go nowhere.
 
 ## Inputs and formulas
 
@@ -135,7 +151,7 @@ running anything, and says when the last good one was.
   which also leads to your company's sign-in where the account has one. Whoever signs in there is the user: mentat reads the name from Snowflake, shows it, and keeps it in
   `~/.local/share/mentat/databases.json`, without a password. `--role` and `--warehouse` say more, the first time.
 - **Without single sign-on:** type `k` at that question, then your user name and where your key file is. `--user` with `--key-file` does the same.
-- **Only you can say yes** to a database, or change who signs in, in a terminal outside mentat. A command that mentat runs uses a sign-in only for a database where you already signed in,
+- **Only you can say yes** to a database, or change who signs in, in a terminal outside mentat or by a click on its page. A command that mentat runs uses a sign-in only for a database where you already signed in,
   as the same user and role. Its query can name another database only if you signed in there the same way. It opens no page and keeps nothing.
   In the sandbox it finds no sign-in at all.
 - **It stays the same person.** If somebody else signs in on the page later, mentat stops and names both. `--user` names another one, by the Snowflake user name or the email address that they sign in with.
@@ -158,7 +174,7 @@ As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parqu
 - **Two sign-ins.** In WSL your Windows one: mentat shows the server, the queries and the account, and asks once whether you know that server.
   Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store. Without one, as in WSL and
   on most servers, it is asked whenever rows are fetched. `--windows` goes back from a kept user.
-- **Only you can say yes,** in a terminal. A command that mentat runs can't sign in to a SQL Server at all.
+- **Only you can say yes,** in a terminal, and on the page for a query of a sign-in that you made there. A command that mentat runs can't sign in to a SQL Server at all.
 - **A server that can't prove its name** is a question of its own. For a database user mentat remembers that one certificate, and another one asks again.
   For Windows it remembers the reason, and says at each run that the server still can't.
 - **A refused password** is forgotten at once and not tried again in that run, so that it can't lock the user.
@@ -186,7 +202,10 @@ A `.mentat` file that is opened in the window shows its charts (`analysispage.py
 - **Run** reads everything anew, draws all charts and leaves a record, as `mentat run` does. In a ghost chat it leaves none. Stop ends it, and so does closing the tab. Another tab doesn't.
 - **Inputs** stand over the charts. After a change, the charts of other inputs are dimmed until they are drawn anew: at once from small or kept rows, else after Run or Enter.
 - **Pages** of charts that don't fit the window are split further, so a chart never gets too small. What was left out and the notes of a run unfold from the last line.
-- **Databases:** only with a sign-in that you already made in a terminal. The page never asks for one, and names the `mentat run` command instead. A query that names another database runs only if you signed in there the same way.
+- **Databases:** before a query goes out for the first time, the page shows it whole, with the server, the database and who signs in. Only your click there sends it, and a file that reads several databases shows all of them first. mentat remembers that yes
+  for this query on this database (`queries.json`), so a changed query is shown again.
+- **Snowflake's first sign-in** is that same click: in the browser, or with a key file. So is a new one when the old one has ended; no run opens the browser by itself.
+  A key file with a password, a first sign-in on the company's own page (`--company`) and the first one to a SQL Server still take `mentat run` in a terminal.
 - **Data files** are found as the chat's charts find theirs: in the project or the chat's own copy of it. A link that leads out of it is refused.
 
 ## Two hashes

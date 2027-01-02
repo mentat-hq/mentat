@@ -15,7 +15,7 @@ body.cb-on .fv-big { display: none !important; }
 .cb-kname.other { font-size: var(--m-text-s); font-weight: 400; color: var(--dim); }
 #fileView .cb-kinds { display: flex; width: 100%; height: auto; margin: 0 0 12px; border-radius: var(--m-r); }
 #fileView .cb-kinds .fv-btn { flex: 1; width: auto; height: var(--m-row); border-radius: var(--m-r-s); transition: background 0.15s, color 0.15s, opacity 0.15s; }
-#fileView .cb .fv-btn[aria-disabled="true"] { opacity: 0.38; cursor: default; }
+#fileView :is(.cb .fv-btn, .ch-fit)[aria-disabled="true"] { opacity: 0.38; cursor: default; }
 .cb-find { display: flex; align-items: center; gap: 9px; flex: none; height: 32px; box-sizing: border-box; margin-bottom: 8px; padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--m-r); color: var(--dim); }
 .cb-find:focus-within { border-color: var(--vscode-focusBorder); }
 .cb-find svg, .cb-col svg { flex: none; width: var(--m-icon); height: var(--m-icon); }

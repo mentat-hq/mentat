@@ -3,7 +3,7 @@ Without a file, or with a folder, it lists the analyses there. `--last` shows th
 
 Who signs in stands in databases.json beside the copies of the data, one entry for each database, once it worked: the user, the role and so on, where
 the key file is, and what the person accepted about a SQL Server. Never a password, and never in the mentat file. Until then nobody is signed in to a server
-just because a file names it. Only the person can say yes, in a terminal. A command that mentat runs never signs in to a SQL Server, as Windows signs in to
+just because a file names it. Only the person can say yes, in a terminal or by a click on mentat's page (`window`), which takes a yes for each query. A command that mentat runs never signs in to a SQL Server, as Windows signs in to
 whatever address it is given, and to Snowflake only as the person already does, for that database alone."""
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from . import analysis, data, duck, fetched, keep, record, run, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
+from . import analysis, data, duck, fetched, keep, record, run, script, snowdriver, snowflake, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address
 from .readonly import ReadError
 from .winsql import clean
@@ -54,6 +54,15 @@ def _since() -> dict[str, str]:
     """When somebody last signed in on a page, for each _who(). Not in databases.json: an older mentat drops an entry there that has a key it doesn't know."""
     try:
         found = json.loads(_file().with_name("signins.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _queries() -> dict[str, str]:
+    """What the person said yes to on the page, by its SignIns.mark, and when."""
+    try:
+        found = json.loads(_file().with_name("queries.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
@@ -102,11 +111,13 @@ class SignIns:
         self.asks: dict[str, list[str]] = {}
         self.read: dict[str, dict] = {}  # for the record: who signs in to each database, and how
         self.commanded = bool(os.environ.get("MENTAT_RUNS_THIS"))  # by mentat, not typed by the person
-        self.window = False  # on mentat's page, which doesn't show the query
+        self.window = False  # on mentat's page: no query goes out before the person saw it there and said yes to it
+        self.yes: dict[str, dict[str, str]] = {}  # the yes just clicked, for each database. For a sign-in with its `way` (person or key), `user` and `key_file`
         self.now = self.paged = ""  # the database that is asked, and the one whose page was opened
         for n, t in f["tables"].items():
             if "database" in t["from"]:
                 self.asks.setdefault(t["from"]["database"], []).append("\n".join([f"  {n}:", *(f"  | {clean(line)}" for line in t["from"]["sql"])]))
+        self.sql = {name: {n: "\n".join(t["from"]["sql"]) for n, t in f["tables"].items() if t["from"].get("database") == name} for name in self.asks}  # letter for letter
         self.shown: set[str] = set()
         self.how = "add --user with your name there" if len(self.asks) == 1 else "run this in a terminal, which asks for your name there"
         if given.get("key_file") and given.get("company"):
@@ -124,10 +135,25 @@ class SignIns:
         self.shown.add(name)
         return f"{clean(str(self.path))} asks {name} this:\n\n" + "\n\n".join(self.asks[name])
 
+    def mark(self, name: str) -> str:
+        """Of what this file asks a database. Any change to it is another one."""
+        return hashlib.sha256(json.dumps([name, self.sql[name]]).encode()).hexdigest()
+
+    def agreed(self, name: str) -> bool:
+        return name in self.yes or self.mark(name) in _queries()
+
+    def agree(self) -> None:
+        """Keeps the yes to these queries."""
+        if new := {self.mark(name) for name in self.yes} - set(every := _queries()):
+            _save(_file().with_name("queries.json"), every | dict.fromkeys(new, record.now().astimezone().isoformat(timespec="seconds")))
+
     def sign_in(self, address: Address) -> fetched.Login:
         self.now = address.name
         if why := self.no.get(address.name):
             raise why
+        if self.window and address.name not in self.used and (address.kind == SNOWFLAKE or address.name in self.kept) and not self.agreed(address.name):
+            self.read[address.name] = {"waits": True}
+            raise Unknown(f"You haven't seen yet what this file asks {address.name}.")
         if address.name not in self.used:
             try:
                 login = self.used[address.name] = self._snowflake(address) if address.kind == SNOWFLAKE else self._sqlserver(address)
@@ -140,6 +166,9 @@ class SignIns:
     def _snowflake(self, address: Address) -> snowflake.Login:
         kept, given = self.kept, {k: v for k, v in self.given.items() if k in ASKED and (v or k != "user")}  # an empty --user is none
         before = kept.get(address.name, {})
+        yes = self.yes.get(address.name, {})
+        if clicked := yes.get("way"):  # on the page
+            given |= {"user": yes.get("user", ""), "key_file": _full(yes.get("key_file", ""))} if clicked == "key" else {"key_file": ""}
         if "user" in given and given["user"].casefold() == (before.get("user") or "").casefold():
             given["user"] = before["user"]  # the same person, and what is kept goes by these letters
         if self.commanded:
@@ -147,7 +176,7 @@ class SignIns:
                 raise ReadError(f"A command that mentat runs can use {address.name} only after you signed in there yourself, and only outside the sandbox. {_YOURSELF}")
             if any((given.get(k) or "") != (kept[address.name].get(k) or "") for k in WHO if k in given):
                 raise ReadError(f"Only you can change who signs in to {address.name}. {_YOURSELF}")
-        if address.name not in kept and "user" not in given:
+        if address.name not in kept and "user" not in given and not clicked:
             if self.may_ask and ("key_file" in given or "company" in given):
                 given["user"] = self._name(address)
             elif self.may_ask:
@@ -171,14 +200,30 @@ class SignIns:
 
     def asking(self, address: Address, named: set[str]) -> None:
         """`named`: the databases in the query's own words. The person's yes was for this one, and for others of the account that the same sign-in is kept for."""
-        if not (self.commanded and address.kind == SNOWFLAKE or self.window) or not (me := self.kept.get(address.name)):
+        if not self.commanded or not (me := self.kept.get(address.name)):
             return
-        plain = snowdriver.spelled if address.kind == SNOWFLAKE else str.casefold
-        account, who = address.name.rpartition("/")[0], [me.get(k) for k in (*WHO, "account")]
-        known = {plain(name.rpartition("/")[2]) for name, login in self.kept.items() if name.rpartition("/")[0] == account and [login.get(k) for k in (*WHO, "account")] == who}
-        if others := sorted(n for n in named if (n if address.kind == SNOWFLAKE else plain(n)) not in known | {plain(address.database)}):
-            raise ReadError(f"The query names {clean(others[0])}, which could be another database. {'The window' if self.window else 'A command that mentat runs'} reads only databases where you signed in yourself, as the same user and role. "
-                            f"{f'In a terminal, `mentat run {clean(self.path.name)}` reads it.' if self.window else _YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
+        account, who = address.name.rpartition("/")[0], [me.get(k) for k in WHO]
+        known = {snowdriver.spelled(name.rpartition("/")[2]) for name, login in self.kept.items() if name.rpartition("/")[0] == account and [login.get(k) for k in WHO] == who}
+        if others := sorted(named - known - {snowdriver.spelled(address.database)}):
+            raise ReadError(f"The query names {clean(others[0])}, which could be another database. A command that mentat runs reads only databases where you signed in yourself, as the same user and role. "
+                            f"{_YOURSELF} If it is a schema, write a table as SCHEMA.TABLE and a column with the table's short name.")
+
+    def script(self, s: script.Script) -> None:
+        """Before a script runs: the person's yes to it, asked once for each text of it. Only a terminal can give it."""
+        if script.allowed(s):
+            return
+        if self.window:
+            raise ReadError(f"You haven't said yes to {s.name} as it is now. Run `mentat run {clean(self.path.name)}` in a terminal once. Then it runs here too.")
+        if self.commanded:
+            raise ReadError(f"Only you can say yes to {s.name}, which hasn't run in this form yet. {_YOURSELF}")
+        if not self.may_ask:
+            raise ReadError(f"Nobody has said yes to {s.name} as it is now. Run this in a terminal once, which asks.")
+        sees = f"reads only {', '.join(s.reads)}" if s.reads else "reads none of your files"
+        lines = s.code.count(b"\n") + 1
+        if not self._yes(f"{clean(str(self.path))} runs a Python script beside it: {s.name}, {lines:,} line{'s' * (lines != 1)}.\n"
+                         f"It runs in Sietch: it {sees}, changes none, and has no network. Run it, now and until it changes?"):
+            raise ReadError(f"{s.name} didn't run, because you didn't say yes.")
+        script.allow(s, _save)
 
     def _opened(self, login: snowflake.Login) -> snowflake.Login:
         """With the password of its key file, if that has one: from a variable, else from the password store, else typed."""
@@ -444,6 +489,10 @@ def last(path: Path) -> int:
     for name, who in told.get("databases", {}).items():
         since = f", signed in there on {_when(who['since'])}" if who.get("since") else ""
         lines.append(f"{name}: " + (f"{who['user']}, by {who['sign_in']}{since}." if who.get("user") else "nobody has signed in yet."))
+    for name, was in told.get("scripts", {}).items():
+        with contextlib.suppress(OSError):
+            if hashlib.sha256((path.parent / name).read_bytes()).hexdigest() != was:
+                lines.append(f"{name} has been changed since then.")
     lines += [f"The last good run was on {_when(good.get('start', ''))}."] if good else []
     print("\n".join(map(clean, lines)) + "\n")
     for c in told.get("charts", {}).values():
@@ -488,7 +537,7 @@ def command(args) -> int:
         print(e, file=sys.stderr)
         return 2
     out, why, ran = None, "", True
-    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking)
+    ways = fetched.Ways(who.sign_in, page if asks else None, line.show, args.again, who.signed, who.accept, who.connected, who.asking, who.script)
     try:
         out = run.Run(path.absolute().parent, say=line.say, ways=ways).go(f, inputs, args.chart or None, picture=sys.stdout.isatty())
     except (Unknown, analysis.Bad, duck.DataError, ReadError, OSError) as e:

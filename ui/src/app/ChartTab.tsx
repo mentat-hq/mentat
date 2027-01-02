@@ -13,6 +13,7 @@ import { FileIcon } from "./fileicons";
 import { ask, post } from "./host";
 import { many } from "./Many";
 import type { Many } from "./Many";
+import { fitOf, FitSwitch } from "./FitSwitch";
 import { Plot } from "./Plot";
 import { chartKey } from "./Tabs";
 
@@ -35,28 +36,36 @@ export function Face(p: { its: Its; side: Many; name: string; head: string; wait
   </section>;
 }
 
+/** Which fit the person has switched to, as long as its tab is open. */
+const refitted = (its: Its): string | undefined => fitOf(its)?.kind;
+
 /** A chart without a kind is a new one of its file: it begins in the builder, and ends with it. */
 export function ChartTab(p: { chart: Chart; id: string; end: () => void }): JSX.Element {
   const id = untrack(() => p.id), chart = untrack(() => p.chart), end = untrack(() => p.end), fresh = !chart.what.chart, file = chart.path.split("/").pop() ?? chart.path;
   const [its, setIts] = createSignal<Its>(kept.get(id) ?? {}), [building, setBuilding] = createSignal(fresh || hasDraft(id)), side = many(its);
-  let open = true;
+  const what = createMemo<Chart["what"]>(() => ({ ...chart.what, ...(refitted(its()) !== undefined && { fit: refitted(its()) }) }));
+  let open = true, asking = 0;
   const show = (now: Its): void => {
     if (now.why) kept.delete(id); else kept.set(id, now);
     setIts(now); flush();
   };
-  onSettled(() => {
-    if (fresh) return undefined;
-    void ask<Its>({ type: "chart_open", path: chart.path, what: chart.what, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
-      if (!open) return;  // closed meanwhile, or another project
+  const load = (now: Chart["what"]): void => {
+    const mine = ++asking;
+    void ask<Its>({ type: "chart_open", path: chart.path, what: now, was: chart.was, step: chart.step, made: chart.made }).then((got) => {
+      if (!open || mine !== asking) return;  // closed meanwhile, or another project, or switched once more
       show(got.why ? got : { ...got, pick: untrack(its).pick, dots: untrack(its).dots });
     });
+  };
+  onSettled(() => {
+    if (fresh) return undefined;
+    load(untrack(what));
     return () => { open = false; };
   });
-  return <Show when={!building()} fallback={<Builder id={id} chart={chart} its={untrack(its)} leave={(made) => {
+  return <Show when={!building()} fallback={<Builder id={id} chart={{ ...chart, what: untrack(what) }} its={untrack(its)} leave={(made) => {
     if (!fresh) { setBuilding(false); flush(); }
     if (made) { kept.set(chartKey(made.chart), { ...made.its, builder: true }); post({ type: "chart_show", chart: made.chart }); post({ type: "chart_made", chart: made.chart }); }
     if (fresh) end(); else if (!made) document.querySelector<HTMLElement>(".ch-pen")?.focus();
   }} />}><Show when={!its().why} fallback={<div class="fv-why"><p>{its().why}</p></div>}><Face its={its()} side={side} show={show} name={nameOf(chart)} head={chart.head} waits={`Reading ${file}`} dots={chart.what.chart === "compare"}
     marks={<Show when={its().changed}><span class="ch-new" role="img" tabindex="0" aria-label={`${file} changed since the answer`} data-tip={`${file} changed since the answer`}><FileIcon name="warn" /></span></Show>}
-    acts={<Show when={its().builder}><button type="button" class="fv-btn ch-pen" data-tip="Change this chart" aria-label="Change this chart" onClick={() => { setBuilding(true); flush(); }}><FileIcon name="pen" /></button></Show>} /></Show></Show>;
+    acts={<><FitSwitch its={its()} set={(fit) => load({ ...chart.what, fit: fit || "least squares" })} /><Show when={its().builder}><button type="button" class="fv-btn ch-pen" data-tip="Change this chart" aria-label="Change this chart" onClick={() => { setBuilding(true); flush(); }}><FileIcon name="pen" /></button></Show></>} /></Show></Show>;
 }
