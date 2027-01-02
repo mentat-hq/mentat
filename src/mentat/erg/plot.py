@@ -103,9 +103,11 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
 
 
 def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
-    names = [r[0] for r in found.table[1:]] if d.get("group") else [""]
-    source = f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, names[:SPLIT])) + ')' if d.get('group') else ''})"
-    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {source}")[0][0]["e"])
+    its = [r[0] for r in found.table[1:]] if d.get("group") else [""]
+    names = _held(d, "every") or its  # charts side by side draw the same groups, the largest in all of them together, also one that this chart has no reading of
+    only = lambda some: f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, some)) + ')' if d.get('group') else ''})"
+    source = only(names[:SPLIT])
+    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {only([g for g in names[:SPLIT] if g in its] or its)}")[0][0]["e"])
     marks, whole = ticks(*with_limits(low, high, d.get("limits"))), table.columns[d["y"]].whole
     step = marks[1] - marks[0]
     fits = lambda k: (len(marks) - 1) * k <= ACROSS // 2 and (not whole or step / k >= 1 and abs(step / k - round(step / k)) < 1e-9)

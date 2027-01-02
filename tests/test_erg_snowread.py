@@ -196,6 +196,7 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(snowflake, "_helpers", {})
     monkeypatch.setattr(keep, "_known", {})
     monkeypatch.setattr(keep, "_with", lambda do: None)
+    monkeypatch.setattr(keep, "_windows", lambda script, text: "")
     (tmp_path / "out").mkdir()
     asked = tmp_path / "driver/asked"
     account = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Account)
@@ -314,6 +315,18 @@ def test_a_sign_in_that_ends_with_mentat_is_said_once(ask, stays, monkeypatch):
     monkeypatch.setattr(keep, "_with", lambda do: "kept" if stays else None)
     assert ask(Login("QC"), page=lambda url: None).forgets is not stays
     assert not ask(Login("QC")).forgets
+
+
+def test_only_the_short_one_is_brief(ask, monkeypatch):
+    brief = {}
+    monkeypatch.setattr(keep, "put", lambda name, secret, brief=False, seen=brief: seen.update({secret: brief}) or True)
+    ask(Login(""), plan={"user": ["ANN", "ann@corp.example"]}, page=lambda url: None)
+    assert brief == {"L0ng": False, "T0ken": True}
+
+
+def test_a_short_one_that_can_not_stay_is_no_loss_beside_a_lasting_one(ask, monkeypatch):
+    monkeypatch.setattr(keep, "put", lambda name, secret, brief=False: not brief)
+    assert not ask(Login(""), plan={"user": ["ANN", "ann@corp.example"]}, page=lambda url: None).forgets
 
 
 def test_whoever_signs_in_on_the_page_is_the_user_and_stays_it(ask):

@@ -151,7 +151,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
             finally:
                 os.close(handle)
         os.replace(part, to)
-        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent, talk.forgets)
+        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent, talk.forgets is True)
     except OSError as e:
         failed = f"The rows of {address.host} can't be read: {e.strerror}."
     except Said as e:
@@ -308,7 +308,7 @@ class _Talk:
 
     def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int, int | None], None], hello: Callable[[str], None]):
         self.address, self.login, self.page, self.say, self.hello, self.found, self.dropped = address, login, page, say, hello, {}, {}
-        self.asked = self.forgets = False  # the person was shown the page, and what came of it won't last
+        self.asked, self.forgets = False, None  # the person was shown the page, and nothing that came of it lasts
         self.begins()
 
     def begins(self) -> None:
@@ -344,6 +344,13 @@ class _Talk:
             self.hello(account)
 
     def _ask(self, said: dict):
+        start = time.monotonic()
+        try:
+            return self._answer(said)
+        finally:
+            self.since += time.monotonic() - start  # a slow password store is not a slow Snowflake
+
+    def _answer(self, said: dict):
         name = f"snowflake {self.address.host.lower()} {said.get('name', '')}"
         match said["what"]:
             case "columns":
@@ -357,8 +364,9 @@ class _Talk:
                 return self.found[name]
             case "put":
                 self.found[name] = said["secret"]
-                if not keep.put(name, said["secret"]) and self.asked:
-                    self.forgets = True
+                stays = keep.put(name, said["secret"], brief=name.endswith('"short"]'))
+                if self.asked:
+                    self.forgets = not stays and self.forgets is not False
             case "drop":
                 if secret := self.found.pop(name, ""):
                     self.dropped[name] = secret

@@ -400,6 +400,7 @@ def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(serv
     key.write_text("-----BEGIN ENCRYPTED PRIVATE KEY-----")
     monkeypatch.setattr(keep, "_known", {})
     monkeypatch.setattr(keep, "_with", lambda do: None)
+    monkeypatch.setattr(keep, "_windows", lambda script, text: "")
     for name in keep.PHRASES:
         monkeypatch.delenv(name, raising=False)
 
@@ -452,6 +453,7 @@ def test_a_refused_password_is_not_kept_when_it_opens_another_key(tmp_path, monk
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
     monkeypatch.setattr(keep, "_known", {})
     monkeypatch.setattr(keep, "_with", lambda do: None)
+    monkeypatch.setattr(keep, "_windows", lambda script, text: "")
     monkeypatch.setattr(runfile.getpass, "getpass", lambda prompt: "of two")
     (tmp_path / "own").mkdir()
     who, logins = runfile.SignIns(tmp_path / "t.mentat", FILE, {}, True, lambda text: None), []

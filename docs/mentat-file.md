@@ -158,9 +158,9 @@ running anything, and says when the last good one was.
   In the sandbox it finds no sign-in at all.
 - **It stays the same person.** If somebody else signs in on the page later, mentat stops and names both. `--user` names another one, by the Snowflake user name or the email address that they sign in with.
 - **The sign-in on Snowflake's page lasts** as long as the account allows, usually 90 days. Then the page opens once more, and a job says that it needs you. It stays in the desktop's password store, where a job finds it that
-  runs while you are logged in. Where there is no store, as in WSL, on most servers and in cron, it is over when mentat ends, so a job there needs a key file. `--company` is the older way, straight to the company's page. It needs `--user`, and a setting of the account to be remembered.
+  runs while you are logged in. In WSL, Windows encrypts it for your Windows user, and mentat keeps only that. Where there is neither, as on most servers and in cron, it is over when mentat ends, so a job there needs a key file. `--company` is the older way, straight to the company's page. It needs `--user`, and a setting of the account to be remembered.
 - **A key file with a password** (`--key-file`) is asked for it in the terminal once. Then it stays in the desktop's password store, where a job finds it that runs while you are logged in, such as a systemd user timer.
-  Without a store, as in WSL, on most servers and in cron, a terminal asks each time, and a job needs it in the variable `PRIVATE_KEY_PASSPHRASE`, as for Snowflake's own `snow`,
+  WSL has Windows encrypt it instead. Without either, as on most servers and in cron, a terminal asks each time, and a job needs it in the variable `PRIVATE_KEY_PASSPHRASE`, as for Snowflake's own `snow`,
   or `SNOWSQL_PRIVATE_KEY_PASSPHRASE`, as for SnowSQL. A variable counts before the store, and the first one before the second. mentat doesn't keep what comes from a variable, and starts Qwen's commands without it.
   Let the scheduler fill it in from its own secrets, or from a file that only the job's user can read. In the command itself or the crontab others could see it.
 - **How far it is:** "Snowflake is working · 12 s", then "6,200,000 of 15,000,000 rows · 41%". Snowflake says the total once the query is done.
@@ -174,7 +174,7 @@ running anything, and says when the last good one was.
 As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parquet file that stays, fetched once. What differs (`sqlfetch.py`):
 
 - **Two sign-ins.** In WSL your Windows one: mentat shows the server, the queries and the account, and asks once whether you know that server.
-  Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store. Without one, as in WSL and
+  Anywhere `--user NAME`, a database user, whose password is asked in the terminal. It is kept only in the desktop's password store, or encrypted by Windows in WSL. Without either, as
   on most servers, it is asked whenever rows are fetched. `--windows` goes back from a kept user.
 - **Only you can say yes,** in a terminal, and on the page for a query of a sign-in that you made there. A command that mentat runs can't sign in to a SQL Server at all.
 - **A server that can't prove its name** is a question of its own. For a database user mentat remembers that one certificate, and another one asks again.
