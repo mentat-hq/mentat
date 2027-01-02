@@ -1282,13 +1282,6 @@ class Workspace:
         if tx is not None and self._stopped():
             note += "\nThe person pressed Stop: the edit is in the file, but its check did not finish."
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
-        from .agent import JsonUI  # agent imports this module, so import it here, not at the top
-        if isinstance(self.ui, JsonUI) and not self._stopped():
-            # An editor resolves the path against the person's folder, which holds the worktree too.
-            home = self.home if self.worktree is not None and self.home is not None else self.root
-            diag = self.ui.check_diagnostics(os.path.relpath(p, home))
-            if diag:
-                note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
             dlines = [ln for ln in diff.split("\n") if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]

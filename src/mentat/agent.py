@@ -84,7 +84,7 @@ from .workspace import (
 )
 from .llm import local_only
 
-REPLY_TYPES = ("approval", "answer", "diagnostics")
+REPLY_TYPES = ("approval", "answer")
 OLLAMA_WAIT_SECONDS = 180  # how long a run waits for Ollama to come back after it drops, before giving up
 MAX_OLLAMA_OUTAGES = 3     # outages one run will ride out
 
@@ -2513,8 +2513,7 @@ class JsonUI(TerminalUI):
             agent = self._agent
             start = time.monotonic()
             next_beat = start + HEARTBEAT_SECONDS
-            if expected_type != "diagnostics":
-                self.waiting = {"kind": expected_type, "what": what, "since": time.time()}
+            self.waiting = {"kind": expected_type, "what": what, "since": time.time()}
             try:
                 with self._reply_cv:
                     while True:
@@ -2526,9 +2525,9 @@ class JsonUI(TerminalUI):
                             return {}
                         self._reply_cv.wait(0.25)
                         now = time.monotonic()
-                        if skipped.over(self, start, limit, expected_type):
+                        if skipped.over(self, start, limit):
                             return {}
-                        if expected_type != "diagnostics" and now >= next_beat:
+                        if now >= next_beat:
                             next_beat = now + HEARTBEAT_SECONDS
                             self.emit({"type": "heartbeat", "what": "person", "kind": expected_type,
                                        "detail": what[:300], "elapsed": int(now - start)})
@@ -2633,12 +2632,6 @@ class JsonUI(TerminalUI):
 
     def ask(self, question: str) -> str:
         return str(self._card({"type": "ask", "question": question}, f"answer: {question}", "answer").get("text", ""))
-
-    def check_diagnostics(self, path: str) -> list[str]:
-        req_id = self._next_id()
-        self.emit({"type": "check_diagnostics", "id": req_id, "path": path})
-        errs = self._wait(req_id, "diagnostics", limit=30).get("errors")
-        return [str(e) for e in errs] if isinstance(errs, list) else []
 
 
 def hosts_message(ui, agent: "Agent", msg: dict) -> None:

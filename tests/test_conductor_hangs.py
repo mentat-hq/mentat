@@ -679,7 +679,6 @@ def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_pa
 
     ui = agent.JsonUI(out=io.StringIO())
     ui.approve_edit = lambda *a, **k: True
-    ui.check_diagnostics = lambda *a, **k: []
     orch = Orchestrator(repo, "m", ui=ui, worker_factory=factory,
                         chat_fn=_dispatch, worktrees=True, transcript_dir=tmp_path / "logs")
     done: dict = {}
@@ -791,7 +790,6 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
     out = io.StringIO()
     ui = agent.JsonUI(out=out)
     ui.approve_edit = lambda *a, **k: True
-    ui.check_diagnostics = lambda *a, **k: []
     orch = Orchestrator(repo, "m", ui=ui,
                         worker_factory=factory, chat_fn=_dispatch)
     done: dict = {}

@@ -414,7 +414,6 @@ def test_undoing_a_run_without_a_worktree_forgets_only_that_its_tests_passed(tmp
     (root / "test_ok.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n")
     a = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=io.StringIO()), session_file=tmp_path / "s.json")
     a.ui.approve_command = lambda *x, **k: True
-    a.ui.check_diagnostics = lambda path: []
     a.load_session()
     calls = [
         [{"function": {"name": "write_file", "arguments": {"path": "a.py", "content": "x = 2\n"}}}],

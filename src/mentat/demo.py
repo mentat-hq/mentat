@@ -244,8 +244,6 @@ def run_agent(root: Path, model: str | None, limit: float, again: Callable[[], s
                 send(type="approval", id=e["id"], choice="no")
             elif kind == "ask":
                 send(type="answer", id=e["id"], text="Use your best judgement.")
-            elif kind == "check_diagnostics":
-                send(type="diagnostics", id=e["id"], errors=[])
             elif sent and kind in ("done", "cancelled", "error") and not e.get("idle"):
                 more = again() if kind == "done" and not timed_out else ""
                 if not more:
