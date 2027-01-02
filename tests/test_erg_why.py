@@ -161,6 +161,38 @@ def test_a_measurement_of_few_rows_gives_what_those_rows_give_as_a_file(tmp_path
     assert "too few different values of wafer" in wide.head if some == 30 else wide.count == f"{some} values of wafer"
 
 
+@pytest.mark.parametrize("seed", range(2))
+def test_a_run_number_of_its_own_on_each_reading_does_not_hide_the_wafer(tmp_path, duckdb, seed):
+    """Found by Fable: a run has five thickness readings but one of doping, so four doping readings of a wafer passed for independent."""
+    r, run, head = random.Random(seed), 0, "run,wafer,tool,thickness,doping"
+    rows, mine = [], []
+    for i in range(300):
+        run, tool = run + 1, r.randrange(4)
+        rows += [f"{run},W{i},T{tool},{r.gauss(400, 5):.3f}," for _ in range(5)]
+    for i in range(100):
+        tool, level = r.randrange(4), r.gauss(50, 1)
+        mine += [f"{run + 4 * i + site},W{i},T{tool},,{level + r.gauss(0, 0.2):.3f}" for site in range(1, 5)]
+    if seed:
+        rows[0] += "50.1"  # one reading elsewhere changes nothing
+        mine.append(rows.pop(0))
+    said = []
+    for name, lines in (("wide", rows + mine), ("alone", mine)):
+        (tmp_path / f"{name}.csv").write_text("\n".join([head, *lines]) + "\n")
+        said.append(chart.answer(tmp_path / f"{name}.csv", {"chart": "why", "y": "doping"}, tmp_path / "home"))
+    wide, alone = said
+    assert (wide.head, wide.count, wide.rows, wide.more) == (alone.head, alone.count, alone.rows, alone.more) and wide.count == "100 values of wafer"
+
+
+def test_a_measurement_of_few_whole_lots_is_not_searched_by_wafer(tmp_path, duckdb):
+    """Found by Fable: the tools are the lot's, so 90 wafers of 15 lots are no 90 pieces of evidence."""
+    r, lines = random.Random(1), ["lot,wafer_id,etch,cvd,thickness,rs"]
+    for i in range(100):
+        etch, cvd, level = r.randrange(3), r.randrange(3), r.gauss(50, 1)
+        lines += [f"L{i},L{i}-{w},E{etch},C{cvd},{r.gauss(400, 5):.2f},{f'{level + r.gauss(0, 0.3):.3f}' if i < 15 else ''}" for w in range(6) for _ in range(5)]
+    (tmp_path / "t.csv").write_text("\n".join(lines) + "\n")
+    assert "too few different values of lot" in chart.answer(tmp_path / "t.csv", {"chart": "why", "y": "rs"}, tmp_path / "home").head
+
+
 def test_tools_on_other_rows_than_the_measurement_are_still_found(tmp_path, duckdb):
     """One row per step, and the measurement only on the last: the batch brings them together."""
     r, lines = random.Random(1), ["batch,press,coater,hardness"]
