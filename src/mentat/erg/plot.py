@@ -4,17 +4,20 @@ numbers and never looks into the file, so that all of them show the same. A plot
 from __future__ import annotations
 
 import datetime
+import itertools
 import math
 import re
 from collections.abc import Callable
 
-from . import chart, data, duck, heat, spec
+from . import chart, columns, data, duck, heat, spec
 
 FEW = 5  # with fewer readings each is drawn, for a box would claim more than they show
 GROUPS = 20  # boxes or bars; of more only the first and the last
 SPLIT = 6  # histograms, one for each group
 PANELS = 3  # control charts, one for each group
 SERIES = 5  # lines, or groups of points
+BARS = 5, 72  # of a histogram, at least and at most
+VALUES = 2000  # different ones, in which the step of a gauge is looked for
 ACROSS, UP = 72, 28  # squares of a scatter plot
 DOTS = 100  # places for readings far from a box
 PARTS = 120  # of a line: in each its first, lowest, highest and last value are kept
@@ -102,29 +105,76 @@ def _boxes(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> di
             "farthest": [*map(min, filter(None, ends[:1])), *map(max, filter(None, ends[1:]))]}
 
 
+def _gauge(values: list[float]) -> tuple[float, float, bool]:
+    """The step of the gauge, 0 if the values show none, a value on it, and whether all values are: the largest gap between different values of which nearly all gaps are whole multiples, so that one stray value changes nothing."""
+    values = sorted(values)
+    near = (values[3 * len(values) // 4] - values[len(values) // 4]) * 1e-6  # 0.1 + 0.2 is no other value than 0.3
+    gaps = sorted((b - a, a) for a, b in itertools.pairwise(values) if b - a > near)
+    odd = max(len(gaps) // 20, 2 if len(gaps) >= 12 else 0)  # a stray value makes two gaps
+    for gap, at in reversed(gaps[:odd + 1] if len(gaps) > 1 else []):  # of a larger one too many gaps are no multiple
+        step = float(f"{gap:.6g}")
+        if (off := sum(abs(g / step - round(g / step)) >= 0.02 for g, _ in gaps)) <= odd:
+            return step, at, not off
+    return 0.0, 0.0, False
+
+
+def _bins(low: float, high: float, wanted: float, gauge: tuple[float, float, bool], whole: bool) -> tuple[float, float, int]:
+    """Start, width and number of the bars from low to high, each about as wide as `wanted`. Never narrower than the gauge's step and always a whole multiple of it, its values in the middle:
+    else every second bar stays empty, or takes two values where its neighbors take one."""
+    step, first, _ = gauge
+    if not high > low:
+        low, high = low - (abs(low) * 0.01 or 1) * (not whole), high + (abs(high) * 0.01 or 1) * (not whole)
+    wanted = min(max(wanted, (high - low) / BARS[1], step, 16 * math.ulp(max(abs(low), abs(high)))), (high - low) / BARS[0]) or 1.0
+    if whole and high - low < step * columns.FEW:  # so few that each number has its own
+        wanted = step
+    size = wanted / (step or 1)
+    ten = 10.0 ** math.floor(math.log10(size))
+    ladder = [k * ten for k in (1, 2, 5, 10, 20) if not step or k * ten >= 1]  # of a gauge's steps, as they come
+    at = next(i for i, k in enumerate(ladder) if k >= 0.75 * size)  # rather wider: gaps from chance mislead more than a flat top
+    while at < len(ladder) - 1 and (high - low) / (ladder[at] * (step or 1)) > BARS[1] - 1:
+        at += 1
+    width = float(f"{ladder[at] * (step or 1):.12g}")
+    from_ = step * round(first / step - round(first / step), 6) if step else 0.0  # the gauge's values may lie beside its multiples, as 0.1, 0.35 and 0.6 do
+    near = lambda v: float(f"{v:.15g}")
+    start = near(math.floor((low - from_) / width + 1e-9) * width + from_ - step / 2)
+    return start, width, max(1, math.floor((high - start) / width + 1e-9) + 1 if step else math.ceil((high - start) / width - 1e-9))
+
+
 def _histogram(d: dict, table: data.Table, found: chart.Answer, ask: Callable) -> dict:
+    """Bars as wide as Freedman and Diaconis say, 2 middle halves over the cube root of how many readings there are, for the group in the middle of them: many readings get narrow bars, few get wide ones."""
     its = [r[0] for r in found.table[1:]] if d.get("group") else [""]
     names = _held(d, "every") or its  # charts side by side draw the same groups, the largest in all of them together, also one that this chart has no reading of
     only = lambda some: f"(SELECT g, y::DOUBLE y FROM {chart._rows(d, table)} WHERE y IS NOT NULL{' AND g IN (' + ', '.join(map(duck.text, some)) + ')' if d.get('group') else ''})"
-    source = only(names[:SPLIT])
-    low, high = reach(*ask(f"SELECT {_ends('y')} e FROM {only([g for g in names[:SPLIT] if g in its] or its)}")[0][0]["e"])
-    marks, whole = ticks(*with_limits(low, high, d.get("limits"))), table.columns[d["y"]].whole
-    step = marks[1] - marks[0]
-    fits = lambda k: (len(marks) - 1) * k <= ACROSS // 2 and (not whole or step / k >= 1 and abs(step / k - round(step / k)) < 1e-9)
-    split = next((k for k in (10, 5, 4, 2) if fits(k)), 1)
-    start, width, bins = marks[0], step / split, (len(marks) - 1) * split
-    if whole and width <= 1:  # each number has its bar, which stands on it
-        low, high = with_limits(low, high, d.get("limits"))
-        start, width = math.floor(low) - 0.5, 1
-        bins = math.ceil(high) - math.floor(low) + 1
-    elif whole:
-        bins += 1
+    source, mine = only(names[:SPLIT]), only(some := [g for g in names[:SPLIT] if g in its] or its)
+    about, parts = table.columns[d["y"]], _held(d, "parts") or 1
     if kept := _held(d, "bins"):
-        start, width, bins, marks = kept
+        start, width, bins, marks, wanted, step = kept
+        if parts > 1 and wanted:  # each of several charts holds fewer: bars join
+            join = next((k for k in (1, 2, 5, 10, 20) if k * width >= 0.75 * wanted * parts ** (1 / 3) or bins / k < 2 * BARS[0]), 20)
+            width, bins = width * join, math.ceil(bins / join)
+        low = marks[0]
+    else:
+        few = f" WHERE (SELECT approx_count_distinct(y) FROM {mine}) <= {2 * VALUES}" if table.tall else ""  # a long table's column counts the values of all its parameters
+        asks = [f"SELECT {_ends('y')} e FROM {mine};"] + ([f"SELECT DISTINCT y FROM {mine}{few} LIMIT {VALUES + 1};"] if few or about.different <= VALUES else [])
+        seen = ask(asks)
+        low, high = with_limits(*reach(*seen[0][0]["e"]), d.get("limits"))
+        marks = ticks(low, high)
+        gauge = _gauge([r["y"] for r in seen[1]]) if len(seen) > 1 and len(seen[1]) <= VALUES else (0.0, 0.0, False)
+        gauge = gauge if gauge[0] or not about.whole else (1.0, 0.0, True)
+        spread = lambda q: 2 * (q[4] - q[2]) if q[4] - q[2] > (q[5] - q[1]) / 8 else 0.75 * (q[5] - q[1])  # a middle half that is all one value says nothing about the rest
+        its = [r for r in found.rows if not d.get("group") or r["g"] in some]
+        wide = sorted(w for r in its if r["n"] >= FEW and (w := (spread(r["q"]) or 3.49 * (r["s"] or 0)) * (r["n"] / parts) ** (-1 / 3)))  # a group of few or equal readings has no say
+        wanted = wide[(len(wide) - 1) // 2] if wide else (high - low) * max(1, sum(r["n"] for r in its) / parts) ** (-1 / 3)
+        step = gauge[0] * gauge[2]
+        start, width, bins = _bins(low, high, wanted, gauge, about.whole)
     end = start + bins * width
-    rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start!r} AND {end!r} THEN least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9)) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
+    slip = max(width * 1e-9, 2 * math.ulp(max(abs(start), abs(end))))  # the highest reading can be the last bar's edge, give or take the last digit
+    rows = ask(f"""SELECT g, CASE WHEN y BETWEEN {start - slip!r} AND {end + slip!r} THEN greatest(0, least({bins - 1}, floor((y - {start!r}) / {width!r} + 1e-9))) END::INT b, count(*) n FROM {source} GROUP BY 1, 2""")[0]
     count = {(r["g"], r["b"]): r["n"] for r in rows}
-    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "marks": [m for m in marks if start <= m <= end and (not whole or m == int(m))] or [low], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
+    shown = [m for m in marks if start <= m <= end and (not about.whole or m == int(m))]
+    if len(shown) > 3 and 0 < end - shown[-1] < (end - start) / 10:  # its number would be pushed from the edge onto the one before
+        shown.pop()
+    return {"y": d["y"], "group": d.get("group"), "start": start, "width": width, "wanted": wanted, "step": step, "marks": shown or [low], "beyond": sum(n for (_, b), n in count.items() if b is None), "left_out": max(0, len(names) - SPLIT),
             "groups": [{"name": g, "n": sum(n for (of, _), n in count.items() if of == g), "counts": [count.get((g, b), 0) for b in range(bins)]} for g in names[:SPLIT]]}
 
 

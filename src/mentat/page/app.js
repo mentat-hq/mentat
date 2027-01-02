@@ -7082,11 +7082,11 @@
     return ([1, 2, 5, 10].find((m) => m * p >= raw * 0.999999) ?? 10) * p;
   };
   function said(v, step2) {
-    const a = Math.abs(v), exact = -Math.floor(Math.log10(step2) + 1e-9);
+    const a = Math.abs(v), exact2 = -Math.floor(Math.log10(step2) + 1e-9);
     if (a < step2 * 1e-6) return "0";
     const digits = (n2) => Math.min(12, Math.max(0, n2));
-    if (a >= 1e6 || a < 1e-4) return v.toExponential(digits(Math.floor(Math.log10(a) + 1e-9) + exact)).replace("e+", "e").replace("-", "−");
-    return v.toFixed(digits(exact)).replace("-", "−");
+    if (a >= 1e6 || a < 1e-4) return v.toExponential(digits(Math.floor(Math.log10(a) + 1e-9) + exact2)).replace("e+", "e").replace("-", "−");
+    return v.toFixed(digits(exact2)).replace("-", "−");
   }
   function numbers(lo, hi, px, fits2) {
     for (let step2 = nice((hi - lo) / Math.max(2, Math.min(8, px / 45))); ; step2 = nice(step2 * 1.5)) {
@@ -7453,6 +7453,11 @@
     const t = said(v, step2);
     return t.includes(".") && !t.includes("e") ? t.replace(/\.?0+$/, "") : t;
   };
+  var exact = (v, step2) => {
+    let fine2 = 10 ** Math.floor(Math.log10(step2) + 1e-9);
+    for (let i = 0; i < 4 && Math.abs(v / fine2 - Math.round(v / fine2)) > 1e-3; i++) fine2 /= 10;
+    return said(v, fine2);
+  };
   var count = (n2, one3) => `${n2.toLocaleString("en")} ${one3}${n2 === 1 ? "" : "s"}`;
   function histogram(on2, p) {
     const { plot, rects } = frame(on2, p.y), bins = p.groups[0]?.counts.length ?? 1, end2 = p.start + p.width * bins, each = plot.h / Math.max(1, p.groups.length), many3 = p.group !== null, step2 = p.marks.length > 1 ? (p.marks[1] ?? 1) - (p.marks[0] ?? 0) : p.width;
@@ -7486,7 +7491,7 @@
       cross.replaceChildren();
       const k = Math.floor((px - plot.x) / plot.w * bins), row = rows2[Math.floor((py - plot.y) / each)], n2 = row?.g.counts[k];
       if (!row || n2 === void 0) return null;
-      const from4 = p.start + k * p.width, fine2 = Math.min(step2, p.width), middle2 = x(from4 + p.width / 2), says4 = p.whole && p.width <= 1 ? said(from4 + p.width / 2, 1) : `${said(from4, fine2)} to ${said(p.whole ? from4 + p.width - 1 : from4 + p.width, fine2)}`;
+      const from4 = p.start + k * p.width, to = from4 + p.width, fine2 = Math.min(step2, p.width), middle2 = x(from4 + p.width / 2), first5 = exact(from4 + p.step / 2, p.step || 1), last3 = exact(to - p.step / 2, p.step || 1), says4 = !p.step ? `${said(from4, fine2)} to ${said(to, fine2)}` : first5 === last3 ? first5 : `${first5} to ${last3}`;
       add(cross, "line", { x1: middle2, x2: middle2, y1: row.r.y, y2: row.r.y + row.r.h, class: "cross" });
       return { x: middle2, y: row.r.y + 8, head: [says4, row.g.name].filter(Boolean).join(", "), rows: [{ name: "readings", tone: "", says: n2.toLocaleString("en") }, { name: "share", tone: "", says: `${(row.g.share[k] ?? 0).toFixed(1)}%` }] };
     } };
@@ -16820,12 +16825,12 @@
     frame2 = requestAnimationFrame(draw3);
   }
   var home = () => seen3("#left .l-news") ? "#left .l-news" : "#showChats";
-  function visit(place2, exact) {
+  function visit(place2, exact2) {
     stop();
     held3 = true;
     if (place2.name !== "Settings" && document.body.classList.contains("set-open")) tell({ type: "close_settings" });
     place2.open();
-    mark3(exact ?? place2.ring, place2.ring);
+    mark3(exact2 ?? place2.ring, place2.ring);
   }
 
   // src/app/Versions.tsx
@@ -16869,8 +16874,8 @@
       ].join("\n")
     })), slots);
     const of = (version) => all3.find((r) => r.version === version);
-    const line = (r, exact = false) => {
-      const words2 = wordsOf(rows2.find()), lines3 = [exact && words2.length ? "" : r.about ?? "", ...said2.get(r.version) ?? []].map((text3) => ({
+    const line = (r, exact2 = false) => {
+      const words2 = wordsOf(rows2.find()), lines3 = [exact2 && words2.length ? "" : r.about ?? "", ...said2.get(r.version) ?? []].map((text3) => ({
         text: text3,
         has: words2.filter((w) => text3.toLowerCase().includes(w)).length
       }));
