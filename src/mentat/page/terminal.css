@@ -7,10 +7,17 @@
   #fileView:has(> #term.on) > :not(#term) { display: none; }
   #fileView > .fv-body ~ #term { flex: 1; border-top: 0; }
 }
-.tm-head { display: flex; align-items: center; gap: 2px; flex: none; height: 36px; box-sizing: border-box; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--mode-soft) 6%, var(--back)); }
+.tm-head { position: relative; display: flex; align-items: center; gap: 2px; flex: none; height: 36px; box-sizing: border-box; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--mode-soft) 6%, var(--back)); }
 .tm-head > svg { flex: none; width: var(--m-icon); height: var(--m-icon); color: var(--vscode-descriptionForeground); }
 .tm-where { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; color: var(--dim); font-size: var(--m-text-s); text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 600px) { #fileView .tm-hide { display: none; } }  /* its key and its row on the left do that, where there are any */
+/* Find stands in the middle of the head, over the folder where that is narrow, so it covers no line. 156 px: the buttons. */
+.tm-head .fv-find { top: 3px; left: max(8px, 50% - 160px); right: max(156px, 50% - 160px); width: auto; }
+/* While the keyboard is in it all but the terminal is faint, unless a card waits for a yes. Nothing moves. */
+body:has(#term.on .fv-find:focus-within):not(:has(.card-actions)) :is(#left, #log, #turnRail, .ghost-bar, .composer-wrap, #swapSides, #fileView > :not(#term)) { opacity: .55; transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { #left, #log, #turnRail, .ghost-bar, .composer-wrap, #swapSides, #fileView > * { transition: none !important; } }
+.tm-in .xterm-rows > .tm-faint { opacity: .45; }
+body.vscode-light .tm-in .xterm-rows > .tm-faint { opacity: .6; }
 .tm-body { position: relative; flex: 1; min-height: 0; }
 .tm-body .fv-why { background: var(--back); }
 .tm-in { position: absolute; inset: 8px 8px 8px 12px; overflow: hidden; font-family: var(--vscode-editor-font-family); }
