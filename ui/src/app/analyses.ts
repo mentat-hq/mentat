@@ -5,6 +5,7 @@ import type { Its } from "../chart/view";
 import { clock } from "../shared/format";
 import { notice } from "./Dialogs";
 import { ask, hear, post } from "./host";
+import { valuesOf } from "./listed";
 
 export interface Input { name: string; ask: string; type: string; value: string; choices: readonly string[] }
 export interface Page { title: string; rows: readonly (readonly string[])[] }
@@ -12,8 +13,8 @@ export interface Page { title: string; rows: readonly (readonly string[])[] }
 export interface Holds { name: string; pages: readonly Page[]; charts: Readonly<Record<string, string>>; left_out: readonly string[]; open: readonly string[]; missing: string; inputs: readonly Input[]; stamp: string }
 /** text: a kind that only the terminal draws. */
 export type Drawn = Its & { text?: string };
-/** titles: of the charts, with the inputs filled in. */
-interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; titles: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; said: readonly string[]; from: string; rows: number | null; read: number }
+/** titles: of the charts, with the inputs filled in. empty: for each list, where it can be told, the values that no row has. */
+interface Ran { charts: Readonly<Record<string, Drawn>>; wrong: Readonly<Record<string, string>>; titles: Readonly<Record<string, string>>; values: Readonly<Record<string, string>>; empty?: Readonly<Record<string, readonly string[]>>; said: readonly string[]; from: string; rows: number | null; read: number }
 /** What goes to a database once the person says yes. mark: of this query. holds: the database's own name. signs: nobody is signed in there yet, or not any more. commands: those of mentat use the sign-in too. */
 export interface Sign { database: string; mark: string; server: string; holds: string; file: string; sql: readonly { name: string; lines: readonly string[] }[]; commands: boolean; signs: boolean; user: string; key_file: string; why: string }
 /** A script that the person never said yes to. code: as it would run, a notebook by its cells. mark: of this text. */
@@ -61,15 +62,21 @@ export async function openIt(tab: string, a: Analysis, fails: (why: string) => v
 const say = (text: string): void => notice({ notice: "analysis", text, level: "warn", gone: !text });
 /** The inputs that aren't as the file has them. */
 const given = (s: State): Record<string, string> => Object.fromEntries((s.holds?.inputs ?? []).filter((i) => s.typed[i.name] !== i.value).map((i) => [i.name, s.typed[i.name] ?? ""]));
+/** How many values a list may have (LISTED in src/mentat/erg/analysis.py). */
+export const MOST = 2000;
+/** "L0102 and 36 more" */
+export const brief = (list: string): string => { const [first = "", ...more] = valuesOf(list); return first + (more.length ? ` and ${more.length.toLocaleString("en")} more` : ""); };
+/** A list is too long to run. */
+export const tooLong = (s: State): boolean => (s.holds?.inputs ?? []).some((i) => i.type === "list" && valuesOf(s.typed[i.name] ?? "").length > MOST);
 /** The last run had other inputs than the boxes: what those were. */
-export const others = (s: State): string[] => (s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${s.ran?.values[i.name] ?? ""}`) : []);
+export const others = (s: State): string[] => (s.ran ? (s.holds?.inputs ?? []).filter((i) => s.ran?.values[i.name] !== s.typed[i.name]).map((i) => `${i.ask} ${i.type === "list" ? brief(s.ran?.values[i.name] ?? "") : s.ran?.values[i.name] ?? ""}`) : []);
 /** Of these charts the ones that were neither drawn nor failed. */
 export const lacking = (s: State, charts: readonly string[]): string[] => charts.filter((n) => !s.ran || !(n in s.ran.charts || n in s.ran.wrong));
 
 /** asked: the person pressed Run, so large files and databases are read too. Without it only what is small or kept. yes: from the button in SignIn.tsx, and from nowhere else. */
 export async function run(a: Analysis, charts: readonly string[], asked: boolean, yes?: Yes): Promise<void> {
   const from = untrack(a.now), holds = from.holds;
-  if (!holds || holds.missing || holds.open.length || (!asked && from.busy && from.asked)) return;
+  if (!holds || holds.missing || holds.open.length || tooLong(from) || (!asked && from.busy && from.asked)) return;
   const mine = ++a.turn, typed = from.typed;
   const given_ = yes ? [...(from.yes ?? []).filter((y) => y.database !== yes.database), yes] : [];
   say("");
@@ -88,7 +95,7 @@ export async function run(a: Analysis, charts: readonly string[], asked: boolean
   }
   const drawn = got.charts, wrong = { ...Object.fromEntries((asked ? [] : charts).filter((n) => !(n in drawn)).map((n) => [n, "This chart wasn't drawn."])), ...got.wrong };  // else it would be asked for without end
   const values = got.values ?? {}, same = !asked && now.ran && Object.entries(values).every(([k, v]) => now.ran?.values[k] === v) ? now.ran : undefined;  // another page of the same run
-  a.set({ ...over, waits: false, ran: { charts: { ...same?.charts, ...drawn }, wrong: { ...same?.wrong, ...wrong }, titles: { ...same?.titles, ...got.titles }, values, said: got.said ?? [], from: got.from ?? "", rows: same && same.rows !== got.rows ? null : got.rows ?? null, read: got.read ?? 0 },
+  a.set({ ...over, waits: false, ran: { charts: { ...same?.charts, ...drawn }, wrong: { ...same?.wrong, ...wrong }, titles: { ...same?.titles, ...got.titles }, values, empty: { ...same?.empty, ...got.empty }, said: got.said ?? [], from: got.from ?? "", rows: same && same.rows !== got.rows ? null : got.rows ?? null, read: got.read ?? 0 },
     typed: Object.fromEntries(Object.entries(now.typed).map(([k, v]) => [k, v === typed[k] ? values[k] ?? v : v])) });  // as mentat read them
 }
 /** The charts that were there stay. */

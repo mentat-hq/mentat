@@ -1,0 +1,241 @@
+{
+ "name": "analysis-list",
+ "about": "The box for a list of values in a saved analysis: a pasted column, finding, adding, removing, values without rows, too many. The answers of a run are played.",
+ "page": true,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "sizes": [
+  "1440x900",
+  "1000x700"
+ ],
+ "files": {
+  "batches.mentat": "{\n \"mentat\": 4,\n \"id\": \"l1stb0x001\",\n \"version\": 1,\n \"name\": \"Hardness by batch\",\n \"tables\": {\n  \"tablets\": {\n   \"from\": {\n    \"database\": \"snowflake/acme-plant1/press\",\n    \"sql\": [\n     \"SELECT batch, dryer, press, hardness_n, moisture_pct, test_date FROM tablets WHERE batch IN ({batches})\"\n    ]\n   },\n   \"expect\": {\n    \"dryer\": {\n     \"kind\": \"category\"\n    },\n    \"press\": {\n     \"kind\": \"category\"\n    },\n    \"hardness_n\": {\n     \"kind\": \"number\"\n    },\n    \"moisture_pct\": {\n     \"kind\": \"number\"\n    },\n    \"test_date\": {\n     \"kind\": \"time\"\n    },\n    \"batch\": {\n     \"kind\": \"category\"\n    }\n   },\n   \"steps\": []\n  }\n },\n \"left_out\": [],\n \"charts\": {\n  \"hardness\": {\n   \"title\": \"Hardness by dryer\",\n   \"table\": \"tablets\",\n   \"chart\": {\n    \"chart\": \"compare\",\n    \"y\": \"hardness_n\",\n    \"group\": \"dryer\"\n   }\n  }\n },\n \"inputs\": [\n  {\n   \"name\": \"batches\",\n   \"ask\": \"Batches\",\n   \"type\": \"list\",\n   \"start\": [\n    \"B1001\"\n   ]\n  }\n ]\n}"
+ },
+ "steps": [
+  {
+   "js": "(() => {\n const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];\n window.__q = q; window.__all = all;\n window.__open = (name) => mentatApp.Files.openFile(name);\n window.__tab = () => q('.fv-tab[aria-selected=true] bdi')?.textContent;\n window.__foot = () => q('.an-from')?.textContent;\n window.__drawn = (n) => all('.an-page .ch').length === n && all('.an-page .ch').every((c) => c.querySelectorAll('.ch-box svg *').length > 10) && !q('.an-page.old');\n window.__inside = () => { const a = q('.an-charts').getBoundingClientRect(); return all('.an-page .ch').every((c) => { const r = c.getBoundingClientRect(); return r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1 && r.width > 200 && r.height > 200; }); };\n window.__places = () => JSON.stringify(['.fv-turn:not(.none)', '.an-run', '.an-in', '.an-charts', '.an-foot'].map((s) => { const r = q('#fileView ' + s)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); }));\n window.__type = (sel, v) => { const i = q(sel); i.focus(); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); };\n})(); window.__pop = () => document.querySelector('.lb-pop'); window.__box = () => __q('.lb input');\nwindow.__rows = () => __all('.lb-row > span').map((e) => e.textContent);\nwindow.__head = () => __q('.lb-pop header span')?.textContent;\nwindow.__sentRuns = () => __sent.filter((m) => m.type === 'analysis_run');\nwindow.__key = (k, more = {}) => __box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }));\nwindow.__paste = (t) => { const d = new DataTransfer(); d.setData('text', t); return __box().dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); };\nwindow.__within = () => { const r = __q('.lb-row').getBoundingClientRect(); if (!__pop().contains(document.elementFromPoint(r.left + 20, r.top + 10))) return false; const a = __q('.an').getBoundingClientRect(), p = __pop().getBoundingClientRect(); return p.bottom <= a.bottom && p.right <= a.right + 1 && p.left >= a.left && p.top >= __q('.lb').getBoundingClientRect().bottom && __pop().scrollHeight <= __pop().clientHeight; }; window.__answer = (none) => { const m = __sentRuns().at(-1); window.postMessage({ type: 'analysis_ran', id: m.id, charts: { hardness: { title: 'Hardness', about: '', text: 'D1 ▇▇▇▇\\nD2 ▇▇' } }, wrong: {}, values: { batches: m.given.batches ?? 'B1001' }, empty: { batches: none }, said: [], from: 'press on Snowflake', rows: 36, read: 1767000000 }, '*'); };"
+  },
+  {
+   "wait": "document.querySelector('#modelBadge')?.textContent.includes('fake:1b')"
+  },
+  {
+   "js": "__open('batches.mentat')"
+  },
+  {
+   "wait": "__sentRuns().length === 1",
+   "timeout": 20000
+  },
+  {
+   "js": "__answer([])"
+  },
+  {
+   "wait": "__foot()?.startsWith('From press')"
+  },
+  {
+   "assert": "__box().value === 'B1001' && !__pop()",
+   "msg": "closed it says its one value"
+  },
+  {
+   "js": "window.__was = __places()"
+  },
+  {
+   "mouse": ".lb input"
+  },
+  {
+   "wait": "!!__pop()"
+  },
+  {
+   "js": "__q('.lb-pop header button').click()"
+  },
+  {
+   "wait": "__box().placeholder === 'Type or paste a list' && !__pop() && document.activeElement === __box()"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "empty"
+  },
+  {
+   "js": "window.__took = !__paste('B1002\\nB1003\\r\\nB1004\\tB1003\\n' + Array.from({ length: 33 }, (_, i) => 'B10' + (i + 10)).join('\\n') + '\\nB9913\\nX 9 5\\n')"
+  },
+  {
+   "wait": "__head() === '38 values'"
+  },
+  {
+   "assert": "__took && __rows()[0] === 'B1002' && __rows()[1] === 'B1003' && /^and \\d+ more$/.test(__q('.lb-pop p').textContent)",
+   "msg": "a pasted column is one value a row, each once"
+  },
+  {
+   "assert": "__within()",
+   "msg": "the list fits above the lower edge"
+  },
+  {
+   "assert": "__places() === __was",
+   "msg": "the open list moves nothing"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "pasted"
+  },
+  {
+   "js": "__type('.lb input', 'b101')"
+  },
+  {
+   "wait": "__head() === '10 of 38 values'"
+  },
+  {
+   "assert": "__q('.lb-add').textContent === 'Add b101'",
+   "msg": "typing finds, and what it is can be added"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "find"
+  },
+  {
+   "js": "__key('Escape')"
+  },
+  {
+   "wait": "!__pop() && __box().value === 'B1002 and 37 more'"
+  },
+  {
+   "assert": "!!__q('.an') && document.activeElement === __box()",
+   "msg": "Escape closes the list alone"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "__sentRuns().at(-1).asked"
+  },
+  {
+   "js": "__answer(['B9913', 'X 9 5'])"
+  },
+  {
+   "wait": "__q('.an-run').ariaLabel === 'Run' && !!__q('.lb-warn')"
+  },
+  {
+   "assert": "__sentRuns().at(-1).given.batches.split(', ').length === 38 && __q('.lb-warn').dataset.tip === '2 gave no rows'",
+   "msg": "Enter runs it, and it says how many gave no rows"
+  },
+  {
+   "assert": "__places() === __was",
+   "msg": "a run moves nothing"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "ran"
+  },
+  {
+   "mouse": ".lb input"
+  },
+  {
+   "wait": "__head() === '36 of 38 found'"
+  },
+  {
+   "assert": "__rows().slice(0, 3).join() === 'B9913,X 9 5,B1002' && __all('.lb-row em').length === 2",
+   "msg": "the ones without rows come first"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "ran-open"
+  },
+  {
+   "js": "__q('.lb-row button').click()"
+  },
+  {
+   "wait": "__head() === '37 values' && __rows()[0] === 'X 9 5'"
+  },
+  {
+   "js": "__q('.lb-pop header button').click()"
+  },
+  {
+   "wait": "!__pop()"
+  },
+  {
+   "key": "z",
+   "ctrl": true
+  },
+  {
+   "wait": "__head() === '37 values'"
+  },
+  {
+   "js": "__type('.lb input', 'B1050')"
+  },
+  {
+   "wait": "__q('.lb-add')?.textContent === 'Add B1050'"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "__head() === '38 values' && __box().value === ''"
+  },
+  {
+   "js": "__type('.lb input', 'B1051')"
+  },
+  {
+   "js": "window.__n = __sentRuns().length; __box().blur()"
+  },
+  {
+   "wait": "!__pop() && __box().value === 'B1002 and 38 more'"
+  },
+  {
+   "wait": "__sentRuns().length > __n"
+  },
+  {
+   "js": "__answer(['X 9 5'])"
+  },
+  {
+   "wait": "!__q('.an-page.old')"
+  },
+  {
+   "mouse": ".lb input"
+  },
+  {
+   "js": "__paste(Array.from({ length: 2400 }, (_, i) => 'W' + i).join('\\n'))"
+  },
+  {
+   "wait": "__head() === '2,439 given, 2,000 fit'"
+  },
+  {
+   "assert": "__q('.an-run').disabled",
+   "msg": "too many can't run"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "too-many"
+  },
+  {
+   "js": "window.__n = __sentRuns().length"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": "!__pop() && __q('.lb-warn').dataset.tip === '2,439 given, 2,000 fit'"
+  },
+  {
+   "assert": "__sentRuns().length === __n",
+   "msg": "Enter runs nothing then"
+  }
+ ],
+ "mute": [
+  "analysis_run",
+  "analysis_stop"
+ ]
+}

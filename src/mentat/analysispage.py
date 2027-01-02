@@ -266,7 +266,7 @@ def ran(ui, agent, conductor, msg: dict, over: threading.Event) -> dict:
             except duck.DataError as e:
                 wrong[n] = str(e)
     used = [out.tables[t] for t in dict.fromkeys(f["charts"][n]["table"] for n in drawn)]
-    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "said": [*new.values()] + [f"{n}: {s}" for n, some in out.said.items() for s in some],
+    return {"charts": drawn, "wrong": wrong, "titles": out.titles, "values": {i["name"]: _typed(i, out.values[i["name"]]) for i in f.get("inputs", [])}, "empty": out.empty, "said": [*new.values()] + [f"{n}: {s}" for n, some in out.said.items() for s in some],
             "from": " and ".join(sources), "rows": used[0].rows if len(used) == 1 else None, "read": min([t for t in sources.values() if t], default=time.time())}
 
 

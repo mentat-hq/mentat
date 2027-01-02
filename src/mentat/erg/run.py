@@ -21,6 +21,7 @@ from .analysis import DATE, LISTED, Bad, _digest, _is_day, needs, shape, table_h
 from .formula import MARK, near
 from .inputs import listed
 from .jsl import key as plain_key
+from .readonly import pieces
 from .steps import STOP, ZONED, Steps, clock, view
 
 FORMAT = 1  # of the kept tables: a higher one works all of them out again, as after a change to steps.py, formula.py or spec.rows
@@ -45,6 +46,7 @@ class Result:
     drawn: list[str] = field(default_factory=list)  # and charts
     scripts: dict[str, str] = field(default_factory=dict)  # the SHA-256 of each script that made a table
     what: dict[str, dict] = field(default_factory=dict)  # each chart's description with the inputs filled in
+    empty: dict[str, list[str]] = field(default_factory=dict)  # of each list, the values that no row has. An input that isn't in it is one that this can't be said of
 
 
 # ---- inputs ----
@@ -84,6 +86,43 @@ def _value(i: dict, v: object, today: datetime.date) -> object:
     if not isinstance(v, str) or len(v) > 300 or "\0" in v:
         raise Bad(at, f"{i['ask']}: a text of at most 300 characters belongs here.")
     return v
+
+
+def _without_rows(f: dict, name: str, out: Result, stopped: Callable[[], bool]) -> list[str] | None:
+    """The values of a list that no row has, in any table whose query picks rows by it. None where that can't be told: a wrong "no rows" is worse than none."""
+    left, uses = list(out.values[name]), [n for n, t in f["tables"].items() if f"{{{name}}}" in json.dumps(t, ensure_ascii=False)]
+    for n in uses:
+        if n not in out.tables or not (column := _picked(f["tables"][n], name)):
+            return None
+        plain = "lower(ltrim(trim(CAST({} AS VARCHAR)), '0'))".format  # a server may take l0102 and 102 for L0102 and 0102
+        file, has = out.tables[n].files[0], duck.name(column)
+        try:
+            [found] = duck.query(f"SELECT v FROM (SELECT unnest([{', '.join(map(duck.text, out.values[name]))}]) AS v) WHERE {plain('v')} NOT IN (SELECT {plain(has)} FROM read_parquet({duck.file(file)}) WHERE {has} IS NOT NULL)", [file], stopped=stopped)
+        except duck.DataError:
+            return None
+        none = {row["v"] for row in found}
+        if out.tables[n].rows and len(none) == len(out.values[name]):
+            return None  # rows, and none for any value: the column holds something else than what the list was compared with
+        left = [v for v in left if v in none]
+    return left if uses else None
+
+
+def _picked(t: dict, name: str) -> str:
+    """The column of a table that its query compares with a list. "" if the list is used in another way, or a step could change what the column holds."""
+    if "sql" not in t["from"] or any(s["step"] not in ("keep", "leave_out", "add") for s in t.get("steps", [])):
+        return ""
+    sql, found = MARK.sub(r"@\1", "\n".join(t["from"]["sql"])), set()
+    parts = list(pieces(sql))
+    words = [w for *_, w in parts]
+    for i in (i for i, w in enumerate(words) if w == f"@{name}"):
+        before = words[:i - 3]  # of lot IN (, which analysis.py made sure of
+        if before[-1:] == ["."]:
+            before = before[:-2]  # the w of w.lot
+        if before[-1:] not in (["where"], ["and"], ["or"], ["on"], ["("]):
+            return ""
+        found.add(sql[parts[i - 3][0]:parts[i - 3][1]].strip('[]"').casefold())
+    columns = [c for c, e in t.get("expect", {}).items() if e["kind"] == "category" and e.get("column", c).casefold() in found]
+    return columns[0] if len(found) == len(columns) == 1 else ""
 
 
 def _ago(said: str, today: datetime.date, at: str) -> str:
@@ -244,6 +283,9 @@ class Run:
                 self._go_on()
                 out.wrong[at] = str(Bad(at, str(e)))
         out.scripts = self.hashes
+        for i in f.get("inputs", []):
+            if i["type"] == "list" and (none := _without_rows(f, i["name"], out, self.stopped)) is not None:
+                out.empty[i["name"]] = none
         return out
 
     def _go_on(self) -> None:
