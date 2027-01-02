@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from mentat.erg import columns, duck, points
+from mentat.erg import chart, columns, data, duck, points
 
 
 @pytest.mark.parametrize("name, holds, level", [("lot_id", True, True), ("LOTID", True, True), ("WaferNo", True, True), ("operators", True, True), ("api_batch", False, False), ("day", False, True), ("shift", False, False)])
@@ -39,3 +39,42 @@ def test_what_counts_once(find):
     assert (lone.by, lone.within) == (["lot"], "") and "the operator alone" in lone.first
     assert find(head, made(operator=lambda t, k: t, lot=lambda t, k: t)).alone
     assert find(head, made(operator=lambda t, k: "O1", lot=lambda t, k: f"{t}{k}"), unit="reading").by == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+@pytest.mark.parametrize("sparse", ["doping", "tool"])
+@pytest.mark.parametrize("seed", range(3))
+def test_columns_filled_on_few_rows_give_what_those_rows_give_as_a_file(tmp_path, duckdb, sparse, seed):
+    """640 wafers once and 16 of them at four sites more: with the whole file's number of wafers, those 64 readings passed for 64 wafers."""
+    r = random.Random(seed)
+    head, rows, mine = ["wafer", "tool", "site", "thickness", "doping"], [], []
+    for i in range(640):
+        rows.append([f"W{i}", f"T{i % 2}", "1", f"{r.gauss(400, 5):.3f}", f"{r.gauss(50, 1):.3f}"])
+        rows[-1][head.index(sparse)] = ""
+    for i in range(0, 640, 40):
+        i, level = i + i // 40 % 4, r.gauss(50, 1)
+        mine += [[f"W{i}", f"T{i % 2}", str(site), "", f"{level + r.gauss(0, 0.2):.3f}"] for site in range(1, 5)]
+    for name, some in (("wide", rows + mine), ("alone", mine)):
+        (tmp_path / f"{name}.csv").write_text("\n".join(map(",".join, [head, *some])) + "\n")
+    what = {"chart": "compare", "y": "doping", "group": "tool"} | ({"x": "site"} if seed else {})
+    wide, alone = (chart.answer(data.table(tmp_path / f"{name}.csv"), what) for name in ("wide", "alone"))
+    assert ("64 readings count as 16 points" in " ".join(wide.said)) and wide.test.p == pytest.approx(alone.test.p)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_many_columns_that_sound_like_holders_dont_hide_the_lot(tmp_path, duckdb):
+    """Found by Fable: only twelve are asked about, and decimals named sample_1 to sample_12 took all places."""
+    r = random.Random(1)
+    rows = []
+    for i in range(100):
+        level = r.gauss(50, 1)
+        rows += [[*(f"{r.gauss(5, 1):.4f}" for _ in range(12)), f"L{i}", f"T{i % 2}", f"{level + r.gauss(0, 0.2):.3f}" if i < 20 else ""] for _ in range(10)]
+    (tmp_path / "t.csv").write_text("\n".join(map(",".join, [[*(f"sample_{i}" for i in range(1, 13)), "lot", "tool", "doping"], *rows])) + "\n")
+    found = chart.answer(data.table(tmp_path / "t.csv"), {"chart": "compare", "y": "doping", "group": "tool"})
+    assert "200 readings count as 20 points" in " ".join(found.said)
+
+
+def test_only_as_many_values_more_as_rows_are_left_out():
+    """A serial number of its own on every row isn't asked about because of one empty cell: that would take long on millions of rows."""
+    about = {"serial": columns.Column("text", False, 1000, 0, "", "", None), "tool": columns.Column("category", False, 2, 0, "", "", None), "y": columns.Column("number", False, 900, 1, "", "", None)}
+    assert points.find({"y": "y", "group": "tool"}, about, 1000, lambda h: h, lambda sql: pytest.fail("asked")) == points.Points()
