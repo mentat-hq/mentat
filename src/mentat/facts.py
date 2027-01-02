@@ -26,6 +26,7 @@ import subprocess
 from pathlib import Path
 
 from . import links, prtext, sietch
+from .erg import jslpy
 from .cmdrules import GIT
 from .replytext import sentences, split_keep
 
@@ -316,14 +317,22 @@ def _backed_part(sentence: str, facts: dict) -> tuple[str, list[tuple[str, str]]
     """(the sentence without the clauses that nothing backs, [(removed clause, reason)]), so that "CMP04 is worst, and all
     tests pass" keeps its answer."""
     bits = split_keep(_CLAUSE, sentence)   # clause, joint, clause, ...
-    if _CONDITION.search(sentence):
+    jsl, condition = facts.get("jsl"), _CONDITION.search(sentence)
+    if condition and not jsl:
         return sentence, []
-    kept, removed = [], []
+    kept, removed, gone = [], [], -2
     for i in range(0, len(bits), 2):
         before = "".join(bits[:i])
-        reason = unbacked(bits[i], facts)
+        reason = "" if condition else unbacked(bits[i], facts)
         if reason and (_AHEAD.search(before) or _HEDGE.search(before) and not _TEST_CLAIM.search(bits[i])):
             reason = ""   # "you can commit and push it", "I haven't committed it and pushed it"
+        if jsl and not reason:
+            bits[i], cut = jslpy.cut(bits[i], jsl, facts.get("jmp_asked", False))
+            if cut or 0 <= gone == i - 2 and len(bits[i].split()) < 3 and not re.search(r"\d", bits[i]):   # "these same rows and values": the rest of it
+                removed += [(cut, jslpy.NO_MATCH)] * bool(cut)
+                if not cut or not bits[i].strip():
+                    gone = i
+                    continue
         if reason:
             removed.append((bits[i].strip(), reason))
         else:
@@ -333,7 +342,10 @@ def _backed_part(sentence: str, facts: dict) -> tuple[str, list[tuple[str, str]]
     said = "".join(kept).strip()
     if len(said.split()) < 3 and not re.search(r"\d", said):   # "Result" says nothing alone, "ETCH02" may be the answer
         return "", [(sentence.strip(), removed[0][1])]
-    said = said[0].upper() + said[1:]
+    if not jsl or re.match(r"\w+(?![\w.])", said):   # limits.py keeps its name
+        said = said[0].upper() + said[1:]
+    if jsl and any(c.count(")") > c.count("(") for c, _ in removed):
+        said += ")"
     return said if said[-1] in ".!?:" else said + ".", removed
 
 
@@ -367,6 +379,8 @@ def why(prose: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
             if told and not parts:
                 continue
         said = [_backed_part(p, facts) for p in parts]
+        if facts.get("jsl"):   # "Does it match JMP? Yes."
+            said = [(jslpy.NOT_COMPARED, cs) if cs and not p and i and jslpy.asks(parts[i - 1]) else (p, cs) for i, (p, cs) in enumerate(said)]
         if claims := [c for _, cs in said for c in cs]:
             removed += claims
             line = " ".join(p for p, _ in said if p)
@@ -489,6 +503,8 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
     out += [f"PR: {url} (was already open)" for url in ([] if g["prs"] else g.get("pr_there", [])[:1])]
     if left := missing(facts):
         out.append(left)
+    if facts.get("jsl"):
+        out.append(jslpy.line(facts["jsl"]))
     for s, r in (removed or [])[:3]:
         out.append(f"Removed claim \"{_short(s, 60)}\": {r}")
     if len(removed or []) > 3:
@@ -496,9 +512,15 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
     return out
 
 
+def _python_came(text: str, facts: dict) -> bool:
+    return any(f["path"].endswith((".py", ".ipynb")) and not f["deleted"] for f in facts["files"]) or bool(re.search(r"^\s*```(?:python|py)\b", text, re.M | re.I))
+
+
 def report(prose: str, facts: dict) -> str:
     """The worker report the person reads: harness lead lines kept, then the model's text, then fact bullets."""
     text = str(prose or "").strip()
+    if facts.get("jsl"):
+        facts = facts | ({"jmp_asked": jslpy.asks(text)} if _python_came(text, facts) else {"jsl": None})
     if _STEPS_LEAD.match(text):
         # A step-by-step run: the harness wrote the head and the step notes are each worker's own report. Facts go
         # right under the head; the notes stay (they say what each step did), minus claims nothing backs.
@@ -518,7 +540,8 @@ def report(prose: str, facts: dict) -> str:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""
     # The panel shows only the start of a long text: what went wrong stands above it, the rest of the facts below.
-    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED|NOT SEEN", b)]
+    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED|NOT SEEN", b)
+             or facts.get("jsl") and facts["jsl"].spots and b == jslpy.line(facts["jsl"])]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
         w = f"{w}\n\n{found}" if _short_answer(w, facts) else f"{found}\n\n{w}"
