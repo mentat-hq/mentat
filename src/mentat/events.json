@@ -11,6 +11,24 @@
    "mentat",
    "page"
   ],
+  "analysis_far": [
+   "mentat"
+  ],
+  "analysis_open": [
+   "page"
+  ],
+  "analysis_opened": [
+   "mentat"
+  ],
+  "analysis_ran": [
+   "mentat"
+  ],
+  "analysis_run": [
+   "page"
+  ],
+  "analysis_stop": [
+   "page"
+  ],
   "answer": [
    "mentat",
    "page"

@@ -49,13 +49,14 @@ class Ways:
     connected: Callable[[Address, Login, str], None] = lambda address, login, account: None  # it is signed in to Snowflake as this user, and the query begins
     asking: Callable[[Address, set[str]], None] = lambda address, named: None  # before a query goes to Snowflake, with the databases that it names itself. Raises ReadError
     waits: set[str] = field(default_factory=set)  # databases that gave nothing because somebody has to sign in first
+    far: Callable[[int, int | None], None] = lambda rows, of: None  # like `progress`, as numbers, once rows come
 
 
 class Progress:
     """How far a query is. Nobody knows how long the server works, so that only shows the seconds. Then the rows count up, for Snowflake to their total. SQL Server never says one."""
 
-    def __init__(self, show: Callable[[str], None], works: str = "Snowflake is working"):
-        self.works, self.show, self.said, self.since, self.rows, self.of, self.paged = works, show, "", 0.0, None, None, False
+    def __init__(self, show: Callable[[str], None], works: str = "Snowflake is working", far: Callable[[int, int | None], None] = lambda rows, of: None):
+        self.works, self.show, self.far, self.said, self.since, self.rows, self.of, self.paged = works, show, far, "", 0.0, None, None, False
 
     def page(self) -> None:
         self.paged = True
@@ -70,6 +71,8 @@ class Progress:
         if (text := self.text()) != self.said:
             self.said = text
             self.show(text)
+            if self.rows:
+                self.far(self.rows, self.of)
 
     def text(self) -> str:
         if self.rows is None:
@@ -145,6 +148,10 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
         version = json.dumps([FORMAT, address.name, *who, sql, filled, bound])  # `filled` tells how many values each list has
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in found}))  # once a run, also for two tables
         run.fetched.add(version)
+        if run.most is not None:
+            anew = False
+            if not data.kept(version, run.home):
+                raise data.Wait
         began, fetch = time.time(), _snowflake if kind == SNOWFLAKE else _sqlserver
         got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: fetch(run, address, login, sql, given, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, anew)
     except ReadError as e:
@@ -178,7 +185,7 @@ def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: d
 
 def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path) -> snowflake.Table:
     snowflake.install(run.say)
-    far = Progress(run.ways.progress)
+    far = Progress(run.ways.progress, far=run.ways.far)
 
     def page(url: str) -> None:
         run.ways.page(url)
@@ -198,7 +205,7 @@ def _wide(t: sqlserver.Table) -> list[str]:
 
 def _sqlserver(run, address: Address, login: sqlfetch.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
     run.say(f"Signing in to {address.name} as {login.user or login.account}")
-    far, read = Progress(run.ways.progress, f"Asking {address.server}"), time.time()
+    far, read = Progress(run.ways.progress, f"Asking {address.server}", run.ways.far), time.time()
     far.came(0, None)
     t, login, notes = sqlfetch.fetch(address, login, sql, given, tmp, to, ask, run.ways.accept, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=lambda rows: far.came(rows, None))
     run.ways.signed(address, login)

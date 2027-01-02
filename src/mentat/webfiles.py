@@ -359,6 +359,8 @@ class Files:
             elif kind in ("folders", "files", "file", "changes", "change"):
                 if kind == "file" and Path(path).suffix.lower() in CHARTED:
                     same["chart"] = True  # also of one that holds no text, such as Parquet
+                if kind == "file" and Path(path).suffix.lower() == ".mentat":
+                    same["analysis"] = True
                 got = {"folders": self._folders, "file": self._file, "change": self._change}[kind](path) if "path" in same else getattr(self, f"_{kind}")()
                 self.host.publish({"type": kind, **same, **got})
         except filesave.Refused as e:

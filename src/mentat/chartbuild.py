@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import chartchip, chartfilter, chartpage, chartsplit, longtable, tablepage
+from . import analysispage, chartchip, chartfilter, chartpage, chartsplit, longtable, tablepage
 from .erg import chart, data, duck, spec
 from .erg.columns import MANY, Column
 from .erg.control import FEW
@@ -36,6 +36,9 @@ def start(ui, agent, conductor, msg: dict) -> None:
         return
     if str(msg.get("type")).startswith("table_"):
         tablepage.start(ui, agent, conductor, msg)
+        return
+    if str(msg.get("type")).startswith("analysis_"):
+        analysispage.start(ui, agent, conductor, msg)
         return
     answer, more = (chartpage.message, ()) if msg.get("type") == "chart_open" else (message, (newest(msg),))
     threading.Thread(target=answer, args=(ui, agent, conductor, msg, *more), daemon=True).start()

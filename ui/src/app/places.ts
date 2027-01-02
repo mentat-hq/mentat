@@ -13,6 +13,7 @@ export const PLACES: Record<string, Place> = {
   "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
   "approved-from-cards": setting("action:rules"),
   "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },  // the first one that is on this computer
+  "run-file": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
   "sietch": setting("info:sandbox"),
   "terminal-suggestions": setting("suggest"),
   "try-pr": setting("action:try_pr"),

@@ -2,7 +2,7 @@
 
 One analysis is one JSON file, `NAME.mentat`: where the data comes from, what it asks, the steps, the charts and their pages. **mentat can check,
 change and write such a file from its own code, and `mentat run FILE.mentat` runs it in the terminal** on data files, on Snowflake or on SQL Server. `mentat run` alone, or with a folder, lists the
-analyses there, each under the title of the menu that it comes from. `mentat convert MENU.jsl` makes such files from a JMP script (jmp-files.md). Nothing in the chat or the page shows them yet.
+analyses there, each under the title of the menu that it comes from. `mentat convert MENU.jsl` makes such files from a JMP script (jmp-files.md). mentat's page opens and runs them too (below).
 
 - **It never holds** data rows, a password, who signs in, or code. What mentat doesn't know is refused, never skipped.
 - **It is checked without its data.** Each name is followed to what it stands for, with its kind and time zone: no mean of a text, no days between a time
@@ -177,6 +177,17 @@ As from Snowflake: one checked SELECT a table, its inputs bound, rows in a Parqu
   and `--user` is refused, since it could be for either.
 - **One database down:** the charts that need only the other still come.
 - `tests/two_databases_check.py` tries it on a real SQL Server and Snowflake's stand-in.
+
+## On mentat's page
+
+A `.mentat` file that is opened in the window shows its charts (`analysispage.py`, `ui/src/app/Analysis.tsx`); the button beside Run shows its text.
+
+- **Opening reads only what is small:** data files up to 50 MB, and rows kept from an earlier run. Nothing else is read before you press Run, and no run without that click leaves a record.
+- **Run** reads everything anew, draws all charts and leaves a record, as `mentat run` does. In a ghost chat it leaves none. Stop ends it, and so does closing the tab. Another tab doesn't.
+- **Inputs** stand over the charts. After a change, the charts of other inputs are dimmed until they are drawn anew: at once from small or kept rows, else after Run or Enter.
+- **Pages** of charts that don't fit the window are split further, so a chart never gets too small. What was left out and the notes of a run unfold from the last line.
+- **Databases:** only with a sign-in that you already made in a terminal. The page never asks for one, and names the `mentat run` command instead.
+- **Data files** are found as the chat's charts find theirs: in the project or the chat's own copy of it. A link that leads out of it is refused.
 
 ## Two hashes
 

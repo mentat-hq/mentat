@@ -4,6 +4,7 @@ import { createSignal, flush, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { nameOf as chartName } from "../shared/charts";
 import type { Chart } from "../shared/charts";
+import { analysisName } from "./analyses";
 import { pick } from "./Dialogs";
 import { typedIn } from "./Editor";
 import { FileIcon } from "./fileicons";
@@ -70,7 +71,7 @@ export function beside(path: string, step: number): Tab | undefined {
 /** Another project, or the ones from before a reload. */
 export function setAll(all: readonly Tab[]): void { used = all.map((t) => t.path); shut = []; setTabs(all); flush(); }
 
-const nameOf = (path: string): string => { const c = tabOf(path)?.chart; return c ? chartName(c) : path.split(/[\\/]/).pop() || path; };
+const nameOf = (path: string): string => { const c = tabOf(path)?.chart; return c ? chartName(c) : analysisName(path) || path.split(/[\\/]/).pop() || path; };
 /** The name, with its folder where another tab has the same one. */
 function label(path: string): string {
   const name = nameOf(path);
@@ -114,7 +115,7 @@ export const Tabs = (p: { on: string; gone: (path: string) => boolean; tip: (pat
         const on = (): boolean => t.path === p.on;
         return <div class={["fv-tab", { look: !t.keep, gone: p.gone(t.path), typed: typedIn(t.path) }]} role="tab" tabindex={on() ? "0" : "-1"} aria-selected={on() ? "true" : "false"} aria-label={nameOf(t.path) + (typedIn(t.path) ? ", not saved yet" : "")} data-tip={t.chart ? t.chart.path : p.tip(t.path)}
           onClick={() => { if (!on()) p.go(t); }} onDblClick={() => keep(t.path)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); p.close(t.path); } }} onKeyDown={(e) => key(e, t)}>
-          <Show when={t.chart} fallback={<TypeIcon path={t.path} />}><span class="fv-ic"><FileIcon name="chart" /></span></Show><span data-name={label(t.path)}><bdi>{label(t.path)}</bdi></span>
+          <Show when={t.chart} fallback={<Show when={analysisName(t.path)} fallback={<TypeIcon path={t.path} />}><span class="fv-ic"><FileIcon name="histogram" /></span></Show>}><span class="fv-ic"><FileIcon name="chart" /></span></Show><span data-name={label(t.path)}><bdi>{label(t.path)}</bdi></span>
           <button type="button" tabindex="-1" aria-label={"Close " + nameOf(t.path)} onClick={(e) => { e.stopPropagation(); p.close(t.path); }}><i class={["ed-dot", { on: typedIn(t.path) }]} /><FileIcon name="close" /></button>
         </div>;
       }}</For>

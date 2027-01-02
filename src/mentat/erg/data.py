@@ -72,13 +72,26 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
     return once(f"{path}\n{was.st_size}\n{was.st_mtime_ns}", str(path), make, home, stopped, say)
 
 
+class Wait(Exception):
+    """This would read much, or ask a database, and nobody said to do that now."""
+
+
+def _place(version: str, home: Path) -> Path:
+    return home / hashlib.sha256(f"{FORMAT}\n{version}".encode("utf-8", "surrogateescape")).hexdigest()[:20]
+
+
+def kept(version: str, home: Path | None = None) -> bool:
+    """Whether once() would only look it up."""
+    return _saved(_place(version, home or folder())) is not None
+
+
 def once(version: str, source: str, make: Callable[[Path, Path, Callable], dict], home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
          say: Callable[[str], None] = lambda text: None, versions: int = 1, again: bool = False) -> Table:
     """The table that `make` puts at its second argument and tells about, made only if this version isn't kept yet. Of one `source` the newest `versions` stay. `again` makes it anew, and
     the one that is kept stays until then.
     `make` gets a folder for its own use, and duck.query as `ask`."""
     home = home or folder()
-    place = home / hashlib.sha256(f"{FORMAT}\n{version}".encode("utf-8", "surrogateescape")).hexdigest()[:20]
+    place = _place(version, home)
     about = _saved(place)
     if about is None or again:
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
