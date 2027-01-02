@@ -2,12 +2,13 @@
 import csv
 import io
 import json
+import random
 
 import pytest
 from test_chartpage import place  # noqa: F401
 
 from mentat import chartbuild, chartfilter, chartpage, longtable
-from mentat.erg import data, duck
+from mentat.erg import chart, columns, data, duck
 
 NEW = {"moisture_pct": lambda r: float(r["moisture_pct"]), "hardness_n": lambda r: float(r["hardness_n"]), "count": lambda r: int(float(r["hardness_n"])) % 7}
 
@@ -130,3 +131,95 @@ def test_only_the_most_frequent_are_listed(long, monkeypatch):
     opens = lambda w: longtable.opens(table, w, longtable.taken(table, w)[2])
     assert not opens(what) and opens(what | {"where": [["parameter", "=", "count"]]}) and not opens({"chart": "compare", "y": "value", "group": "parameter"}) and opens({"chart": "bar", "x": "dryer"})
     longtable._listed.clear()
+
+
+@pytest.fixture
+def sampled(place):  # noqa: F811
+    """Thickness on all 320 wafers, doping on 16 of them at four sites each: its 64 readings are no 64 wafers. doping.csv holds only those rows."""
+    rng, level = random.Random(3), {}
+    for i in range(320):
+        level[f"W{i:03}"] = rng.gauss(0, 1)
+    tool = {w: f"T{1 + i % 4}" for i, w in enumerate(level)}
+    some = [w for w in level if tool[w] in ("T1", "T2")][:16]
+    doped = [f"{w},{tool[w]},{2 if i < 8 else 3},{site},doping,{50 + level[w] + (tool[w] == 'T2') * 0.9 + rng.gauss(0, 0.2):.4f}" for i, w in enumerate(some) for site in range(1, 5)]
+    thick = [f"{w},{tool[w]},{1 + i % 3},{site},thickness,{400 + level[w] * 5 + rng.gauss(0, 1):.3f}" for i, w in enumerate(level) for site in (1, 2)]
+    head = "wafer,tool,chamber,site,parameter,value\n"
+    (place / "sampled.csv").write_text(head + "\n".join(thick + doped) + "\n")
+    (place / "doping.csv").write_text(head.replace("parameter,value", "doping") + "\n".join(line.replace(",doping,", ",") for line in doped) + "\n")
+    return place
+
+
+def test_repeated_readings_of_a_parameter_that_few_units_have_arent_independent(sampled):
+    """What holds readings together was looked for with the whole table's number of wafers, so 64 readings of 16 wafers counted as 64."""
+    what = {"chart": "compare", "y": "value", "group": "tool", "where": [["parameter", "=", "doping"]]}
+    chat = chart.answer(data.table(sampled / "sampled.csv"), what).test
+    got, alone = built(sampled, "sampled.csv", y="doping", group="tool"), built(sampled, "doping.csv", y="doping", group="tool")
+    assert chat.of == "points" and sum(chat.counts.values()) == 16 and chat.p > 0.05
+    assert got["title"] == alone["title"] and got["inside"]["key"] == alone["inside"]["key"] and not got["inside"]["sure"] and chart.chance(chat.p) in got["inside"]["key"]
+    tile = next(t for t in built(sampled, "sampled.csv", group="tool", split="parameter")["split"]["tiles"] if t["name"] == "doping")
+    assert not tile["inside"]["sure"]
+
+
+def test_a_parameters_columns_say_what_its_own_rows_hold(sampled):
+    full, alone = data.table(sampled / "sampled.csv"), data.table(sampled / "doping.csv")
+    mine = longtable.of(full, "doping")
+    assert mine.columns["doping"].low == alone.columns["doping"].low and mine.columns["doping"].values is None
+    for name in ("tool", "chamber", "site"):
+        a, b = mine.columns[name], alone.columns[name]
+        assert (a.different, a.empty, a.low, a.high, a.values) == (b.different, b.empty, b.low, b.high, b.values), name
+    assert mine.columns["wafer"].different < 20 < full.columns["wafer"].different and mine.columns["tool"].values == ["T1", "T2"] and full.columns["tool"].different == 4
+    # two groups and both kept: no choice was made, so p isn't multiplied
+    both = built(sampled, "sampled.csv", y="doping", group="tool", where=[["tool", "in", ["T1", "T2"]]])
+    assert both["inside"]["key"] == built(sampled, "doping.csv", y="doping", group="tool", where=[["tool", "in", ["T1", "T2"]]])["inside"]["key"]
+
+
+def test_a_filter_may_name_what_only_other_parameters_have(sampled):
+    """It stays when another parameter goes on y."""
+    got = built(sampled, "sampled.csv", y="doping", where=[["tool", "in", ["T1", "T4"]]])
+    assert got["rows"] == 32 and not got.get("why")
+    for where in ([["tool", "=", "T4"]], [["chamber", "=", 1]]):
+        none = built(sampled, "sampled.csv", y="doping", where=where)
+        assert none["rows"] == 0 and "where" not in none.get("why", "")
+    with pytest.raises(duck.DataError, match="never is"):
+        built(sampled, "sampled.csv", y="doping", where=[["tool", "=", "T9"]])
+
+
+def test_empty_cells_among_a_parameters_rows(place, monkeypatch):  # noqa: F811
+    rows = ["wafer,tool,chamber,operator,parameter,value"]
+    for i in range(60):
+        rows += [f"W{i:03},T{1 + i % 2},{1 + i % 2},{'' if i == 7 else f'op{i % 3}'},thickness,{400 + i % 7 + s}" for s in range(3)]
+        rows += [f"W{i:03},T{1 + i % 2},{'' if i == 5 else 1 + i % 2},op{i % 3},doping,{50 + i % 5 + s}" for s in range(3)]
+    (place / "gaps.csv").write_text("\n".join(rows) + "\n")
+    table = data.table(place / "gaps.csv")
+    monkeypatch.setattr(columns, "parts", lambda asks: list(asks))  # a question for each column, as in a very wide table
+    doping, thickness = (longtable.of(table, name).columns for name in ("doping", "thickness"))
+    assert (doping["chamber"].empty, doping["operator"].empty, thickness["chamber"].empty, thickness["operator"].empty) == (3, 0, 0, 3)
+    assert doping["chamber"].values == ["1", "2"] and thickness["operator"].values == ["op0", "op1", "op2"]
+    for at in ({"y": "doping"}, {"y": "thickness"}, {"split": "parameter"}):
+        assert not built(place, "gaps.csv", group="tool", **at).get("why")
+    assert built(place, "gaps.csv", y="doping", where=[["operator", "=", "op1"]])["rows"] == 60
+    assert chartfilter.counted(place / "gaps.csv", {"take": "doping", "cards": [{"column": "operator"}]})["of"] == 180
+
+
+def test_split_by_parameter_counts_the_choices_of_the_whole_table(sampled):
+    """Never fewer than one parameter's own, so its p is never too small."""
+    got = built(sampled, "sampled.csv", group="tool", split="parameter", where=[["tool", "in", ["T1", "T2"]]])
+    assert "6 pairs" in got["inside"]["parts"][0]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_any_parameter_gives_what_its_rows_give_as_a_file(place, seed):  # noqa: F811
+    rng = random.Random(seed)
+    units, sites, tools, share = rng.choice([60, 200]), rng.choice([2, 5]), rng.choice([2, 3]), rng.choice([0.1, 0.3, 0.6])
+    level, holder = [rng.gauss(0, 1) for _ in range(units)], rng.choice(["wafer", "batch", "lot"])
+    head, rows, mine = f"{holder},tool,shift,parameter,value\n", [], []
+    for i in range(units):
+        first = f"{'' if rng.random() < 0.05 else f'U{i}'},T{i % tools},{'day' if i // tools % 2 else 'night'}"
+        rows += [f"{first},thickness,{400 + level[i] + rng.gauss(0, 1):.3f}"] * 2
+        if i < max(12, share * units):
+            mine += [f"{first},doping,{5 + level[i] + rng.gauss(0, 0.3):.3f}" for _ in range(sites)]
+    (place / "all.csv").write_text(head + "\n".join(rows + mine) + "\n")
+    (place / "one.csv").write_text(head.replace("parameter,value", "doping") + "\n".join(r.replace(",doping,", ",") for r in mine) + "\n")
+    for at in ({}, {"where": [["shift", "=", "day"]]}, {"where": [["tool", "in", ["T0", "T1"]]]}, {"split": "shift"}):
+        a, b = (built(place, f, y="doping", group="tool", **at) for f in ("all.csv", "one.csv"))
+        assert (a["title"], a["inside"]["key"], [t["title"] for t in a.get("split", {}).get("tiles", [])]) == (b["title"], b["inside"]["key"], [t["title"] for t in b.get("split", {}).get("tiles", [])]), at

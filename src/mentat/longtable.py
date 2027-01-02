@@ -3,7 +3,7 @@ pivots anything. A description keeps to the file's own columns: it names the one
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import Decimal
 
 from .erg import columns, data, duck, spec
@@ -11,13 +11,18 @@ from .erg import columns, data, duck, spec
 MOST = 2000  # parameters in the list, those with the most readings first
 GOES, ALONE = "it goes on y or x", "it goes on split only"
 _listed: dict[str, dict[str, tuple[object, columns.Column, int]]] = {}  # of the last few files
+_parts: dict[str, data.Table] = {}  # and the rows of the parameters drawn last
+
+
+def _version(table: data.Table) -> str:
+    return json.dumps([[[str(f), *(f.stat().st_mtime_ns, f.stat().st_size)] for f in table.files], table.rows_sql])
 
 
 def parameters(table: data.Table) -> dict[str, tuple[object, columns.Column, int]]:
     """Each parameter by the name that it has in the list: how the file says it, what its readings are, and how many. None if a row holds several numbers about its reading."""
     if not (table.tall and table.tall.sure and len(table.tall.value) == 1):
         return {}
-    key = json.dumps([[[str(f), *(f.stat().st_mtime_ns, f.stat().st_size)] for f in table.files], table.rows_sql])
+    key = _version(table)
     if (found := _listed.get(key)) is None:
         of, p, v = table.columns[table.tall.parameter], duck.name(table.tall.parameter), duck.name(table.tall.value[0])
         got = {r["p"]: r for r in duck.query(f"""SELECT CAST({p} AS VARCHAR) p, count(*) n, min({v})::VARCHAR low, max({v})::VARCHAR high, approx_count_distinct({v}) different, bool_and({v} = trunc({v}) AND abs({v}) < 9e15) whole
@@ -37,15 +42,33 @@ def parameters(table: data.Table) -> dict[str, tuple[object, columns.Column, int
 
 
 def of(table: data.Table, name: str) -> data.Table:
-    """The rows of one parameter, and its readings under its name."""
-    (value, about, n), long = parameters(table)[name], table.tall
-    held, v = {c: x for c, x in table.columns.items() if c != long.value[0]}, duck.name(long.value[0])
-    rows = f"(SELECT * EXCLUDE ({v}), {v} AS {duck.name(name)} FROM {table.rows_sql} WHERE {v} IS NOT NULL AND {spec.rows([[long.parameter, '=', value]], table.columns)})"
-    if about.different <= columns.MANY * 1.2:
-        some = duck.query(f"SELECT DISTINCT {duck.name(name)}::VARCHAR v FROM {rows}", table.files)[0]
-        values = [str(int(x)) if about.whole else str(x) for x in sorted(Decimal(r["v"]) for r in some)]
-        about = replace(about, different=len(values), values=values if len(values) <= columns.MANY else None)
-    return replace(table, rows_sql=rows, rows=n, columns=held | {name: about}, notes=[x for x in table.notes if x.split(": ")[0] != long.value[0]], tall=None)
+    """The rows of one parameter, and its readings under its name. Each column is told as these rows hold it: with the whole table's number of wafers, the repeated readings of a few would pass for independent ones."""
+    key = json.dumps([_version(table), name])
+    if (found := _parts.pop(key, None)) is None:
+        (value, about, n), long = parameters(table)[name], table.tall
+        v = duck.name(long.value[0])
+        rows = f"(SELECT * EXCLUDE ({v}), {v} AS {duck.name(name)} FROM {table.rows_sql} WHERE {v} IS NOT NULL AND {spec.rows([[long.parameter, '=', value]], table.columns)})"
+        held = {c: x for c, x in table.columns.items() if c != long.value[0]} | {name: replace(about, values=[] if about.different <= columns.MANY * 1.2 else None)}
+        found = replace(table, rows_sql=rows, rows=n, columns=_held(held, rows, n, table.files), notes=[x for x in table.notes if x.split(": ")[0] != long.value[0]], tall=None)
+    _parts[key] = found  # the one used last goes last
+    for old in list(_parts)[:-60]:
+        _parts.pop(old, None)
+    return found
+
+
+def _held(known: dict[str, columns.Column], rows: str, n: int, files: list) -> dict[str, columns.Column]:
+    """These columns, counted in `rows`. What a column is stays as the file says it, and so do the ends of a time, since "the last 30 days" count from the file's newest."""
+    asks = [f"{{'full': count({c}), 'low': min({c})::VARCHAR, 'high': max({c})::VARCHAR, 'different': approx_count_distinct({c}), 'values': {f'list(DISTINCT CAST({c} AS VARCHAR)) FILTER ({c} IS NOT NULL)' if about.values is not None else 'NULL'}}} AS {c}"
+            for c, about in zip(map(duck.name, known), known.values())]
+    got, found = {k: v for part in columns.parts(asks) for k, v in duck.query(f"SELECT {part} FROM {rows}", files)[0][0].items()}, {}
+    for name, c in known.items():
+        r, plain = got[name], lambda x, whole=c.whole and c.kind == "number": str(int(Decimal(x))) if whole else x
+        values = sorted({plain(x) for x in r["values"] or []}, key=Decimal if c.kind == "number" else (c.values or []).index) if c.values is not None else None
+        ends = [columns.short(plain(x), "number", c.whole) if x is not None else "" for x in (r["low"], r["high"])] if c.kind == "number" else [c.low, c.high] if c.kind == "time" else [r["low"] or "", r["high"] or ""]
+        mine = {f.name: getattr(c, f.name) for f in fields(columns.Column)} | {"different": min(n, r["different"]) if values is None else len(values), "empty": n - r["full"], "low": ends[0], "high": ends[1],
+                                                                              "values": values if values is None or len(values) <= columns.MANY else None}
+        found[name] = columns.Part(**mine, elsewhere=(*(x for x in c.values or [] if x not in values), *[""] * bool(c.empty and r["full"] == n)))
+    return found
 
 
 def _renamed(what: dict, old: str, new: str) -> dict:
