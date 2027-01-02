@@ -113,3 +113,30 @@ def test_filters_and_mixed_tables(why):
     tall = lambda i, r: {"parameter": (p := ("thickness", "leakage")[i % 2]), "press": r.choice(["P1", "P2"]), "value": r.gauss(500, 5) if p == "thickness" else r.gauss(0.1, 0.01)}
     with pytest.raises(duck.DataError, match="can't share a chart"):
         why(tall)
+
+
+def dated(i, r, slides=0.0, **some):
+    day = f"2026-{3 + i // 56:02}-{1 + i % 56 // 2:02}"
+    row = tablets(i, r, **some)
+    return {"pressed": day, **row, "hardness": row["hardness"] - slides * max(0, i - 120)}
+
+
+def test_the_chart_shows_the_tool_that_the_first_sentence_names(why):
+    found = why(dated, y="hardness", where=[["coater", "in", ["C1", "C2"]]])
+    d, said = found.shows
+    assert d == {"chart": "compare", "y": "hardness", "group": "press", "x": "pressed", "where": [["coater", "in", ["C1", "C2"]]]}
+    assert "lower with press P3" in found.head and said.head.startswith("P3 runs ") and "below every other press in hardness within the same " in said.head
+    assert why(tablets, y="hardness").shows[0] == {"chart": "compare", "y": "hardness", "group": "press"}  # no dates
+
+
+def test_a_number_gets_its_scatter_and_a_slide_its_line(why):
+    assert why(lambda i, r: tablets(i, r, 0, 0.4), y="hardness").shows[0] == {"chart": "scatter", "x": "blend", "y": "hardness"}
+    assert why(lambda i, r: dated(i, r, slides=0.05, bad=0), y="hardness").shows[0] == {"chart": "line", "x": "pressed", "y": "hardness", "per": "week"}
+    assert why(lambda i, r: dated(i, r, bad=0), y="hardness").shows is None  # nothing was found, so there is nothing to show
+
+
+def test_a_chart_that_says_something_else_is_left_out(why, monkeypatch):
+    compare = chart.KINDS["compare"]
+    monkeypatch.setitem(chart.KINDS, "compare", lambda d, table, ask: compare(d | {"where": [["press", "!=", "P3"]]}, table, ask))
+    found = why(dated, y="hardness")
+    assert "lower with press P3" in found.head and found.shows is None

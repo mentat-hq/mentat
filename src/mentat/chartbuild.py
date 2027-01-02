@@ -190,7 +190,7 @@ def built(path: Path, msg: dict, home: Path | None = None, stopped: Callable[[],
         d |= {"split": split} | {f: msg[f] for f in ("by", "sort") if isinstance(msg.get(f), str) and msg[f]}
     if timed and kind in ("trend", "line", "bar", "control"):
         fine = said["steps"] = able[kind]
-        usual = chartpage._per(table.columns[x]) or table.columns[x].per
+        usual = spec.step(table.columns[x]) or table.columns[x].per
         if kind == "control" and EACH in fine:  # its points are single readings unless someone wants means
             first = EACH
         else:

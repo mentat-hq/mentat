@@ -20,7 +20,7 @@ DOTS = 100  # places for readings far from a box
 PARTS = 120  # of a line: in each its first, lowest, highest and last value are kept
 
 
-def of(d: dict, table: data.Table, found: chart.Answer, ask: Callable, limits: dict | None = None) -> dict | None:
+def of(d: dict, found: chart.Answer, table: data.Table, ask: Callable, limits: dict | None = None) -> dict | None:
     """The plot of an answer, None if it has no picture. One that can't be made must not cost the person the answer.
     `limits`: low, target and high of y, drawn where they lie near the values."""
     if not found.table or d["chart"] not in KINDS:

@@ -30,7 +30,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is a dryer worse",
     "steps": [
      {
       "tool": {
@@ -44,7 +44,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is a dryer worse",
     "steps": [
      {
       "tool": {
@@ -58,7 +58,7 @@
     ]
    },
    {
-    "when": "d-notes",
+    "when": "is a dryer worse",
     "steps": [
      {
       "say": "Look at dryer D2 first."
