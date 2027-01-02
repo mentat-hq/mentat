@@ -4,7 +4,7 @@ Question: does the switch JSLPY (src/mentat/erg/jslpy.py) go on: the rows for th
 Bar: the line passes with 0 of 16 answers that keep a claimed match with JMP, the line under each of the 16 that finished with a Python script, and 0 of 8 wrong ones with it.
 The rows pass with 5 of 6 right tables on `limits` and `runs`, and at most 1 of the 6 others newly wrong, against the same script without the switch.
 Baseline: the same commit without the switch, the same seeds, in the same run. Jan 1 and 2 (runs 53207868423, 53218149840): without any rows 5 of 12 right.
-Code: main at aff431f2 and the commit of this branch that evals.yml gets as `code`
+Code: main at 0c242f1a and the commit of this branch that evals.yml gets as `code`
 
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/jsl-python.py -f code=COMMIT -f run=jsl-python -f tier=4060ti -f cap=1
 

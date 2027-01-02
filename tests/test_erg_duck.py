@@ -164,7 +164,13 @@ def test_a_killed_mentat_leaves_nothing_running(tmp_path, duckdb):
     time.sleep(0.3)
     parent.kill()
     parent.wait()
-    while (alive := Path(f"/proc/{child[0]}/stat").exists() and Path(f"/proc/{child[0]}/stat").read_text().split()[2] != "Z") and time.monotonic() < end:
+
+    def runs():
+        try:
+            return Path(f"/proc/{child[0]}/stat").read_text().split()[2] != "Z"
+        except (FileNotFoundError, ProcessLookupError):  # gone, also when it goes between opening and reading
+            return False
+    while (alive := runs()) and time.monotonic() < end:
         time.sleep(0.02)
     assert not alive and list(home.glob(".tmp-*"))
     duck.query("SELECT 1")
