@@ -3960,3 +3960,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 53299849319, "sha": "d45e6587dad6399a9c8a8af8921fc8c9e12669c6", "ts": "2027-01-02T12:51:51Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1856], "result": "pass", "run": 53299574240, "sha": "c4516d27ba57b6d68035ba05d694e1c7b27e5aa2", "ts": "2027-01-02T12:55:38Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 53300357404, "sha": "87e07a7d13365eddeda390b72d13857eadfcd969", "ts": "2027-01-02T13:02:54Z", "workflow": "CI"}
+{"attempt": 1, "event": "pull_request", "pr": [1860], "result": "pass", "run": 53303478107, "sha": "b1323286699d4fd805d2a60314a43e0d80bddf4f", "ts": "2027-01-02T13:30:34Z", "workflow": "CI"}
