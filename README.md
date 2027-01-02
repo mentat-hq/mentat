@@ -53,9 +53,11 @@ mentat convert review.jsl                 one saved analysis for each button of 
 mentat run hardness-by-dryer.mentat       run one, as often as you like
 ```
 
-Type these in a terminal of your computer (on Windows, Ubuntu's). The Terminal inside mentat's window can't run them yet. JMP isn't
-needed: mentat reads the script as text and never runs it, and no AI model takes part. It asks what the script doesn't say, and lists what it
-had to leave out. A saved analysis can also read Snowflake and SQL Server, or join the two.
+Type these in a terminal of your computer (on Windows, Ubuntu's). The Terminal inside mentat's window can't run them yet, but the
+window itself runs a saved analysis: open the `.mentat` file there and press Run.
+
+JMP isn't needed: mentat reads the script as text and never runs it, and no AI model takes part. It asks what the script doesn't say, and
+lists what it had to leave out. A saved analysis can also read Snowflake and SQL Server, or join the two.
 
 ## Work on code
 
@@ -76,11 +78,11 @@ mentat reads your project, suggests changes, and by default asks before it edits
 | Works today | Doesn't yet |
 |---|---|
 | Statistics and charts from your data files, tested mostly on made-up data | Excel files: save them as CSV first |
-| The Chart Builder, and charts beside the chat | Running saved analyses, converting JMP scripts or reading databases in its window: use a terminal of your computer |
-| JMP scripts made of common commands become saved analyses, and mentat lists what it left out. What they give was never compared with JMP itself | JMP scripts to Python: small ones work if you ask in the chat, but [quantiles and dates came out wrong, and mentat still said they matched](docs/jsl-to-python.md) |
-| Reading Snowflake and SQL Server from saved analyses. mentat only reads there | Changes across several files: not properly tested yet |
-| Explaining code | macOS: setup stops with a message |
-| Small fixes in one file. It gets these wrong often, so read every change | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
+| The Chart Builder, and charts beside the chat | Converting JMP scripts in its window, or a first sign-in to SQL Server there: use a terminal of your computer |
+| JMP scripts made of common commands become saved analyses, and mentat lists what it left out. What they give was never compared with JMP itself | Changes across several files: not properly tested yet |
+| Saved analyses in its window or a terminal, from data files, Snowflake, SQL Server or a Python script of yours. mentat only reads from databases | macOS: setup stops with a message |
+| Explaining code | Graphics cards under 16 GB, or none: setup picks a smaller model, not properly tested yet |
+| Small fixes in one file. It gets these wrong often, so read every change | |
 | Running with no internet once the models and tools it needs are downloaded | |
 
 Cloud assistants are faster and can do more. With mentat, the model and your data stay with you.
