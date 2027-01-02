@@ -77,9 +77,9 @@ const SEAT = 108, GAP = 10, AWAY = 60;  // px from the box's right end, to what 
 export function mountGilb(): void {
   const at = byId("gilb"), right = document.querySelector(".status-cluster"), left = document.querySelector(".mode-seg");
   if (!right || !left) return;
-  let body!: HTMLElement;
-  render(() => <i data-tip={SAYS[mood()]} onMouseDown={(e) => { e.preventDefault(); }} onClick={dive}>
-    <b ref={(e) => { body = e; }}><For each={MOODS}>{(m) => <Strip mood={m} />}</For></b></i>, at);
+  let body!: HTMLElement, path!: HTMLElement;
+  render(() => <><u ref={(e) => { path = e; }} /><i data-tip={SAYS[mood()]} onMouseDown={(e) => { e.preventDefault(); }} onClick={dive}>
+    <b ref={(e) => { body = e; }}><For each={MOODS}>{(m) => <Strip mood={m} />}</For></b></i></>, at);
   watch(mood, (m) => { at.dataset.mood = m; });
 
   // The first seat only ever moves away from a wider row of signs, so that Gilb doesn't hop back and forth with them. Without
@@ -100,21 +100,35 @@ export function mountGilb(): void {
   const sizes = new ResizeObserver(sit);
   for (const e of [at, right, left]) sizes.observe(e);
 
-  // A click: Gilb dives into the sand and comes up somewhere else on the edge. Without motion it only changes places.
+  // A click: Gilb dives into the sand and comes up somewhere else on the edge. The way there is raised as it goes, and fades
+  // once Gilb is up. Without motion it only changes places.
   const elsewhere = (): number => {
     const near = Math.max(0, seat - AWAY - first), far = Math.max(0, last - AWAY - seat), to = Math.random() * (near + far);
     if (!near && !far) return last - seat > seat - first ? last : first;
     return Math.round(to < near ? first + to : seat + AWAY + to - near);
   };
+  const sink = (): Animation | undefined => body.getAnimations()[0], dig = (): Animation | undefined => path.getAnimations({ subtree: true })[0];
   // Cut off halfway (the window got too narrow, motion was switched off), a part of the dive is over at once.
-  const after = (next: () => void): void => { const a = body.getAnimations()[0]; if (a) a.finished.then(next, next); else next(); };
+  const after = (a: Animation | undefined, next: () => void): void => { if (a) a.finished.then(next, next); else next(); };
   function dive(): void {
     if (at.dataset.dive) return;
+    const was = seat;
+    delete at.dataset.path;
     at.dataset.dive = "down";
-    after(() => {
+    after(sink(), () => {
       seat = elsewhere(); sit();
-      at.dataset.dive = "up";
-      after(() => { delete at.dataset.dive; });
+      const way = Math.abs(seat - was);
+      at.dataset.to = seat > was ? "left" : "right";
+      for (const [name, value] of [["from", Math.min(seat, was) + W / 2 + "px"], ["way", way + "px"], ["go", 200 + 2 * way + "ms"], ["bits", `steps(${Math.max(1, Math.round(way / 3))})`]]) path.style.setProperty("--" + name, value ?? "");
+      at.dataset.dive = "go";
+      after(dig(), () => {
+        at.dataset.dive = "up";
+        after(sink(), () => {
+          delete at.dataset.dive;
+          at.dataset.path = "fades";
+          after(dig(), () => { if (!at.dataset.dive) delete at.dataset.path; });
+        });
+      });
     });
   }
 }

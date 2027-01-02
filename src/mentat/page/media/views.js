@@ -17898,7 +17898,8 @@
   // src/panel/views/Gilb.tsx
   var _tmpl$139 = /* @__PURE__ */ template(`<svg height=20 shape-rendering=crispEdges>`);
   var _tmpl$240 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
-  var _tmpl$327 = /* @__PURE__ */ template(`<i><b>`);
+  var _tmpl$327 = /* @__PURE__ */ template(`<u>`);
+  var _tmpl$426 = /* @__PURE__ */ template(`<i><b>`);
   var W2 = 16;
   var H3 = 20;
   var LEFT3 = 5;
@@ -18155,28 +18156,36 @@
   function mountGilb() {
     const at2 = byId("gilb"), right = document.querySelector(".status-cluster"), left3 = document.querySelector(".mode-seg");
     if (!right || !left3) return;
-    let body3;
-    render(() => (() => {
+    let body3, path;
+    render(() => [(() => {
       var _el$3 = _tmpl$327();
-      var _el$4 = _el$3.firstChild;
-      addEvent(_el$3, "click", dive);
-      _el$3.addEventListener("mousedown", (e) => {
+      ref(() => {
+        return (e) => {
+          path = e;
+        };
+      }, _el$3);
+      return _el$3;
+    })(), (() => {
+      var _el$4 = _tmpl$426();
+      var _el$5 = _el$4.firstChild;
+      addEvent(_el$4, "click", dive);
+      _el$4.addEventListener("mousedown", (e) => {
         e.preventDefault();
       });
       ref(() => {
         return (e) => {
           body3 = e;
         };
-      }, _el$4);
-      insert(_el$4, createComponent(For, {
+      }, _el$5);
+      insert(_el$5, createComponent(For, {
         each: MOODS,
         children: (m2) => createComponent(Strip2, { mood: m2 })
       }));
       effect2(() => SAYS[mood()], (_v$, _$p) => {
-        _v$ !== _$p && setAttribute(_el$3, "data-tip", _v$);
+        _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
       });
-      return _el$3;
-    })(), at2);
+      return _el$4;
+    })()], at2);
     watch(mood, (m2) => {
       at2.dataset.mood = m2;
     });
@@ -18206,20 +18215,37 @@
       if (!near && !far) return last2 - seat > seat - first2 ? last2 : first2;
       return Math.round(to < near ? first2 + to : seat + AWAY + to - near);
     };
-    const after = (next) => {
-      const a = body3.getAnimations()[0];
+    const sink = () => body3.getAnimations()[0], dig = () => path.getAnimations({ subtree: true })[0];
+    const after = (a, next) => {
       if (a) a.finished.then(next, next);
       else next();
     };
     function dive() {
       if (at2.dataset.dive) return;
+      const was = seat;
+      delete at2.dataset.path;
       at2.dataset.dive = "down";
-      after(() => {
+      after(sink(), () => {
         seat = elsewhere();
         sit();
-        at2.dataset.dive = "up";
-        after(() => {
-          delete at2.dataset.dive;
+        const way = Math.abs(seat - was);
+        at2.dataset.to = seat > was ? "left" : "right";
+        for (const [name2, value] of [
+          ["from", Math.min(seat, was) + W2 / 2 + "px"],
+          ["way", way + "px"],
+          ["go", 200 + 2 * way + "ms"],
+          ["bits", `steps(${Math.max(1, Math.round(way / 3))})`]
+        ]) path.style.setProperty("--" + name2, value ?? "");
+        at2.dataset.dive = "go";
+        after(dig(), () => {
+          at2.dataset.dive = "up";
+          after(sink(), () => {
+            delete at2.dataset.dive;
+            at2.dataset.path = "fades";
+            after(dig(), () => {
+              if (!at2.dataset.dive) delete at2.dataset.path;
+            });
+          });
         });
       });
     }
