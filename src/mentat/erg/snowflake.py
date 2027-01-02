@@ -151,7 +151,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
             finally:
                 os.close(handle)
         os.replace(part, to)
-        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent)
+        return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent, talk.forgets)
     except OSError as e:
         failed = f"The rows of {address.host} can't be read: {e.strerror}."
     except Said as e:
@@ -308,6 +308,7 @@ class _Talk:
 
     def __init__(self, address: Address, login: Login, page: Callable[[str], None] | None, say: Callable[[int, int | None], None], hello: Callable[[str], None]):
         self.address, self.login, self.page, self.say, self.hello, self.found, self.dropped = address, login, page, say, hello, {}, {}
+        self.asked = self.forgets = False  # the person was shown the page, and what came of it won't last
         self.begins()
 
     def begins(self) -> None:
@@ -356,7 +357,8 @@ class _Talk:
                 return self.found[name]
             case "put":
                 self.found[name] = said["secret"]
-                keep.put(name, said["secret"])
+                if not keep.put(name, said["secret"]) and self.asked:
+                    self.forgets = True
             case "drop":
                 if secret := self.found.pop(name, ""):
                     self.dropped[name] = secret
@@ -372,7 +374,7 @@ class _Talk:
         try:
             if not self.page:
                 raise PageNeeded(f"Snowflake wants {self.login.user or 'you'} to sign in in the browser.")
-            page, self.page = self.page, None  # once, whatever happens
+            page, self.page, self.asked = self.page, None, True  # once, whatever happens
             page(url)
             self.since, self.opened = time.monotonic(), True
         except (PageNeeded, ValueError) as e:

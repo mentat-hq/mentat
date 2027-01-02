@@ -11,4 +11,4 @@ Measured on the real trial account on Dec 31 2026, with a Google and an Azure si
 - **The driver drops a good lasting token** when a proxy or a hotel's network answers in Snowflake's place (403 or 200 with HTML). mentat keeps it until a new one comes.
 - **If the page ends with `invalid_scope`,** it goes on to a short sign-in. No real account was seen to do that.
 - **Not tried for real:** a role name that needs quotes, and a network that opens encrypted connections.
-- **Kept** only in a desktop's password store, through `secret-tool`. WSL needs a store of its own next.
+- **Kept** outside the driver, by `keep.py`: [where](database-sign-in-kept.md).

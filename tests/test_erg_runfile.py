@@ -1,5 +1,6 @@
 """A mentat file that asks Snowflake (src/mentat/erg/fetched.py) and its command, `mentat run` (runfile.py). DuckDB answers in Snowflake's place;
 tests/snowflake_check.py runs the same with Snowflake's real driver."""
+import dataclasses
 import datetime
 import io
 import json
@@ -398,7 +399,7 @@ def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(serv
     key, file = tmp_path / "k.p8", str(tmp_path / "t.mentat")
     key.write_text("-----BEGIN ENCRYPTED PRIVATE KEY-----")
     monkeypatch.setattr(keep, "_known", {})
-    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    monkeypatch.setattr(keep, "_with", lambda do: None)
     for name in keep.PHRASES:
         monkeypatch.delenv(name, raising=False)
 
@@ -450,7 +451,7 @@ def test_a_job_without_a_terminal_has_the_password_of_the_key_in_a_variable(serv
 def test_a_refused_password_is_not_kept_when_it_opens_another_key(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
     monkeypatch.setattr(keep, "_known", {})
-    monkeypatch.setattr(keep, "_store", lambda *a, **k: None)
+    monkeypatch.setattr(keep, "_with", lambda do: None)
     monkeypatch.setattr(runfile.getpass, "getpass", lambda prompt: "of two")
     (tmp_path / "own").mkdir()
     who, logins = runfile.SignIns(tmp_path / "t.mentat", FILE, {}, True, lambda text: None), []
@@ -545,3 +546,5 @@ def test_a_slow_query_of_very_many_columns_gets_a_hint(monkeypatch, tmp_path, co
     run = types.SimpleNamespace(say=print, ways=fetched.Ways(), stopped=lambda: False)
     *notes, last = fetched._snowflake(run, Address("snowflake", "acme", "fab"), snowflake.Login("QC"), "", {}, tmp_path, tmp_path / "t", None)["notes"]
     assert last == "last" and notes == [f"{columns:,} columns took {seconds:.0f} s in Snowflake. In mentat's test, long rows with a `split` step took a third of the time"] * said
+    table = dataclasses.replace(table, forgets=True)
+    assert fetched.FORGETS in fetched._snowflake(run, Address("snowflake", "acme", "fab"), snowflake.Login("QC"), "", {}, tmp_path, tmp_path / "t", None)["notes"]

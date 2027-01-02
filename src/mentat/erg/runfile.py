@@ -323,8 +323,7 @@ class SignIns:
 
     def _remember(self, name: str, password: str) -> None:
         if keep.find(name) != password:
-            keep.put(name, password)
-            if not keep.lasts():
+            if not keep.put(name, password):
                 self.say("This computer has no password store that mentat can use, so it asks for the password again next time.")
 
     def _name(self, address: Address, why: str = "") -> str:
