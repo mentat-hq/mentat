@@ -18150,12 +18150,9 @@
     done: "Gilb is done",
     failed: "Gilb hit a problem"
   };
-  var SEAT = 108;
   var GAP = 10;
   var AWAY = 60;
-  function mountGilb() {
-    const at2 = byId("gilb"), right = document.querySelector(".status-cluster"), left3 = document.querySelector(".mode-seg");
-    if (!right || !left3) return;
+  function gilbOn(at2, { mood: mood2, seat: wish = GAP, left: left3, right, fits }) {
     let body3, path;
     render(() => [(() => {
       var _el$3 = _tmpl$327();
@@ -18181,35 +18178,32 @@
         each: MOODS,
         children: (m2) => createComponent(Strip2, { mood: m2 })
       }));
-      effect2(() => SAYS[mood()], (_v$, _$p) => {
+      effect2(() => SAYS[mood2()], (_v$, _$p) => {
         _v$ !== _$p && setAttribute(_el$4, "data-tip", _v$);
       });
       return _el$4;
     })()], at2);
-    watch(mood, (m2) => {
+    watch(mood2, (m2) => {
       at2.dataset.mood = m2;
     });
-    let first2 = SEAT, last2 = SEAT, seat = SEAT;
+    let first2 = wish, last2 = wish, seat = wish;
     const sit = () => {
       const edge = at2.getBoundingClientRect();
       if (!edge.width) return;
       const moved = seat !== first2;
-      first2 = Math.max(first2, Math.ceil(edge.right - right.getBoundingClientRect().left) + GAP);
-      last2 = Math.floor(edge.right - left3.getBoundingClientRect().right) - GAP - W2;
+      first2 = Math.max(first2, right ? Math.ceil(edge.right - right.getBoundingClientRect().left) + GAP : 0);
+      last2 = Math.floor(edge.right - (left3?.getBoundingClientRect().right ?? edge.left)) - GAP - W2;
       seat = moved ? Math.max(first2, Math.min(seat, last2)) : first2;
       at2.style.setProperty("--seat", seat + "px");
-      const room = last2 >= first2;
-      document.body.classList.toggle("gilb-on", room);
-      if (s.gilb !== room) put2((x) => {
-        x.gilb = room;
-      });
+      at2.classList.toggle("fits", last2 >= first2);
+      fits?.(last2 >= first2);
     };
     const sizes2 = new ResizeObserver(sit);
     for (const e of [
       at2,
       right,
       left3
-    ]) sizes2.observe(e);
+    ]) if (e) sizes2.observe(e);
     const elsewhere = () => {
       const near = Math.max(0, seat - AWAY - first2), far = Math.max(0, last2 - AWAY - seat), to = Math.random() * (near + far);
       if (!near && !far) return last2 - seat > seat - first2 ? last2 : first2;
@@ -18249,6 +18243,21 @@
         });
       });
     }
+  }
+  function mountGilb() {
+    const right = document.querySelector(".status-cluster"), left3 = document.querySelector(".mode-seg");
+    if (right && left3) gilbOn(byId("gilb"), {
+      mood,
+      seat: 108,
+      left: left3,
+      right,
+      fits: (room) => {
+        document.body.classList.toggle("gilb-on", room);
+        if (s.gilb !== room) put2((x) => {
+          x.gilb = room;
+        });
+      }
+    });
   }
 
   // src/panel/main.tsx

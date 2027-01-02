@@ -73,32 +73,36 @@ function mood(): Mood {
 }
 
 const SAYS: Record<Mood, string> = { rest: "Gilb is resting", work: "Gilb is working", needs: "Gilb needs you", done: "Gilb is done", failed: "Gilb hit a problem" };
-const SEAT = 108, GAP = 10, AWAY = 60;  // px from the box's right end, to what stands beside Gilb, and how far a dive goes at least
-export function mountGilb(): void {
-  const at = byId("gilb"), right = document.querySelector(".status-cluster"), left = document.querySelector(".mode-seg");
-  if (!right || !left) return;
+const GAP = 10, AWAY = 60;  // px to what stands beside Gilb, and how far a dive goes at least
+
+interface Edge {
+  mood: () => Mood;
+  seat?: number;                       // px from the right end, where Gilb first sits
+  left?: Element; right?: Element;     // what stands on the edge already: Gilb keeps between them
+  fits?: (room: boolean) => void;      // called when there is room for Gilb, or none any more
+}
+/** Puts Gilb on the top edge of any part of the page: `at` is an empty <div class="gilb" aria-hidden="true"> right before that part. */
+export function gilbOn(at: HTMLElement, { mood, seat: wish = GAP, left, right, fits }: Edge): void {
   let body!: HTMLElement, path!: HTMLElement;
   render(() => <><u ref={(e) => { path = e; }} /><i data-tip={SAYS[mood()]} onMouseDown={(e) => { e.preventDefault(); }} onClick={dive}>
     <b ref={(e) => { body = e; }}><For each={MOODS}>{(m) => <Strip mood={m} />}</For></b></i></>, at);
   watch(mood, (m) => { at.dataset.mood = m; });
 
-  // The first seat only ever moves away from a wider row of signs, so that Gilb doesn't hop back and forth with them. Without
-  // room Gilb goes, and the logo turns as before (LiveLine.tsx).
-  let first = SEAT, last = SEAT, seat = SEAT;
+  // The first seat only ever moves away from a wider row of signs, so that Gilb doesn't hop back and forth with them.
+  let first = wish, last = wish, seat = wish;
   const sit = (): void => {
     const edge = at.getBoundingClientRect();
     if (!edge.width) return;
     const moved = seat !== first;
-    first = Math.max(first, Math.ceil(edge.right - right.getBoundingClientRect().left) + GAP);
-    last = Math.floor(edge.right - left.getBoundingClientRect().right) - GAP - W;
+    first = Math.max(first, right ? Math.ceil(edge.right - right.getBoundingClientRect().left) + GAP : 0);
+    last = Math.floor(edge.right - (left?.getBoundingClientRect().right ?? edge.left)) - GAP - W;
     seat = moved ? Math.max(first, Math.min(seat, last)) : first;
     at.style.setProperty("--seat", seat + "px");
-    const room = last >= first;
-    document.body.classList.toggle("gilb-on", room);
-    if (s.gilb !== room) put((x) => { x.gilb = room; });
+    at.classList.toggle("fits", last >= first);
+    fits?.(last >= first);
   };
   const sizes = new ResizeObserver(sit);
-  for (const e of [at, right, left]) sizes.observe(e);
+  for (const e of [at, right, left]) if (e) sizes.observe(e);
 
   // A click: Gilb dives into the sand and comes up somewhere else on the edge. The way there is raised as it goes, and fades
   // once Gilb is up. Without motion it only changes places.
@@ -131,4 +135,13 @@ export function mountGilb(): void {
       });
     });
   }
+}
+
+/** Gilb on the message box. Without room there, the small logo turns as before (LiveLine.tsx). */
+export function mountGilb(): void {
+  const right = document.querySelector(".status-cluster"), left = document.querySelector(".mode-seg");
+  if (right && left) gilbOn(byId("gilb"), { mood, seat: 108, left, right, fits: (room) => {
+    document.body.classList.toggle("gilb-on", room);
+    if (s.gilb !== room) put((x) => { x.gilb = room; });
+  } });
 }
