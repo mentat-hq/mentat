@@ -41,7 +41,7 @@ value means. If the model wrote a script of its own instead, the numbers are tha
 <img src="docs/pictures/chart-builder.webp" alt="The Chart Builder: hardness, date and dryer are dragged onto an empty chart, which becomes a trend with box plots and a p value.">
 
 Open a data file and press its chart button. Drag columns onto the chart, or click them, and the chart follows, with a p value where it compares groups. It makes
-trends with box plots, lines, scatter plots, histograms, bars, heatmaps and control charts. You can filter, and split into one chart per value. No AI
+trends with box plots, lines, scatter plots, histograms, bars and control charts. You can filter, and split into one chart per value. No AI
 model takes part.
 
 ### Bring your JMP scripts
@@ -116,7 +116,7 @@ mentat chart --demo
 mentat demo
 ```
 
-The first draws seven kinds of charts from a made-up file. The second opens a small shop whose customers reported three problems. Follow `TRY.md` to hand mentat the reports.
+The first draws six kinds of charts from a made-up file. The second opens a small shop whose customers reported three problems. Follow `TRY.md` to hand mentat the reports.
 `mentat demo --check` tells which ones are really fixed, and `mentat demo --reset` starts it over.
 
 Something not working? Run `mentat doctor`, or see [Install help and repair](docs/install.md).
