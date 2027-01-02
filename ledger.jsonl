@@ -3889,3 +3889,4 @@
 {"attempt": 1, "error": "FAIL chart-note (light, 1440x900)", "event": "pull_request", "job": "uicheck (2)", "kind": "test-fail", "pr": [1808], "result": "fail", "run": 53238296838, "sha": "30449f3ab21bcf43777b408ea7c6cb39c950685a", "sig": "test-fail:fail chart-note (light, N#)", "step": "UI self-test (uicheck shard 2/4)", "ts": "2027-01-02T02:59:34Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1809], "result": "pass", "run": 53240358821, "sha": "8b58e09df6ff1a954070506bee08246953a23ccd", "ts": "2027-01-02T03:18:20Z", "workflow": "CI"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 53241100858, "sha": "c11b02a79ce5178e1ae0b67d12b1bf183d31daa5", "ts": "2027-01-02T03:19:31Z", "workflow": "CI"}
+{"attempt": 1, "event": "pull_request", "pr": [1810], "result": "pass", "run": 53242641103, "sha": "037770169f815c255b17a1f45c9f0f933209b1d6", "ts": "2027-01-02T03:39:49Z", "workflow": "CI"}
