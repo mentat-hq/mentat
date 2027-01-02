@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2027-01-02 08:29 UTC: 1273 finished runs, 89 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2027-01-02 08:46 UTC: 1269 finished runs, 88 failed jobs, 19 flakes (a commit that failed and also passed).
 
 Failed in the merge queue and passed on a second try. Each needs an issue and a repair within 48 hours (docs/merge-queue.md):
 
@@ -14,8 +14,6 @@ Failed in the merge queue and passed on a second try. Each needs an issue and a 
 | Flakes | Job | Step | Kind | Last error | Last run |
 |---|---|---|---|---|---|
 | 2 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52005374840](https://github.com/mentat-hq/mentat/actions/runs/52005374840) |
-| 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
-| 1 | `python-and-syntax ` | `Run astral-sh/setup-uv@​v7 ` | test-fail | `##[error]Failed to fetch version data: 503 Backend.max_conn reached ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
 | 1 | `uicheck (3) ` | `UI self-test (uicheck shard 3/4) ` | test-fail | `FAIL loading-logo (dark) ` | [51934625393](https://github.com/mentat-hq/mentat/actions/runs/51934625393) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_repositories_without_end_do_not_keep_mentat - assert ((217.880845297 - 217.880458423) ` | [51968942350](https://github.com/mentat-hq/mentat/actions/runs/51968942350) |
 | 1 | `draw 8/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-narrow (light) ` | [51984244114](https://github.com/mentat-hq/mentat/actions/runs/51984244114) |
