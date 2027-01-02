@@ -1,21 +1,34 @@
-"""Secrets of a database sign-in on this computer, each under a name: in the desktop's password store, never in a file of mentat's own.
+"""Secrets of a database sign-in on this computer, each under a name: in the desktop's password store, never as they are in a file of mentat's own.
 
-The store, such as GNOME Keyring or KWallet, is asked over D-Bus, as the Secret Service API says, so nothing else has to be installed. Without one, as on most
-servers and in WSL, a secret is known until mentat ends. A store that commands in the sandbox (sietch.py) could reach counts as none. It can wait for the person to unlock it."""
+The store, such as GNOME Keyring or KWallet, is asked over D-Bus, as the Secret Service API says, so nothing else has to be installed. WSL has none, so there
+Windows encrypts for its signed-in user and mentat keeps what comes of it. Without either, as on most servers, a secret is known until mentat ends.
+A store that commands in the sandbox (sietch.py) could reach counts as none. It can wait for the person to unlock it."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import json
 import os
 import re
+import subprocess
 import time
 from collections.abc import Callable
+from pathlib import Path
+
+from ..system import detect_os
 
 PHRASES = ("PRIVATE_KEY_PASSPHRASE", "SNOWSQL_PRIVATE_KEY_PASSPHRASE")  # where a job without a terminal can have the password of a Snowflake key file. The names of Snowflake's own `snow` and SnowSQL, so that one setup serves both
 _NAME, _ROOT = "org.freedesktop.secrets", "/org/freedesktop/secrets"
-_WAIT = 25  # seconds for one of the three at the end. Snowflake's driver gives up after 30
+_WAIT = 25  # seconds for the store, and for Windows. Snowflake's driver gives up after 30
 PAUSE = 600  # seconds after a store that didn't answer or that the person didn't unlock, so that nobody waits for it again and again
+# The secret comes and goes through stdin and stdout. Only commands that PowerShell also allows where a company restricts its language. Every program of this Windows user can undo it, as with
+# the store of a desktop, and a company's domain controllers hold a spare key. Where a company has PowerShell write down what its commands get or say, the secret would be in there, so then it is not asked.
+_UNLOGGED = """foreach ($r in 'HKLM:', 'HKCU:') { foreach ($k in 'ModuleLogging', 'Transcription') {
+  $p = Get-ItemProperty -LiteralPath ($r + '\\Software\\Policies\\Microsoft\\Windows\\PowerShell\\' + $k) -ErrorAction SilentlyContinue; if ($p.EnableModuleLogging -eq 1 -or $p.EnableTranscripting -eq 1) { exit 3 } } }; """
+_SEAL = "$input | ConvertTo-SecureString -AsPlainText -Force | ConvertFrom-SecureString"
+_OPEN = "$s = $input | ConvertTo-SecureString; (New-Object System.Management.Automation.PSCredential 'x', $s).GetNetworkCredential().Password"
 _known: dict[str, str] = {}
-_again = 0.0
+_again = _later = 0.0
 
 
 def _bus() -> str:
@@ -103,16 +116,66 @@ def _with(do: Callable[[_Store], str | None]) -> str | None:
     return None
 
 
+def _sealed(name: str) -> Path:
+    """What Windows encrypted, in a folder that the sandbox hides."""
+    return Path.home() / ".local/share/mentat/kept" / _about(name)["secret"]
+
+
+def _windows(script: str, text: str) -> str:
+    """What PowerShell makes of the text, or "". It takes 2 to 3 seconds."""
+    global _later
+    from .winsql import NoSignIn, _powershell
+    if detect_os() != "wsl" or time.monotonic() < _later:
+        return ""
+    try:
+        done = subprocess.run([_powershell(), "-NoProfile", "-NonInteractive", "-Command", _UNLOGGED + script], input=text.encode() + b"\n", capture_output=True, check=False, cwd="/mnt/c" if os.path.isdir("/mnt/c") else "/", timeout=_WAIT)
+    except subprocess.TimeoutExpired:
+        _later = time.monotonic() + PAUSE
+        return ""
+    except (OSError, NoSignIn):
+        return ""
+    return "" if done.returncode else done.stdout.decode(errors="replace").strip()
+
+
+def _seal(name: str, secret: str) -> bool:
+    at = _sealed(name)
+    if not re.fullmatch(r"[0-9a-f]{64,}", sealed := _windows(_SEAL, json.dumps([name, secret]))):  # the name too, so that one file can't take the place of another
+        return False
+    new = at.with_name(f"{at.name}.{os.getpid()}.{time.monotonic_ns()}")
+    try:
+        at.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(sealed)
+            f.flush()
+            os.fsync(f.fileno())  # Windows ends WSL without waiting for its disk, and the file was empty after that
+        os.replace(new, at)
+    except OSError:
+        new.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def _unseal(name: str, sealed: str = "") -> str | None:
+    try:
+        whose, secret = json.loads(_windows(_OPEN, sealed or _sealed(name).read_text()))
+    except (OSError, ValueError, TypeError):
+        return None
+    return secret if whose == name else None
+
+
 def find(name: str) -> str | None:
-    if name not in _known and (kept := _with(lambda s: s.lookup(name))):
+    if name not in _known and (kept := _with(lambda s: s.lookup(name)) or _unseal(name)):
         _known.setdefault(name, kept)  # one that came in meanwhile is newer
     return _known.get(name)
 
 
-def put(name: str, secret: str) -> bool:
-    """Whether it stays here after mentat ends."""
+def put(name: str, secret: str, brief: bool = False) -> bool:
+    """Whether it stays here after mentat ends. `brief`: it is over in minutes, so Windows isn't asked for it."""
     _known[name] = secret
-    return _with(lambda s: s.store(name, secret)) is not None
+    if _with(lambda s: s.store(name, secret)) is not None:
+        _sealed(name).unlink(missing_ok=True)  # an old one from before there was a store
+        return True
+    return not brief and _seal(name, secret)
 
 
 def drop(name: str, refused: str) -> None:
@@ -121,3 +184,6 @@ def drop(name: str, refused: str) -> None:
     if _known.get(name) == refused:
         _known.pop(name, None)
     _with(lambda s: s.clear(name) if s.lookup(name) == refused else None)
+    with contextlib.suppress(OSError):
+        if _unseal(name, sealed := (at := _sealed(name)).read_text()) == refused and at.read_text() == sealed:
+            at.unlink()

@@ -60,6 +60,7 @@ def server(tmp_path, duckdb, monkeypatch):
     monkeypatch.setattr(sqlfetch, "account", lambda: Server.me)
     monkeypatch.setattr(keep, "_known", {})
     monkeypatch.setattr(keep, "_with", lambda do: None)
+    monkeypatch.setattr(keep, "_windows", lambda script, text: "")
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
     (tmp_path / "t.mentat").write_text(json.dumps(FILE))
     return Server
