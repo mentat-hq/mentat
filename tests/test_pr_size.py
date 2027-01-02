@@ -84,7 +84,7 @@ def test_sietch_approvals_and_secrets_keep_the_lower_limit():
 def test_every_file_that_the_security_page_names_is_known():
     named = set(re.findall(r"\b(\w+)\.py", (Path(ps.__file__).parent.parent / "docs/security.md").read_text()))
     broad = {"agent", "llm", "settings", "web", "webhost", "workspace"}  # mostly other code: 800 lines, and the review
-    assert [n for n in sorted(named - broad) if not n.startswith("test_") and n != "FILE" and not ps.matches(f"src/mentat/{n}.py", ps.SAFE)] == []
+    assert [n for n in sorted(named - broad) if not n.startswith("test_") and n != "FILE" and not any(ps.matches(f"src/mentat/{at}{n}.py", ps.SAFE) for at in ("", "erg/"))] == []
 
 
 def test_a_big_file_without_a_patch_is_compared_by_its_text():

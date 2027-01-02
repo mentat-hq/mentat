@@ -84,12 +84,12 @@ def message(ui, agent, conductor, msg: dict) -> None:
     ui.emit({"type": "chart_shown", "id": msg.get("id"), **said})
 
 
-def _file(agent, conductor, name: str) -> Path:
+def _file(agent, conductor, name: str, folders: bool = False) -> Path:
     """The file, if mentat may read it without a question: in the worktree if it has one, else in the project."""
     tree = getattr(conductor, "worktree", None)
     for root in ([tree.root] if tree is not None else []) + [agent.ws.root]:
         p = (root / Path(name).expanduser()).resolve()
-        if p.is_file():
+        if p.is_file() or folders and p.is_dir():
             try:
                 agent.access.check(p, SimpleNamespace(approve_access=lambda *_: ""))
             except PermissionError:

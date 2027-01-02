@@ -20,7 +20,7 @@ from . import address, formula, readonly, spec
 from .columns import Column
 from .formula import MARK, NUMBER, TEXT, TRUTH, Type, near
 
-FORMAT, MOST_BYTES = 6, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
+FORMAT, MOST_BYTES = 7, 1024 * 1024  # an older mentat refuses a file with a higher format and says that it needs an update
 STATS = ("count", "sum", "mean", "median", "min", "max", "sd")
 CHARTS_A_PAGE, PAGES, LISTED = 6, 6, 2000
 FILTERS = {"pick": ("category", "number"), "search": ("category",), "range": ("number",), "dates": ("time",)}  # and the kinds of column that each takes
@@ -196,13 +196,15 @@ def _database(x: object, at: str) -> None:
 
 
 def _source(x: object, at: str) -> None:
-    kinds = [k for k in ("file", "database", "table") if isinstance(x, dict) and k in x]
+    kinds = [k for k in ("file", "database", "table", "script") if isinstance(x, dict) and k in x]
     if len(kinds) != 1:
-        raise Bad(at, "a file, a database with sql, or another table belongs here, and only one of them.")
-    {"file": _object({"file": _file}), "table": _object({"table": _name}), "database": _object({
+        raise Bad(at, "a file, a database with sql, a script with what it writes, or another table belongs here, and only one of them.")
+    {"file": _object({"file": _file}), "table": _object({"table": _name}), "script": _object({"script": _script, "writes": _written}, {"reads": _list(_file, 0, 50)}), "database": _object({
         "database": _database, "sql": _list(_text(4000, 0, lines=True), 1, 2000, False)})}[kinds[0]](x, at)
     if kinds[0] == "database" and _sql_secret(x["sql"]):
         raise Bad(at, "the query holds a password or key.")
+    if kinds[0] == "script" and {x["script"], x["writes"]} & {*x.get("reads", [])}:
+        raise Bad(at, "a script can't read itself or what it writes.")
 
 
 def _sql_secret(sql: list[str]) -> bool:
@@ -246,6 +248,8 @@ def _input(x: dict) -> Shape:
 
 _name = _like(NAME.pattern, "A name has small letters, digits and _ only, starts with a letter and has at most 40 of them. What people read goes in a title or label.")
 _file = _like(rf"""(?!\.|{_DEVICE})[^/\\:*?\[\]<>|"\n]{{1,200}}(?<![. ])""", "Only a file's own name belongs here, without its folder and without * ? [ ] < > | or quotes.")
+_script = lambda x, at: (_file(x, at), _like(r".+\.(py|ipynb)", "A script is a .py or .ipynb file.")(x, at))  # noqa: E731
+_written = lambda x, at: (_file(x, at), _like(r".+\.(csv|tsv|parquet)", "A script writes a .csv, .tsv or .parquet file.")(x, at))  # noqa: E731
 _columns, _any_columns, _where = _list(_text(), 1), _list(_text()), _list(_condition, 1, 50, False)
 _EXPECT = {"number": _object({"kind": _text()}, {"column": _text(), "unit": _text(40), "min": _number, "max": _number}), "category": _object({"kind": _text()}, {"column": _text()}),
            "time": _object({"kind": _text()}, {"column": _text(), "zone": _text(60)})}
@@ -434,7 +438,7 @@ class Walk:
         at, source = f"tables/{name}", t["from"]
         if "table" in source:
             if "expect" in t:
-                raise Bad(at, '"expect" is only for a file or a database.')
+                raise Bad(at, '"expect" is only for a file, a database or a script.')
             cols = dict(self._other(at, source, "table"))
         else:
             if "expect" not in t:
@@ -654,6 +658,8 @@ class Walk:
 
 def format_of(f: dict) -> int:
     """The lowest format that has all that is in this file, so that an older mentat still opens what it can."""
+    if any("script" in t.get("from", {}) for t in f["tables"].values()):
+        return 7
     steps = [s for t in f["tables"].values() for s in t.get("steps", [])]
     words = max((formula.since(s["as"]) for s in steps if s["step"] == "add"), default=1)
     if words > 5:
