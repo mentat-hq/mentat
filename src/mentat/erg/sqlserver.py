@@ -29,7 +29,7 @@ from pathlib import Path
 from .address import SQLSERVER, Address
 from .drivers import Driver
 from .inputs import bind
-from .readonly import ReadError
+from .readonly import Answered, ReadError
 from .sqltls import NoAnswer, server
 
 TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
@@ -67,15 +67,15 @@ class Refused(ReadError):
 
 
 class Said(Exception):
-    """An error of the server, by its number."""
-    def __init__(self, said: str, number: int = 0):
+    """An error of the server, by its number. `ran`: the query had begun."""
+    def __init__(self, said: str, number: int = 0, ran: bool = False):
         super().__init__(said)
-        self.number = number
+        self.number, self.ran = number, ran
 
 
 def read(address: Address, user: str, password: str, sql: str, to: Path, *, inputs: Mapping | None = None, certificate: str = "", timeout: float = TIMEOUT,
-         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
-    """Writes the rows to `to` as Parquet and says what they are. `to` is there only if all of them came. `inputs`: inputs.py."""
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None, look: bool = False) -> Table:
+    """Writes the rows to `to` as Parquet and says what they are. `to` is there only if all of them came. `inputs`: inputs.py. `look`: only which columns there would be."""
     query = bind(sql, inputs)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
@@ -95,17 +95,18 @@ def read(address: Address, user: str, password: str, sql: str, to: Path, *, inpu
             # Only the certificate that was just looked at, so that the password can't go to another server
             connect = {"Server": f"tcp:{address.host},{port}", "Database": address.database, "UID": user, "PWD": password, "Encrypt": "yes", "ServerCertificate": proof.name, "APP": "mentat"}
             got = _ask({"driver": str(driver), "connect": ";".join(f"{k}={{{v.replace('}', '}}')}}}" if k in ("Database", "UID", "PWD", "ServerCertificate") else f"{k}={v}" for k, v in connect.items()),
-                        "who": WHO, "describe": DESCRIBE.format("?", "?"), "query": query.call("?"), "values": [query.sql, query.types, *query.values.values()]}, file.fileno(), to, timeout, stopped, say)
-        os.replace(part, to)
+                        "who": WHO, "describe": DESCRIBE.format("?", "?"), "query": query.call("?"), "values": [query.sql, query.types, *query.values.values()]}, file.fileno(), to, timeout, stopped, say, look)
+        if not look:
+            os.replace(part, to)
         return got
     except (Said, OSError) as e:
-        failed = plain(e, address, user, not isinstance(e, NoAnswer))
+        failed, kind = plain(e, address, user, not isinstance(e, NoAnswer)), Answered if getattr(e, "ran", False) and e.number > 0 else ReadError
     finally:
         part.unlink(missing_ok=True)
-    raise (Refused if failed == _REFUSED.format(address.server, user, address.database) else ReadError)(failed)  # out here, so that the other error, which can hold the query, doesn't hang on it
+    raise (Refused if failed == _REFUSED.format(address.server, user, address.database) else kind)(failed)  # out here, so that the other error, which can hold the query, doesn't hang on it
 
 
-def _ask(question: dict, handle: int, to: Path, timeout: float, stopped: Callable[[], bool], say: Callable[[int], None]) -> Table:
+def _ask(question: dict, handle: int, to: Path, timeout: float, stopped: Callable[[], bool], say: Callable[[int], None], look: bool = False) -> Table:
     """One query through sqldriver.py. To stop it, that program is ended: the server then rolls back."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("MSSQL_", "ODBC"))}  # settings that no one sees here
     env |= {"MSSQL_PYTHON_NATIVE_PROVIDER": "mssql-odbc", "ARROW_DEFAULT_MEMORY_POOL": "system", "MALLOC_ARENA_MAX": "2"}
@@ -134,6 +135,8 @@ def _ask(question: dict, handle: int, to: Path, timeout: float, stopped: Callabl
                     since = time.monotonic()
                 case {"is": "columns", "columns": found}:
                     columns = checked(found)
+                    if look:
+                        return Table(to, columns, 0, database, writes)
                     tell("go")
                 case {"is": "rows", "rows": rows}:
                     say(rows)
@@ -146,7 +149,7 @@ def _ask(question: dict, handle: int, to: Path, timeout: float, stopped: Callabl
                         return Table(to, columns, rows, database, writes)
                 case {"is": "error", "number": number, "said": said}:
                     if not why:
-                        raise Said(re.sub(r"^(?:.*?\[SQL Server\]|(?:\[[^\]]*\])+)", "", said), number)
+                        raise Said(re.sub(r"^(?:.*?\[SQL Server\]|(?:\[[^\]]*\])+)", "", said), number, bool(columns))
         raise ReadError(why[0] if why else f"SQL Server's driver broke off (code {p.wait()}).")
     except json.JSONDecodeError:  # a line cut off by the kill
         raise ReadError(why[0] if why else "SQL Server's driver broke off.") from None

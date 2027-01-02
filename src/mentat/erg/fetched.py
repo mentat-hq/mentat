@@ -13,10 +13,10 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-from . import data, duck, inputs, readonly, snowflake, snowonly, sqlfetch, sqlserver, sqltls, winsql
+from . import data, duck, inputs, pick, readonly, snowflake, snowonly, sqlfetch, sqlserver, sqltls, winsql
 from .address import SNOWFLAKE, SQLSERVER, Address, _sqlserver as at_server
 from .analysis import Bad
-from .formula import MARK
+from .formula import MARK, near
 from .readonly import ReadError
 
 FORMAT = 1  # of the fetched files: a higher one fetches all of them again
@@ -127,7 +127,7 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
     kind, host, name = said["database"].split("/", 2)
     if kind not in KINDS:
         raise Bad(at, f"mentat can't read {said['database']} for a mentat file yet, only Snowflake and SQL Server.")
-    text = "\n".join(said["sql"])
+    text, picks = "\n".join(said["sql"]), run.picks.get(at.partition("/")[2], [])
     given = {n: plan.values.get(n) for n in MARK.findall(text)}
     if "now" in given:
         raise Bad(at, "{now} can't be filled in yet. Take an input that is a date.")
@@ -151,7 +151,7 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
                 _ask(run, address, login, "SELECT 1 A", {}, Path(tmp, "who"))
             login = ways.sign_in(address)
         who = [login.user, login.role, login.schema] if kind == SNOWFLAKE else [login.user or login.account, bool(login.user)]
-        version = json.dumps([FORMAT, address.name, *who, sql, filled, bound])  # `filled` tells how many values each list has
+        version = json.dumps([FORMAT, address.name, *who, sql, filled, bound, *([[[*p, *_meant(at, plan, p[0])] for p in picks]] if picks else [])])  # `filled` tells how many values each list has
         anew = version not in run.fetched and (ways.again or bool(_CLOCK & {word for *_, word in found}))  # once a run, also for two tables
         run.fetched.add(version)
         if run.most is not None:
@@ -159,7 +159,24 @@ def source(run, said: dict, plan, at: str) -> tuple[object, Callable[[], data.Ta
             if not data.kept(version, run.home):
                 raise data.Wait
         began, fetch = time.time(), _snowflake if kind == SNOWFLAKE else _sqlserver
-        got = data.once(version, f"{plan.f['id']}/{at} rows", lambda tmp, to, ask: fetch(run, address, login, sql, given, tmp, to, ask), run.home, run.stopped, run.say, VERSIONS, anew)
+
+        def make(tmp: Path, to: Path, ask: Callable) -> dict:
+            if not picks:
+                return fetch(run, address, login, sql, given, tmp, to, ask)
+            word, who = pick.whole([w for *_, w in _one(kind, sql)[1]]), login
+            if not word:
+                columns, who = _columns(run, address, login, sql, given, tmp)
+                named, kinds = _fit(at, picks, plan, columns)
+                asks, more, left = pick.around(sql, columns, named, kinds, given, kind == SNOWFLAKE)
+                left = [p for p, by in zip(picks, named) if any(by is x for x in left)]  # by the file's own names again
+                try:
+                    return fetch(run, address, who, asks, given | more, tmp, to, ask) | {"left": left}
+                except readonly.Answered as e:  # the database may work out a column for rows that the query itself leaves out, and fail on one
+                    run.say(f"{address.name} can't filter this query ({e}), so mentat reads all of it")
+            got = fetch(run, address, who, sql, given, tmp, to, ask)
+            why = f"the query {'is in brackets' if word == '(' else 'has ' + word.upper()}" if word else "the database couldn't filter it"
+            return got | {"left": picks, "notes": [f"all rows were read and then filtered here, where L1 and l1 are two texts, since {why}", *got["notes"]]}
+        got = data.once(version, f"{plan.f['id']}/{at} rows", make, run.home, run.stopped, run.say, VERSIONS, anew)
     except ReadError as e:
         if run.stopped():
             raise duck.DataError("stopped") from None
@@ -186,13 +203,41 @@ def when(read: float) -> str:
     return f"{datetime.datetime.fromtimestamp(read):%Y-%m-%d %H:%M}"
 
 
+def _columns(run, address: Address, login: Login, sql: str, given: dict, tmp: Path) -> tuple[dict[str, str], Login]:
+    """What the query gives, as the server calls it, without reading a row."""
+    run.say(f"Asking {address.name} which columns the query has")
+    if address.kind == SNOWFLAKE:
+        return _ask(run, address, login, sql, given, tmp / "look", look=True).columns, login
+    got, login, _ = sqlfetch.fetch(address, login, sql, given, tmp, tmp / "look", duck.query, run.ways.accept, timeout=data.TIMEOUT, stopped=run.stopped, look=True)
+    return got.columns, login
+
+
+def _meant(at: str, plan, column: str) -> tuple[str, str]:
+    """The query's column behind the file's name, and what it is here. Rows are kept under both, since the file can change them."""
+    e = plan.f["tables"][at.partition("/")[2]]["expect"].get(column, {})
+    return e.get("column", column), e.get("kind", "")
+
+
+def _fit(at: str, picks: list, plan, columns: dict[str, str]) -> tuple[list, dict[str, str]]:
+    """The picks by the names that the query gives its columns, and what each of those is here."""
+    named, kinds = [], {}
+    for column, op, value in picks:
+        want, kind = _meant(at, plan, column)
+        if (name := pick.source(want, columns)) is None:
+            raise Bad(at, f"the query gives no column {want}.{near(want, columns)}")
+        kinds[name] = kind or pick.kind_of(columns[name])
+        named.append([name, op, value])
+    pick.check(at, named, kinds)
+    return named, kinds
+
+
 def _snowflake(run, address: Address, login: snowflake.Login, sql: str, given: dict, tmp: Path, to: Path, ask: Callable) -> dict:
     read, t = time.time(), _ask(run, address, login, sql, given, to)
     run.ways.signed(address, login)
     return _looked(run, t, read, f"The role that read {address.name}", _wide(t) + [FORGETS] * t.forgets, tmp, to, ask)
 
 
-def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path) -> snowflake.Table:
+def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, to: Path, look: bool = False) -> snowflake.Table:
     snowflake.install(run.say)
     far = Progress(run.ways.progress, far=run.ways.far)
 
@@ -202,7 +247,7 @@ def _ask(run, address: Address, login: snowflake.Login, sql: str, given: dict, t
 
     def hello(account: str) -> None:
         run.ways.connected(address, login, account)
-    return snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came, hello=hello)
+    return snowflake.read(address, login, sql, to, inputs=given, page=run.ways.page and page, timeout=data.TIMEOUT, stopped=_ticks(run, far), say=far.came, hello=hello, **{"look": True} if look else {})
 
 
 def _wide(t: sqlserver.Table) -> list[str]:

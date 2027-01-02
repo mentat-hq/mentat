@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .address import SQLSERVER, Address
 from .inputs import bind
-from .readonly import ReadError
+from .readonly import Answered, ReadError
 from .sqlserver import DESCRIBE, TIMEOUT, WHO, Said, Table, beside, cell, checked, plain, too_long
 
 _HELPER = Path(__file__).with_name("winsql.ps1")
@@ -155,8 +155,8 @@ def _powershell() -> str:
 
 
 def read(address: Address, sql: str, to: Path, *, inputs: Mapping | None = None, unproven: bool = False, timeout: float = TIMEOUT,
-         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
-    """Writes the rows to `to` as CSV and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py."""
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None, look: bool = False) -> Table:
+    """Writes the rows to `to` as CSV and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py. `look`: only which columns there would be."""
     query = bind(sql, inputs)
     if address.kind != SQLSERVER:
         raise ReadError(f"{address.name} is no SQL Server.")
@@ -219,6 +219,8 @@ def read(address: Address, sql: str, to: Path, *, inputs: Mapping | None = None,
                             except UnicodeError:
                                 raise ReadError(f"Column {i} of the query has a name that can't be written into a file. Give it another name with AS.") from None
                     columns = checked(found)
+                    if look:
+                        return Table(to, columns, 0, _safe(str(about["database"])), bool(about["writes"]), _safe(str(about["account"])))
                     f.write((",".join(map(cell, columns)) + "\n").encode())
                     _tell(p, "go")
                     whole = _rows(out, f, b'""' if len(columns) == 1 else b"")  # an empty line would be no row
@@ -286,7 +288,7 @@ def _error(said: dict[str, str], told: list, address: Address, account: str, sta
         return ReadError(f"{server} doesn't let your Windows account in. Ask its owner, or use a SQL Server user name.")
     if e["class"] >= 20 and (e["step"] == "read" or number > 0 or number in (-1, -2)):  # the network's own numbers, not the server's
         return ReadError(_words(OSError(), address, account, e["step"] == "read"))
-    return ReadError(_words(Said(words, number), address, account))
+    return (Answered if e["step"] == "read" and number > 0 else ReadError)(_words(Said(words, number), address, account))
 
 
 def _rows(out, f, none: bytes) -> bool:

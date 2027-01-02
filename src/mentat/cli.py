@@ -1442,6 +1442,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn = sub.add_parser("run", help="run a saved analysis (FILE.mentat) on its data files, its Snowflake database or its SQL Server")
     rn.add_argument("file", nargs="?", metavar="FILE", help="the .mentat file. A folder, or nothing for this one, lists the analyses in it")
     rn.add_argument("--with", dest="inputs", nargs="+", action="extend", default=[], metavar="NAME=VALUE", help="what it asks, such as from=2026-01-31 or from=today-30d; the others keep the file's own start")
+    rn.add_argument("--only", nargs="+", action="extend", default=[], metavar="FILTER", help="read only these rows, such as \"lot=L0001,L0002\", \"lot!=L0003\" or \"made>=today-30d\", in quotes; any column of the query works, and several have to hold together")
     rn.add_argument("--chart", action="append", metavar="NAME", help="only this chart, by its name in the file; may be given again")
     rn.add_argument("--again", action="store_true", help="read the database anew. Without it, rows of the same query and inputs that are still here are used")
     rn.add_argument("--last", action="store_true", help="show the newest run of this file again, from the record that each run leaves, without running anything")

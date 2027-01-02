@@ -15,7 +15,7 @@ import pytest
 from mentat import cli, engine
 from mentat.erg import data, duck, fetched, jslfile, keep, run, runfile, snowflake
 from mentat.erg.address import Address
-from mentat.erg.readonly import ReadError
+from mentat.erg.readonly import Answered, ReadError
 from mentat.erg.snowonly import bind
 from mentat.erg.sqlserver import Table
 
@@ -35,11 +35,16 @@ ROWS = [(datetime.datetime(2026, 1, 28, 12) + datetime.timedelta(hours=7 * i), "
 def server(tmp_path, duckdb, monkeypatch):
     """What was asked, in `asked`; `fails` and `writes` say how it answers."""
     class Server:
-        asked, fails, fails_later, writes, extra = [], None, None, False, ""
+        asked, fails, fails_later, writes, extra, looked, cannot_filter = [], None, None, False, "", 0, ""
 
-    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say, hello=lambda account: None):
+    def read(address, login, sql, to, *, inputs, page, timeout, stopped, say, hello=lambda account: None, look=False):
         query, values = bind(sql, inputs)
+        if look:
+            Server.looked += 1
+            return Table(to, {"MADE": "timestamp_tz", "TOOL": "varchar", "NM": "number(9,2)", "TWICE": "number(9,2)", "SPARE": "varchar"}, 0, "FAB", False, login.user or "ANN")
         Server.asked.append((address.name, login, query, values))
+        if Server.cannot_filter and "q WHERE" in query:
+            raise Answered(Server.cannot_filter)
         if Server.fails:
             raise ReadError(Server.fails)
         hello(login.user or "ANN")
@@ -57,7 +62,7 @@ def server(tmp_path, duckdb, monkeypatch):
         return Table(to, {}, n, "FAB", Server.writes, login.user or "ANN")
     monkeypatch.setattr(snowflake, "read", read)
     monkeypatch.setattr(snowflake, "install", lambda say: None)
-    Server.asked = []
+    Server.asked, Server.looked, Server.cannot_filter = [], 0, ""
     monkeypatch.setattr(data, "folder", lambda: tmp_path / "own" / "data")
     (tmp_path / "t.mentat").write_text(json.dumps(FILE))
     return Server
@@ -65,8 +70,8 @@ def server(tmp_path, duckdb, monkeypatch):
 
 @pytest.fixture
 def go(server, tmp_path):
-    def go(f=FILE, given=None, again=False, **ways):
-        return run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC"), again=again, **ways)).go(f, given)
+    def go(f=FILE, given=None, again=False, picks=None, **ways):
+        return run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC"), again=again, **ways)).go(f, given, picks=picks)
     return go
 
 
@@ -96,6 +101,50 @@ def test_the_database_is_asked_again_only_for_another_query_input_person_or_on_r
     assert go().tables["r"].read == new.tables["r"].read  # the rows from before are still there
     run.Run(tmp_path, tmp_path / "home", ways=fetched.Ways(lambda address: snowflake.Login("QC", role="OTHER"))).go(FILE)
     assert len(server.asked) == 5
+
+
+def test_filters_go_around_the_query_and_only_their_rows_are_kept(server, go):
+    """Text is left to the database, numbers and days are asked for a little wider and looked at again here. Each set of filters has rows of its own."""
+    everything = go(given={"tool": "all"}).tables["r"].rows
+    picks = {"r": [["tool", "in", ["B"]], ["nm", ">=", "107"], ["made", "<=", "2026-02-10"]]}
+    got = go(given={"tool": "all"}, picks=picks)
+    want = [nm for at, tool, nm in ROWS if tool == "B" and nm >= 107 and "2026-02-01" <= (at + datetime.timedelta(hours=1)).isoformat()[:10] <= "2026-02-10"]
+    query, values = server.asked[-1][2:]
+    assert got.tables["r"].rows == len(want) > 0 and not got.wrong and query.startswith("SELECT q.* FROM (\nSELECT made") and query.count("?") == len(values)
+    assert 'q."TOOL" IN (?)' in query and 'q."MADE" <= ?' in query and "Only tool = B and nm >= 107 and made <= 2026-02-10." in got.under["trend"]
+    asked = len(server.asked)
+    assert go(given={"tool": "all"}).tables["r"].rows == everything and len(server.asked) == asked  # both stay kept
+    server.cannot_filter = "Division by zero"
+    got = go(given={"tool": "all"}, again=True, picks=picks)
+    assert got.tables["r"].rows == len(want) and "q WHERE" not in server.asked[-1][2] and any("filtered here" in n for n in got.said["r"])
+    f, looked = json.loads(json.dumps(FILE)), server.looked
+    f["tables"]["r"]["from"]["sql"].append("ORDER BY made LIMIT 30")  # the 30 rows first, then the filter
+    got = go(f, given={"tool": "all"}, picks={"r": [["tool", "=", "B"]]})
+    assert got.tables["r"].rows == 15 and server.looked == looked and "q WHERE" not in server.asked[-1][2] and any("ORDER" in n for n in got.said["r"])
+
+
+def test_kept_rows_are_not_used_for_a_column_that_the_file_now_takes_from_elsewhere(server, go):
+    f = json.loads(json.dumps(FILE))
+    f["tables"]["r"]["from"]["sql"][0] = "SELECT made, tool, nm, nm * 2 AS twice FROM r"
+    low = {"r": [["nm", "<=", "104"]]}
+    everything = [nm for at, _, nm in ROWS if (at + datetime.timedelta(hours=1)).isoformat() >= "2026-02-01"]
+    assert go(f, given={"tool": "all"}, picks=low).tables["r"].rows == sum(nm <= 104 for nm in everything) > 0
+    f["tables"]["r"]["expect"]["nm"] = {"kind": "number", "column": "TWICE"}
+    assert go(f, given={"tool": "all"}, picks={"r": [["NM", "<=", "210"]]}).tables["r"].rows == sum(nm * 2 <= 210 for nm in everything) > 0
+    asked = len(server.asked)
+    f["tables"]["r"]["expect"]["nm"] = {"kind": "number", "column": "NM"}
+    assert go(f, given={"tool": "all"}, picks={"r": [["nm", "<=", "210"]]}).tables["r"].rows == len(everything) and len(server.asked) == asked + 1
+
+
+def test_a_filter_that_does_not_fit_is_said_before_any_row_is_read(server, tmp_path, capsys):
+    (tmp_path / "own").mkdir()
+    (tmp_path / "own/databases.json").write_text(json.dumps({NAME: {"user": "ANN"}}))
+    for word, said in (("nm>=x", "nm is a number, and x isn't"), ("tool>=A", "use = or != with it"), ("tol=A", "no column tol. Did you mean"), ("s/nm=1", "no table s"), ("nm", "is no filter"), ("nm>=1,2", "one value")):
+        assert cli.main(["run", str(tmp_path / "t.mentat"), "--only", word]) == 2
+        assert said in capsys.readouterr().err, word
+    assert not server.asked
+    cli.main(["run", str(tmp_path / "t.mentat"), "--with", "tool=all", "--only", "tool=B", "made>=today-1000d", "SPARE="])
+    assert 'q."SPARE" IS NULL' in server.asked[-1][2]
 
 
 def test_a_query_that_reads_the_clock_is_always_asked_anew_but_once_for_two_tables(server, go):

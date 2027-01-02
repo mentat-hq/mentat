@@ -41,7 +41,7 @@ from pathlib import Path
 from .. import engine, enginebuild, release, starter
 from . import duck, keep, snowdriver
 from .address import SNOWFLAKE, Address, without_password
-from .readonly import ReadError
+from .readonly import Answered, ReadError
 from .snowonly import bind
 from .sqlserver import TIMEOUT, Said, Table, beside, checked, too_long
 
@@ -121,8 +121,9 @@ def _run(what: str, *command: str | Path) -> None:
 
 
 def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping | None = None, page: Callable[[str], None] | None = None, timeout: float = TIMEOUT,
-         stopped: Callable[[], bool] = lambda: False, say: Callable[[int, int | None], None] = lambda rows, of: None, hello: Callable[[str], None] = lambda account: None) -> Table:
-    """Writes the rows to `to` as Parquet and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py.
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int, int | None], None] = lambda rows, of: None, hello: Callable[[str], None] = lambda account: None,
+         look: bool = False) -> Table:
+    """Writes the rows to `to` as Parquet and says what they are and who read them. `to` is there only if all of them came. `inputs`: inputs.py. `look`: only which columns there would be.
     `page` shows the person an address to sign in at, such as `opens` below, and raises ValueError where it can't.
     `hello` gets the user's name once they are signed in. `say` gets 0 and None then, and later the rows that are written and how many there will be."""
     query, values = bind(sql, inputs)
@@ -131,7 +132,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
     if not login.user and (login.company or login.key_file):
         raise ReadError("Which user name do you have in Snowflake? This way to sign in needs it.")
     install()
-    question = {"sql": query, "values": values, "database": address.database, "schema": login.schema, "warehouse": login.warehouse, "timeout": math.ceil(timeout), "downloads": DOWNLOADS, "waiting": MEMORY}
+    question = {"sql": query, "values": values, "database": address.database, "schema": login.schema, "warehouse": login.warehouse, "timeout": math.ceil(timeout), "downloads": DOWNLOADS, "waiting": MEMORY, "look": look}
     with _lock:
         helper = _helpers.setdefault(_which(address, login), _Helper(address, login))
     while not helper.free.acquire(timeout=0.2):  # another chat's query
@@ -150,12 +151,13 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
                     raise PageNeeded(f"The sign-in of {login.user or 'the one who signed in'} at Snowflake has ended.") from None
             finally:
                 os.close(handle)
-        os.replace(part, to)
+        if not look:
+            os.replace(part, to)
         return Table(to, talk.columns, talk.rows, talk.database, talk.writes, talk.account, talk.spent, talk.forgets is True)
     except OSError as e:
-        failed = f"The rows of {address.host} can't be read: {e.strerror}."
+        failed, kind = f"The rows of {address.host} can't be read: {e.strerror}.", ReadError
     except Said as e:
-        failed = _plain(e, address, replace(login, user=login.user or talk.account), talk.signed)
+        failed, kind = _plain(e, address, replace(login, user=login.user or talk.account), talk.signed), Answered if talk.columns and e.number > 0 and e.number != 630 else ReadError
     finally:
         if part:
             part.unlink(missing_ok=True)
@@ -168,7 +170,7 @@ def read(address: Address, login: Login, sql: str, to: Path, *, inputs: Mapping 
             if here is not helper:  # there was one already
                 helper.end()
         helper.free.release()
-    raise ReadError(failed)
+    raise kind(failed)
 
 
 def _which(address: Address, login: Login) -> tuple:

@@ -144,7 +144,13 @@ running anything, and says when the last good one was.
   `({tool} IS NULL OR tool = {tool})`, a condition of its own beside others, where every row passes. Anywhere else it stops the run.
 - **The rows go into a Parquet file** beside the copies of data files, never to /tmp, and stay there: DuckDB works on the file, and only a chart's small result is loaded.
   The newest 2 of each table are kept, up to 30 days after their last use.
-- **They are fetched once** for the same query, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
+- **Filters before the query** (`mentat run FILE --only "lot=L0001,L0002" "nm<=105"`, `pick.py`) go around it, `SELECT q.* FROM (the query) q WHERE ...`, with their values bound, so only those rows travel.
+  Any column that the query gives can be used, with `=`, `!=`, `>=` and `<=`, several filters hold together, and `lot=` finds the empty ones. A value can't hold a comma or semicolon.
+  - **The database says which texts are the same:** a SQL Server often takes l0005 for L0005 and ignores blanks at the end, Snowflake doesn't. mentat doesn't compare them again, since a case-blind server shows any one of the spellings after DISTINCT or GROUP BY.
+  - **Numbers and times** are asked for a little wider and then looked at again here, with the file's time zone.
+  - **Some queries are read whole and filtered here,** and the run says so: those that start with WITH or have UNION, TOP, LIMIT, ORDER BY or the like outside brackets, and one that the database can't work out with a filter around it. L1 and l1 are two texts then.
+  - Data files and scripts are filtered here as well. In the window this comes next.
+- **They are fetched once** for the same query, filters, inputs, user and role. Changed steps, charts or `expect` fetch nothing. A query that
   reads the clock (`CURRENT_DATE`) is always asked anew. `mentat run --again` reads them anew, and the
   line under a chart says when they were read. A fetch that fails or is stopped leaves nothing behind, and the older rows stay.
 - **A typed column is taken as it is:** 9999 isn't a missing value there, and 20260102 is a number or a name.
