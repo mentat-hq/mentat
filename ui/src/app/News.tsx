@@ -161,10 +161,10 @@ const Box = (p: { its: News; done: Done }): JSX.Element => {
     <div class="nw-main" ref={(el) => { main = el; }}>
       <Show when={all()}><Versions its={past} take={openAt} more={More} /></Show>
       <Show when={note()} fallback={<><Show when={heading()}>{(h) => <div class="nw-text"><h3>{h()}</h3><Update done={p.done} /></div>}</Show><For each={shown()}>{(line) => <div class="nw-line"><span><Words of={line.words} /></span>
-        <Show when={later() ? undefined : placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={"Open " + at().name} aria-label={"Open " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For></>}>
+        <Show when={later() ? undefined : placeOf(line.of)}>{(at) => <button class="dl-ib nw-ib" data-tip={(at().verb ?? "Open") + " " + at().name} aria-label={(at().verb ?? "Open") + " " + at().name} onClick={() => { if (line.of) open(line.of, at()); }}><Icon name={at().icon} /></button>}</Show></div>}</For></>}>
         {(n) => <div class="nw-text"><h3><Words of={n().title} /></h3>
           <Show when={later()}><Update done={p.done} /></Show>
-          <Show when={later() ? undefined : placeOf(n())}>{(at) => <button class="nw-go" aria-describedby="nwWords" aria-keyshortcuts={at().act ? capOf(at().act ?? "", MAC).replaceAll(" ", "+") : undefined} onClick={press}><Icon name={at().icon} />Open {at().name}
+          <Show when={later() ? undefined : placeOf(n())}>{(at) => <button class="nw-go" aria-describedby="nwWords" aria-keyshortcuts={at().act ? capOf(at().act ?? "", MAC).replaceAll(" ", "+") : undefined} onClick={press}><Icon name={at().icon} />{at().verb ?? "Open"} {at().name}
             <Show when={at().act}>{(act) => <Keycap keys={capOf(act(), MAC)} />}</Show></button>}</Show>
           <Show when={later() ? "" : commandOf(n())}>{(line) => <button class="nw-go plain" aria-describedby="nwWords" data-tip={copied() ? "Copied" : "Copy"} aria-label={"Copy " + line()} onClick={press}><code>{line()}</code><Icon name={copied() ? "tick" : "copy"} /></button>}</Show>
           <div id="nwWords"><For each={shown()}>{(line) => <p class={{ point: !line.lead }}><Words of={line.words} /></p>}</For></div></div>}

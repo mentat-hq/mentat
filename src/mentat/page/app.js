@@ -5714,6 +5714,7 @@
     redo: `<path d="${REDO}"/>`,
     undo: `<path d="${UNDO}"/>`,
     spark: `<path d="${BURST}"/>`,
+    gilb: '<path d="M1.8 13.5h12.4M5 13.5V6a3 3 0 0 1 6 0v7.5M5 8.2h6M5 10.8h6"/><path d="M7.2 5.4h1.6"/>',
     rocket: `<path d="${ROCKET[0]}"/><path d="${ROCKET[1]}"/><circle cx="10.2" cy="5.8" r=".8" fill="currentColor" stroke="none"/>`,
     tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
     pin: PIN,
@@ -14469,6 +14470,8 @@
   var setting = (key4) => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key: key4 }), ring: `[id="set-${key4}"]` });
   var PLACES3 = {
     "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
+    "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {
+    }, ring: "#composerCard" },
     "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
     "approved-from-cards": setting("action:rules"),
     "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },
@@ -14481,6 +14484,7 @@
   };
   var NOWHERE = { "approvals": "tick", "chart": "chart", "hands-off-mode": "rocket", "undo-run": "undo" };
   var EXACT = {
+    "gilb": "#gilb > i",
     "terminal-find": '#term .tm-head [aria-label^="Find"]',
     "terminal-push": '#term .tm-head [aria-label="Push commits"]'
   };
@@ -14733,7 +14737,7 @@
   var _tmpl$182 = /* @__PURE__ */ template(`<div class=nw-line><span>`);
   var _tmpl$192 = /* @__PURE__ */ template(`<button class="dl-ib nw-ib">`);
   var _tmpl$202 = /* @__PURE__ */ template(`<div class=nw-text><h3></h3><!><!><div id=nwWords>`);
-  var _tmpl$2110 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords>Open <!><!>`);
+  var _tmpl$2110 = /* @__PURE__ */ template(`<button class=nw-go aria-describedby=nwWords><!> <!><!>`);
   var _tmpl$2210 = /* @__PURE__ */ template(`<button class="nw-go plain"aria-describedby=nwWords><code>`);
   var _tmpl$233 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$242 = /* @__PURE__ */ template(`<div class=nw-box role=dialog aria-modal=true aria-label="What's new"tabindex=-1 autofocus><div class=nw-list></div><div class=nw-main><div class=nw-text><h3>mentat </h3><div id=nwWords role=status>`);
@@ -15319,8 +15323,8 @@
                 } }));
                 effect2(() => {
                   return {
-                    e: "Open " + at5().name,
-                    t: "Open " + at5().name
+                    e: (at5().verb ?? "Open") + " " + at5().name,
+                    t: (at5().verb ?? "Open") + " " + at5().name
                   };
                 }, ({ e, t }, _p$) => {
                   e !== _p$?.e && setAttribute(_el$47, "data-tip", e);
@@ -15363,13 +15367,17 @@
             var _el$54 = _el$53.firstChild;
             var _el$55 = _el$54.nextSibling;
             var _el$56 = _el$55.nextSibling;
+            var _el$57 = _el$56.nextSibling;
             _el$53.addEventListener("click", press3);
             insert(_el$53, createComponent(Icon2, { get name() {
               return at5().icon;
             } }), _el$54);
             insert(_el$53, () => {
-              return at5().name;
+              return at5().verb ?? "Open";
             }, _el$55);
+            insert(_el$53, () => {
+              return at5().name;
+            }, _el$56);
             insert(_el$53, createComponent(Show, {
               get when() {
                 return at5().act;
@@ -15377,7 +15385,7 @@
               children: (act2) => createComponent(Keycap, { get keys() {
                 return capOf(act2(), MAC);
               } })
-            }), _el$56);
+            }), _el$57);
             effect2(() => at5().act ? capOf(at5().act ?? "", MAC).replaceAll(" ", "+") : void 0, (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$53, "aria-keyshortcuts", _v$);
             });
@@ -15391,11 +15399,11 @@
             })() ? "" : commandOf(n2());
           },
           children: (line) => (() => {
-            var _el$57 = _tmpl$2210();
-            var _el$58 = _el$57.firstChild;
-            _el$57.addEventListener("click", press3);
-            insert(_el$58, line);
-            insert(_el$57, createComponent(Icon2, { get name() {
+            var _el$58 = _tmpl$2210();
+            var _el$59 = _el$58.firstChild;
+            _el$58.addEventListener("click", press3);
+            insert(_el$59, line);
+            insert(_el$58, createComponent(Icon2, { get name() {
               return copied2() ? "tick" : "copy";
             } }), null);
             effect2(() => {
@@ -15404,10 +15412,10 @@
                 t: "Copy " + line()
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setAttribute(_el$57, "data-tip", e);
-              t !== _p$?.t && setAttribute(_el$57, "aria-label", t);
+              e !== _p$?.e && setAttribute(_el$58, "data-tip", e);
+              t !== _p$?.t && setAttribute(_el$58, "aria-label", t);
             });
-            return _el$57;
+            return _el$58;
           })()
         }), _el$52);
         insert(_el$52, createComponent(For, {
@@ -15415,14 +15423,14 @@
             return shown6();
           },
           children: (line) => (() => {
-            var _el$59 = _tmpl$233();
-            insert(_el$59, createComponent(Words, { get of() {
+            var _el$60 = _tmpl$233();
+            insert(_el$60, createComponent(Words, { get of() {
               return line.words;
             } }));
             effect2(() => !line.lead, (_v$, _$p) => {
-              _v$ !== _$p && _el$59.classList.toggle("point", _v$);
+              _v$ !== _$p && _el$60.classList.toggle("point", _v$);
             });
-            return _el$59;
+            return _el$60;
           })()
         }));
         return _el$48;
@@ -15507,13 +15515,13 @@
         })() ? null : got2();
       },
       get fallback() {
-        var _el$60 = _tmpl$242();
-        var _el$61 = _el$60.firstChild;
-        var _el$62 = _el$61.nextSibling;
-        var _el$63 = _el$62.firstChild;
+        var _el$61 = _tmpl$242();
+        var _el$62 = _el$61.firstChild;
+        var _el$63 = _el$62.nextSibling;
         var _el$64 = _el$63.firstChild;
-        var _el$66 = _el$64.nextSibling;
-        insert(_el$60, createComponent(Head, {
+        var _el$65 = _el$64.firstChild;
+        var _el$67 = _el$65.nextSibling;
+        insert(_el$61, createComponent(Head, {
           name: "What's new",
           get small() {
             return [
@@ -15533,17 +15541,17 @@
           get lead() {
             return _tmpl$252();
           }
-        }), _el$62);
-        insert(_el$64, () => {
+        }), _el$63);
+        insert(_el$65, () => {
           return p.version;
         }, null);
-        insert(_el$63, createComponent(Update, { get done() {
+        insert(_el$64, createComponent(Update, { get done() {
           return p.done;
-        } }), _el$66);
-        insert(_el$66, () => {
+        } }), _el$67);
+        insert(_el$67, () => {
           return got2()?.why ?? _tmpl$262();
         });
-        return _el$60;
+        return _el$61;
       },
       children: (its3) => createComponent(Box, {
         get its() {

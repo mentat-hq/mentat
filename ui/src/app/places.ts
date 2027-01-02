@@ -4,12 +4,13 @@ import { tell } from "./host";
 import { showFiles } from "./Left";
 import { openTerminal } from "./Terminal";
 
-export interface Place { name: string; icon: string; open: () => void; ring: string; act?: string }  // act: its key, in shared/keys.ts
+export interface Place { name: string; icon: string; open: () => void; ring: string; act?: string; verb?: string }  // act: its key, in shared/keys.ts. verb: for "Open"
 
 const setting = (key: string): Place => ({ name: "Settings", icon: "settings", open: () => tell({ type: "open_settings", key }), ring: `[id="set-${key}"]` });
 /** For the `where` of a note: an id of src/mentat/capabilities.json. */
 export const PLACES: Record<string, Place> = {
   "terminal": { name: "Terminal", icon: "prompt", open: openTerminal, ring: "#term", act: "terminal" },
+  "chat": { name: "message box", verb: "Show", icon: "gilb", open: () => {}, ring: "#composerCard" },
   "project-files": { name: "Files", icon: "file", open: showFiles, ring: "#left .tree", act: "files" },
   "approved-from-cards": setting("action:rules"),
   "other-agents": { ...setting("otherAgents"), ring: '[id^="set-otherAgents."]' },  // the first one that is on this computer
@@ -23,6 +24,7 @@ export const PLACES: Record<string, Place> = {
 export const NOWHERE: Record<string, string> = { "approvals": "tick", "chart": "chart", "hands-off-mode": "rocket", "undo-run": "undo" };
 /** By the note's name: the new control itself, where its place has more than one. */
 export const EXACT: Record<string, string> = {
+  "gilb": "#gilb > i",
   "terminal-find": '#term .tm-head [aria-label^="Find"]',
   "terminal-push": '#term .tm-head [aria-label="Push commits"]',
 };

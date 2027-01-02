@@ -84,6 +84,7 @@ export interface State {
   pop: { job: number; pinned: boolean } | null;
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
+  gilb: boolean;  // there is room for Gilb on the message box (Gilb.tsx)
   queuedTasks: Queued[]; queuePaused: boolean;
   shownDiff: string;  // the waiting change that is open beside the chat
   runs: Record<string, RunFiles>; shownRun: string;  // by the message that began them; the one that is open beside the chat
@@ -102,7 +103,7 @@ export const [s, set] = createStore<State>({
   pastJobs: [], jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
-  curAction: "Thinking", stall: "",
+  curAction: "Thinking", stall: "", gilb: false,
   queuedTasks: [], queuePaused: false, shownDiff: "", runs: {}, shownRun: "",
   quote: "", pendingImages: [], drafting: false,
   modelName: "", ctxTotal: 32768, ctxEstimate: 0, ctxUsed: 0,

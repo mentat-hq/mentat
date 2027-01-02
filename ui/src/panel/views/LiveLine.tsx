@@ -57,8 +57,9 @@ function modelLoading(on: boolean, ready: boolean): void {
 
 const turns: Turns = { last: 0 };
 function workTurn(rest: boolean): void {
-  const due = turnDue(turns, v.runStart, !rest && !play);
-  if (rest && play === "work") setPlay("");
+  const still = rest || (s.gilb && !(s.splitJob && innerWidth < 600));  // one sign moves at a time: Gilb, unless a worker's view covers it, or this
+  const due = turnDue(turns, v.runStart, !still && !play);
+  if (still && play === "work") setPlay("");
   if (!due) return;
   setPlay("work");
   playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);

@@ -24,6 +24,9 @@ body.vscode-light { --m-file-blue: #3a7d9a; --m-file-red: #b8383d; --m-file-purp
 /* Code in the editor: keywords, functions, numbers (strings are sand). Text, so at least 4.5:1 on the page. */
 body { --m-code-key: #b48ead; --m-code-fn: #6cb0d6; --m-code-num: #e39a5b; --m-code-str: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
 body.vscode-light { --m-code-key: #78499b; --m-code-fn: #1f6389; --m-code-num: #934a11; }
+/* Gilb, the sandworm on the message box (ui/src/panel/views/Gilb.tsx): sand of its own, so that no mode or "your move" is meant. */
+body { --m-gilb: #cdb88d; --m-gilb-lit: #efe2c2; --m-gilb-side: #b39d73; --m-gilb-ring: #8f7a55; --m-gilb-mouth: #2a2119; --m-gilb-sand: #85765a; }
+body.vscode-light { --m-gilb: #8c744e; --m-gilb-lit: #b39a6f; --m-gilb-side: #78633f; --m-gilb-ring: #665235; --m-gilb-mouth: #251c12; --m-gilb-sand: #a08c68; }
 /* Sizes: the only ones an icon or a button may have (scripts/webcheck.mjs). Icons are drawn in a 16 viewBox with --m-line. */
 /* The icons of 16 units have one line width, whatever their drawing says. */
 :where(svg[viewBox="0 0 16 16"][stroke="currentColor"]) { stroke-width: var(--m-line); }
