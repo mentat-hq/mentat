@@ -89,6 +89,31 @@ def test_rows_without_x_dont_hide_that_the_others_repeat(tmp_path, duckdb, seed)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+@pytest.mark.parametrize("seed", range(2))
+def test_values_of_x_that_one_group_has_to_itself_dont_hide_that_the_others_repeat(tmp_path, duckdb, seed):
+    """200 wafers once on a recipe that only their tool runs, 100 twice on shared ones: only these are compared."""
+    r, head = random.Random(seed), "wafer,tool,recipe,doping"
+    once = [f"W{i},T{i % 2},OWN{i % 2},{r.gauss(50, 1):.3f}" for i in range(200)]
+    twice = [f"W{i},T{i % 2},R{i // 2 % 4},{level + r.gauss(0, 0.2):.3f}" for i in range(200, 300) for level in [r.gauss(50, 1)] for _ in range(2)]
+    for name, lines in (("all", once + twice), ("some", twice)):
+        (tmp_path / f"{name}.csv").write_text("\n".join([head, *lines]) + "\n")
+    every, some = (chart.answer(data.table(tmp_path / f"{name}.csv"), {"chart": "compare", "y": "doping", "group": "tool", "x": "recipe"}) for name in ("all", "some"))
+    assert "400 readings count as 300 points" in " ".join(every.said) and "within the same recipe" in every.text()
+    assert every.test.p == pytest.approx(some.test.p)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_lots_that_go_on_over_the_shared_days_arent_hidden_by_those_of_other_days(tmp_path, duckdb):
+    """One lot on two days is no two lots, also beside many that stand once on days that only their tool ran."""
+    r = random.Random(3)
+    lines = [f"L{i},T{i % 2},2026-0{1 + i % 2}-{1 + i // 2 % 20:02},{r.gauss(50, 1):.3f}" for i in range(200)]
+    lines += [f"L{i},T{i % 2},2026-03-{day + i // 2 % 20:02},{level + r.gauss(0, 0.2):.3f}" for i in range(200, 300) for level in [r.gauss(50, 1)] for day in (1, 2)]
+    (tmp_path / "t.csv").write_text("\n".join(["lot,tool,day,doping", *lines]) + "\n")
+    found = chart.answer(data.table(tmp_path / "t.csv"), {"chart": "compare", "y": "doping", "group": "tool", "x": "day"})
+    assert found.count == "400 readings, 300 points" and "its mean over them was compared" in " ".join(found.said)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 def test_a_comparison_that_falls_back_to_all_rows_keeps_what_repeats(tmp_path, duckdb):
     """Found by Fable: center and edge of a wafer are no two wafers, also beside wafers without a site; two lots that were reworked don't stand for all others."""
     r, head = random.Random(2), "lot,tool,x,doping"
@@ -103,6 +128,9 @@ def test_a_comparison_that_falls_back_to_all_rows_keeps_what_repeats(tmp_path, d
     assert count == "400 readings, 300 points" and "its mean over them was compared" in text
     count, text, _ = said(200, [(i, f"R{i % 2}", *[f"R{i % 2}"] * 3) for i in range(200, 260)])
     assert count == "440 readings, 260 points" and "don't share values" in text
+    for own in (False, True):  # the tools share only a third of the readings, or no recipe at all
+        count, text, _ = said(400, [(i, *[f"R{i % 2 if own else i // 2 % 2}"] * 10) for i in range(400, 420)])
+        assert count == "600 readings, 420 points" and "compared at once" in text
     count, _, test = said(396, [(i, "yes", "yes") for i in (396, 397)])
     assert count == "400 readings" and test
 
