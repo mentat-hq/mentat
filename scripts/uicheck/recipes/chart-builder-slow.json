@@ -166,6 +166,10 @@
    "timeout": 40000
   },
   {
+   "wait": "!__spins()",
+   "timeout": 20000
+  },
+  {
    "assert": "!!document.querySelector('.cb.dragging') && !__spins()",
    "msg": "Esc, then a column taken up: the builder stays open"
   },
